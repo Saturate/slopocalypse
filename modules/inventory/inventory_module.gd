@@ -52,9 +52,13 @@ var _viewers: Dictionary = {}
 var _crates: Array[LootCrate] = []
 ## Server: player -> {per_second, left} while a medkit works.
 var _healing: Dictionary = {}
-## Server: per-item data by uid (a gun's build), kept as the item moves between gears,
-## the ground and saves.
+## Server: per-item data by uid (a gun's build, a stack's count, a magazine's rounds), kept
+## as the item moves between gears, the ground and saves (docs/decisions/0023).
 var _item_data: Dictionary[int, Dictionary] = {}
+## Client: the data of the items in my gear and in the container I have open, by uid, as the
+## server last sent it.
+var _mine_data: Dictionary = {}
+var _theirs_data: Dictionary = {}
 ## Server: peer -> slot -> uid last reported in a weapon slot (to report changes once).
 var _last_slots: Dictionary = {}
 ## Client: rendered item pictures for the tiles.
@@ -225,6 +229,25 @@ func item_data(uid: int) -> Dictionary:
 	return _item_data.get(uid, {})
 
 
+## Everywhere: an item's data as this instance knows it: the server's own, or what it sent
+## this client for its gear and the open container. Empty for none.
+func data_of(uid: int) -> Dictionary:
+	if _item_data.has(uid):
+		return _item_data[uid]
+	return _mine_data.get(uid, _theirs_data.get(uid, {}))
+
+
+## Everywhere: how many a stack holds (its `count`, 1 for anything that does not stack).
+func count_of(uid: int) -> int:
+	return maxi(1, int(data_of(uid).get("count", 1)))
+
+
+## Client: the tag in a tile's corner: a stack's count, or nothing for a single item.
+func tile_tag(placed: Dictionary) -> Array:
+	var count := count_of(int(placed.get("uid", -1)))
+	return [str(count), UiPalette.TEXT] if count > 1 else []
+
+
 ## Server: what `peer` has in a slot: `{uid, item, data}`, or empty.
 func slot_item(peer: int, slot: String) -> Dictionary:
 	var gear: InventoryGear = _grids.get(peer)
@@ -272,6 +295,7 @@ func server_take(peer: int, item: String) -> bool:
 		return false
 	for placed: Dictionary in gear.all_items():
 		if placed["item"] == item and gear.remove(int(placed["uid"])).is_empty():
+			_item_data.erase(int(placed["uid"]))
 			_send(peer)
 			return true
 	return false
@@ -675,6 +699,25 @@ func crate_contents(crate: Node3D) -> Array:
 	return out
 
 
+## Server: each crate item's own data as JSON (empty for none), in `crate_contents` order.
+func _crate_data(crate: Node3D) -> Array:
+	var grid := _grid_of_container(crate)
+	var out := []
+	if grid != null:
+		for placed: Dictionary in grid.all_items():
+			out.append(_json_or_empty(item_data(int(placed["uid"]))))
+	return out
+
+
+static func _json_or_empty(data: Variant) -> String:
+	return JSON.stringify(data) if data is Dictionary and not (data as Dictionary).is_empty() else ""
+
+
+static func _parsed_or_empty(text: String) -> Dictionary:
+	var parsed: Variant = JSON.parse_string(text) if not text.is_empty() else null
+	return parsed if parsed is Dictionary else {}
+
+
 ## Server: puts a crate on the ground with a roll of contents.
 func server_spawn_crate(at: Vector3) -> LootCrate:
 	_loot_count += 1
@@ -761,9 +804,14 @@ func _new_container(node: Node, grid: InventoryGear) -> int:
 	return id
 
 
-func _fill(grid: InventoryGear, items: Array) -> void:
-	for item: Variant in items:
-		if grid.insert(_next_uid, str(item))["ok"]:
+## Puts `items` into `grid` where they fit, each with its data from `datas` (same order;
+## shorter or missing means none).
+func _fill(grid: InventoryGear, items: Array, datas: Array = []) -> void:
+	for n in items.size():
+		if grid.insert(_next_uid, str(items[n]))["ok"]:
+			var data: Dictionary = datas[n] if n < datas.size() else {}
+			if not data.is_empty():
+				_item_data[_next_uid] = data.duplicate(true)
 			_next_uid += 1
 
 
@@ -804,6 +852,7 @@ func _remove_container(id: int) -> void:
 	var node: Node = _container_nodes.get(id)
 	if is_instance_valid(node):
 		node.queue_free()
+	_forget(_containers.get(id))
 	_containers.erase(id)
 	_container_nodes.erase(id)
 	_body_left.erase(id)
@@ -875,13 +924,14 @@ func _send_container(peer: int, opening: bool) -> void:
 		_theirs_title = title
 		EventBus.publish(&"inventory.loot_changed", {"peer": peer, "opened": opening})
 	elif multiplayer.get_peers().has(peer):
-		_receive_container.rpc_id(peer, body, grid.snapshot(), title, opening)
+		_receive_container.rpc_id(peer, body, _snapshot(grid), title, opening)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _receive_container(body: bool, snapshot: Dictionary, title: String, opening: bool) -> void:
 	var grid := _new_grid() if body else _crate_grid()
 	_apply_snapshot(grid, snapshot)
+	_theirs_data = snapshot.get("data", {})
 	_theirs = grid
 	_theirs_title = title
 	EventBus.publish(&"inventory.loot_changed", {"peer": multiplayer.get_unique_id(), "opened": opening})
@@ -890,6 +940,7 @@ func _receive_container(body: bool, snapshot: Dictionary, title: String, opening
 @rpc("authority", "call_remote", "reliable")
 func _loot_closed() -> void:
 	_theirs = null
+	_theirs_data = {}
 	_theirs_title = ""
 	EventBus.publish(&"inventory.loot_closed", {"peer": multiplayer.get_unique_id()})
 
@@ -1170,6 +1221,7 @@ func _on_ground(at: Vector3) -> Vector3:
 
 
 func _on_peer_left(peer: int) -> void:
+	_forget(_grids.get(peer))
 	_grids.erase(peer)
 	_viewers.erase(peer)
 
@@ -1213,30 +1265,32 @@ func server_items_of(peer: int) -> Array:
 ## first free place, and what has no room at all lands at the player's feet rather than
 ## vanishing.
 func server_restore_items(peer: int, items: Array) -> void:
+	_forget(_grids.get(peer))
 	var grid := _new_grid()
 	if peer == multiplayer.get_unique_id():
 		_mine = grid
 	_grids[peer] = grid
 	var ordered := items.filter(func(i: Dictionary) -> bool: return str(i.get("container", "")).begins_with("slot:"))
 	ordered.append_array(items.filter(func(i: Dictionary) -> bool: return not str(i.get("container", "")).begins_with("slot:")))
-	var spilled: Array[String] = []
+	## [item, data] for what no longer fits anywhere.
+	var spilled: Array[Array] = []
 	for saved: Dictionary in ordered:
 		var item := str(saved.get("item", ""))
 		if item_info(item).is_empty():
 			Log.warn(&"inventory", "peer %d: dropped unknown saved item '%s'" % [peer, item])
 			continue
+		var data := _parsed_or_empty(str(saved.get("data", "")))
 		var why := grid.place(_next_uid, item, _place_of(saved))
 		if not why.is_empty() and not grid.insert(_next_uid, item)["ok"]:
-			spilled.append(item)
+			spilled.append([item, data])
 			continue
-		var data: Variant = JSON.parse_string(str(saved["data"])) if not str(saved.get("data", "")).is_empty() else null
-		if data is Dictionary:
+		if not data.is_empty():
 			_item_data[_next_uid] = data
 		_next_uid += 1
 	var player := _player_of(peer)
-	for item in spilled:
+	for left: Array in spilled:
 		if player != null:
-			server_spawn_loot(item, _on_ground(player.global_position))
+			server_spawn_loot(str(left[0]), _on_ground(player.global_position), left[1])
 	_send(peer)
 
 
@@ -1255,7 +1309,7 @@ func server_world_state() -> Dictionary:
 	for node: Node in get_tree().get_nodes_in_group(&"loot"):
 		var item := node as LootItem
 		if item != null and not item.is_queued_for_deletion():
-			loot.append({"item": item.item, "position": item.global_position})
+			loot.append({"item": item.item, "position": item.global_position, "data": _json_or_empty(item.get_meta(&"data", {}))})
 	# Bodies do not outlast a restart; what they held is saved as loot where they lie.
 	for id: int in _body_left.keys():
 		var body := _container_nodes.get(id) as Node3D
@@ -1265,13 +1319,13 @@ func server_world_state() -> Dictionary:
 		var items := grid.all_items()
 		for i in items.size():
 			var a := TAU * i / maxf(1.0, items.size())
-			loot.append({"item": items[i]["item"], "position": body.global_position + Vector3(cos(a), 0.0, sin(a)) * PILE_RADIUS})
+			loot.append({"item": items[i]["item"], "position": body.global_position + Vector3(cos(a), 0.0, sin(a)) * PILE_RADIUS, "data": _json_or_empty(item_data(int(items[i]["uid"])))})
 	var crates := []
 	for i in _crates.size():
 		var crate := _crates[i]
 		if not is_instance_valid(crate):
 			continue
-		crates.append({"index": i, "items": crate_contents(crate), "refill_seconds": float(_crate_refill.get(crate, -1.0))})
+		crates.append({"index": i, "items": crate_contents(crate), "data": _crate_data(crate), "refill_seconds": float(_crate_refill.get(crate, -1.0))})
 	return {"loot": loot, "crates": crates}
 
 
@@ -1289,7 +1343,7 @@ func server_restore_world(state: Dictionary) -> void:
 		# The world may have changed since the save; loot now inside the ground is gone.
 		if ground != null and ground.has_method(&"ground_height") and at.y < float(ground.call(&"ground_height", at.x, at.z)) - BURIED_DEPTH:
 			continue
-		server_spawn_loot(str(saved.get("item", "")), at)
+		server_spawn_loot(str(saved.get("item", "")), at, _parsed_or_empty(str(saved.get("data", ""))))
 	for saved: Dictionary in state.get("crates", []):
 		var i := int(saved.get("index", -1))
 		if i < 0 or i >= _crates.size() or not is_instance_valid(_crates[i]):
@@ -1298,13 +1352,18 @@ func server_restore_world(state: Dictionary) -> void:
 		var grid := _grid_of_container(crate)
 		if grid == null:
 			continue
+		_forget(grid)
 		for placed: Dictionary in grid.all_items():
 			grid.remove(int(placed["uid"]))
 		var items: Array = []
-		for item: Variant in saved.get("items", []):
-			if not item_info(str(item)).is_empty():
-				items.append(str(item))
-		_fill(grid, items)
+		var datas: Array = []
+		var saved_data: Array = saved.get("data", [])
+		var saved_items: Array = saved.get("items", [])
+		for n in saved_items.size():
+			if not item_info(str(saved_items[n])).is_empty():
+				items.append(str(saved_items[n]))
+				datas.append(_parsed_or_empty(str(saved_data[n])) if n < saved_data.size() else {})
+		_fill(grid, items, datas)
 		var refill := float(saved.get("refill_seconds", -1.0))
 		if refill >= 0.0:
 			_crate_refill[crate] = refill
@@ -1319,6 +1378,29 @@ func _new_grid() -> InventoryGear:
 	var gear := InventoryGear.new()
 	gear.setup(_defs, {"slots": layout.get("slots", {}), "fixed": {"pockets": layout.get("pockets", [4, 1])}, "fill_order": layout.get("fill_order", [])})
 	return gear
+
+
+## Server: drops the data of everything in `gear`, which is going away for good (a body
+## gone, a crate wiped, a player's gear replaced or gone with them); uids are never reused,
+## so this only keeps the store from growing all session.
+func _forget(gear: InventoryGear) -> void:
+	if gear == null:
+		return
+	for placed: Dictionary in gear.all_items():
+		_item_data.erase(int(placed["uid"]))
+
+
+## Server: `gear` as sent to a client: its placement snapshot plus `data`, the own data of
+## the items in it by uid (only those that have any).
+func _snapshot(gear: InventoryGear) -> Dictionary:
+	var out := gear.snapshot()
+	var data := {}
+	for placed: Dictionary in gear.all_items():
+		var uid := int(placed["uid"])
+		if _item_data.has(uid):
+			data[uid] = _item_data[uid]
+	out["data"] = data
+	return out
 
 
 ## Rebuilds a copy of someone's gear from a `snapshot()`: worn items first, then the grids.
@@ -1341,7 +1423,7 @@ func _send(peer: int) -> void:
 		return
 	var grid: InventoryGear = _grids.get(peer)
 	if grid != null and multiplayer.get_peers().has(peer):
-		_receive.rpc_id(peer, grid.snapshot())
+		_receive.rpc_id(peer, _snapshot(grid))
 	EventBus.publish(&"inventory.changed", {"peer": peer})
 
 
@@ -1349,6 +1431,7 @@ func _send(peer: int) -> void:
 func _receive(snapshot: Dictionary) -> void:
 	_mine = _new_grid()
 	_apply_snapshot(_mine, snapshot)
+	_mine_data = snapshot.get("data", {})
 	EventBus.publish(&"inventory.changed", {"peer": multiplayer.get_unique_id()})
 
 
