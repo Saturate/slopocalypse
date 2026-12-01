@@ -2,7 +2,8 @@ extends Node3D
 ## Capture setup (#447): from eye height, a co-op player, a civilian, a regular, a militia
 ## soldier and a scavenger stand in a row about 30 m away, turning slowly so their armbands
 ## are seen from every side; noon first, then night. `-- --hour=H` holds one hour instead
-## (for a full-size single frame); `-- --colour-blind` shows the colour-blind colours.
+## (for a full-size single frame); `-- --colour-blind` shows the colour-blind colours;
+## `-- --distance=M` stands the row M metres away (a close look at the bands themselves).
 
 const WORLD := "res://modules/world/scenes/world.tscn"
 const PLAYER := "res://modules/player/scenes/player.tscn"
@@ -23,12 +24,15 @@ var _clock: DayClock
 var _lighting := DayLighting.new()
 var _ticks := 0
 var _hour := -1.0
+var _distance := DISTANCE
 
 
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--hour="):
 			_hour = float(arg.trim_prefix("--hour="))
+		elif arg.begins_with("--distance="):
+			_distance = float(arg.trim_prefix("--distance="))
 	Settings.set_value(Armband.SETTING, OS.get_cmdline_user_args().has("--colour-blind"))
 	var world := await VoxelWorld.add_and_wait(self, WORLD)
 	var terrain := world.get_node("Terrain") as VoxelWorld
@@ -43,7 +47,7 @@ func _ready() -> void:
 	_lighting.apply(_clock)
 
 	var eye := VoxelWorld.spawn_of(world, Vector3(0.0, 1.65, 0.0))
-	var target := VoxelWorld.spawn_of(world, Vector3(0.0, 0.0, -DISTANCE))
+	var target := VoxelWorld.spawn_of(world, Vector3(0.0, 0.0, -_distance))
 	terrain.update_around([eye, target], INF)
 	for i in 600:
 		if terrain.is_ready_at(target, 10.0):
@@ -66,7 +70,7 @@ func _ready() -> void:
 
 	var spots: Array[Vector3] = []
 	for i in 5:
-		spots.append(VoxelWorld.spawn_of(world, Vector3((float(i) - 2.0) * SPACING, 0.1, -DISTANCE)))
+		spots.append(VoxelWorld.spawn_of(world, Vector3((float(i) - 2.0) * SPACING, 0.1, -_distance)))
 	# A co-op partner: someone else's player body, as a client sees it.
 	var partner: PlayerController = (load(PLAYER) as PackedScene).instantiate()
 	partner.name = "Partner"

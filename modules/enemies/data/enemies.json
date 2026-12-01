@@ -115,11 +115,12 @@
     "muzzle_clear_metres": 2.0
   },
   "sleep": {
-    "_comment": "Server: soldiers and civilians far from every player stop moving and thinking until one comes near (#514). They wake within distance metres of a player and sleep again past distance + margin; checked every check_seconds, and at once when a player turns up more than jump_metres from where they were (joining, respawning, getting out of a car). Keep distance at least data/net.json's relevance_distance + relevance_margin, so nobody a player is sent is asleep. A soldier with a target or under fire and an alarmed civilian stay awake anywhere.",
+    "_comment": "Server: soldiers and civilians far from every player stop moving and thinking until one comes near (#514). They wake within distance metres of a player and sleep again past distance + margin; checked every check_seconds, and at once when a player turns up more than jump_metres from where they were (joining, respawning, getting out of a car). Keep distance at least data/net.json's relevance_distance + relevance_margin, so nobody a player is sent is asleep. A soldier with a target or under fire and an alarmed civilian stay awake anywhere. One whose ground has no collision yet is held asleep there until it has, whoever is near, and one found more than buried_metres under the ground's surface is put back on top (#534).",
     "distance": 360.0,
     "margin": 40.0,
     "check_seconds": 0.5,
-    "jump_metres": 10.0
+    "jump_metres": 10.0,
+    "buried_metres": 1.0
   },
   "think": {
     "_comment": "Server: how often an awake soldier thinks (#546). Between thinks its body goes on with what it last decided and turns towards where it chose to look, like reaction time; a shot, a blast or a callout makes it think on the next tick. near_seconds apart within near_metres of a player; view_seconds apart when a player faces it (inside view_degrees, the whole width round their forward); far_seconds apart otherwise. Set by the sleep check, every sleep.check_seconds.",
