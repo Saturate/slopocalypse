@@ -1125,6 +1125,108 @@ impl Grid {
         out
     }
 
+    /// Which cells are air open to the outside: a flood from the grid's edges through empty
+    /// cells. Glass counts as a wall here, so rooms behind windows stay inside.
+    fn outside(&self) -> Vec<bool> {
+        let n = [self.nx, self.ny, self.nz];
+        let mut out = vec![false; n[0] * n[1] * n[2]];
+        let mut stack: Vec<[usize; 3]> = Vec::new();
+        for y in 0..n[1] {
+            for z in 0..n[2] {
+                for x in 0..n[0] {
+                    let edge = x == 0
+                        || y == 0
+                        || z == 0
+                        || x == n[0] - 1
+                        || y == n[1] - 1
+                        || z == n[2] - 1;
+                    if edge && self.cells[self.index(x, y, z)] == EMPTY {
+                        out[self.index(x, y, z)] = true;
+                        stack.push([x, y, z]);
+                    }
+                }
+            }
+        }
+        while let Some(p) = stack.pop() {
+            for a in 0..3 {
+                for step in [-1i64, 1] {
+                    let mut q = p.map(|v| v as i64);
+                    q[a] += step;
+                    if q[a] < 0 || q[a] >= n[a] as i64 {
+                        continue;
+                    }
+                    let q = q.map(|v| v as usize);
+                    let i = self.index(q[0], q[1], q[2]);
+                    if !out[i] && self.cells[i] == EMPTY {
+                        out[i] = true;
+                        stack.push(q);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The model as seen from outside: only faces that look out into open air, glass drawn
+    /// as a wall in its own colour, nothing of the rooms. A far-off stand-in for the whole
+    /// mesh: a building keeps its outline and windows at a fraction of the triangles.
+    pub fn mesh_shell(&self) -> Mesh {
+        let outside = self.outside();
+        let n = [self.nx, self.ny, self.nz];
+        let o = self.origin();
+        let mut out = Mesh::default();
+        for axis in 0..3 {
+            let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+            for back in [false, true] {
+                for slice in 0..n[axis] {
+                    let mut mask = vec![NONE; n[u] * n[v]];
+                    for j in 0..n[v] {
+                        for i in 0..n[u] {
+                            let mut p = [0usize; 3];
+                            p[axis] = slice;
+                            p[u] = i;
+                            p[v] = j;
+                            let here = self.cells[self.index(p[0], p[1], p[2])];
+                            if here == EMPTY {
+                                continue;
+                            }
+                            let mut q = p.map(|c| c as i64);
+                            q[axis] += if back { -1 } else { 1 };
+                            let open = q[axis] < 0
+                                || q[axis] >= n[axis] as i64
+                                || outside[self.index(q[0] as usize, q[1] as usize, q[2] as usize)];
+                            if !open {
+                                continue;
+                            }
+                            let levels = if self.corners {
+                                self.corner_levels(q, u, v)
+                            } else {
+                                [OPEN; 4]
+                            };
+                            mask[j * n[u] + i] = pack(here, levels);
+                        }
+                    }
+                    for (i, j, w, h, key) in merge_rects(mask, n[u], n[v], usize::MAX, usize::MAX) {
+                        let plane = if back { slice } else { slice + 1 } as f32;
+                        let mut corner = [0f32; 3];
+                        corner[axis] = o[axis] + plane * self.voxel;
+                        corner[u] = o[u] + i as f32 * self.voxel;
+                        corner[v] = o[v] + j as f32 * self.voxel;
+                        let mut du = [0f32; 3];
+                        du[u] = w as f32 * self.voxel;
+                        let mut dv = [0f32; 3];
+                        dv[v] = h as f32 * self.voxel;
+                        let mut normal = [0f32; 3];
+                        normal[axis] = if back { -1.0 } else { 1.0 };
+                        let (colour, levels) = unpack(key);
+                        out.push_quad(corner, du, dv, normal, colour, levels, back);
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Which faces of slice `s` look out into air, as merge keys (`NONE` where there is no
     /// face), over the `n[u]` x `n[v]` cells of the region starting at `lo`.
     fn face_mask(&self, s: &Slice, lo: [usize; 3], n: [usize; 3], clear_pass: bool) -> Vec<u64> {
@@ -1755,6 +1857,44 @@ mod tests {
             let chunked = area_by_colour(&chunk_meshes(&g), g.voxel);
             assert_eq!(chunked, whole);
         }
+    }
+
+    #[test]
+    fn the_shell_has_only_the_faces_open_to_the_outside() {
+        // A hollow block with 0.3 m walls: a room nobody outside can see into.
+        let mut g = Grid::new([3.0, 3.0, 3.0], 0.1);
+        g.fill_box([-1.5, 0.0, -1.5], [1.5, 3.0, 1.5], fill(RED));
+        g.fill_box([-1.2, 0.3, -1.2], [1.2, 2.7, 1.2], Op::Carve);
+        let whole = g.mesh();
+        let shell = g.mesh_shell();
+        assert_eq!(shell.quad_count(), 6);
+        assert!(whole.quad_count() > 6);
+        // A doorway through a wall lets the eye in: the room is part of the outside now.
+        g.fill_box([-0.3, 0.3, -1.6], [0.3, 1.5, -1.1], Op::Carve);
+        assert_eq!(
+            area_by_colour(&[g.mesh_shell()], g.voxel),
+            area_by_colour(&[g.mesh()], g.voxel)
+        );
+    }
+
+    #[test]
+    fn the_shell_draws_glass_as_a_wall_and_keeps_the_room_behind_it_hidden() {
+        let mut g = Grid::new([3.0, 3.0, 3.0], 0.1);
+        g.fill_box([-1.5, 0.0, -1.5], [1.5, 3.0, 1.5], fill(RED));
+        g.fill_box([-1.2, 0.3, -1.2], [1.2, 2.7, 1.2], Op::Carve);
+        g.brush = 7;
+        g.fill_box([-0.5, 1.0, -1.6], [0.5, 2.0, -1.1], fill(BLUE));
+        g.set_clear(7, true);
+        let shell = g.mesh_shell();
+        let areas = area_by_colour(std::slice::from_ref(&shell), g.voxel);
+        // The pane shows from the street, in its own colour, facing out (-z).
+        assert!(areas.contains_key(&(BLUE, [0, 0, -1])));
+        // Nothing of the room: the roof top (30 x 30 cells, in half cells) is the only face
+        // looking up; the floor inside would add another.
+        assert_eq!(areas.get(&(RED, [0, 1, 0])), Some(&(30 * 30 * 2)));
+        let whole = g.mesh();
+        let clear = g.mesh_region([0, 0, 0], [g.nx, g.ny, g.nz], usize::MAX, true);
+        assert!(shell.quad_count() < whole.quad_count() + clear.quad_count());
     }
 
     #[test]

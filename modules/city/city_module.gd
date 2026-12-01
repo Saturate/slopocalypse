@@ -15,7 +15,7 @@ const REQUIRED := {
 	"crossing_width": TYPE_FLOAT, "crossing_setback": TYPE_FLOAT, "zebra_stripe": TYPE_FLOAT, "lamp_spacing": TYPE_FLOAT,
 	"lamp_inset": TYPE_FLOAT, "tree_spacing": TYPE_FLOAT, "tree_inset": TYPE_FLOAT, "tree_street_width": TYPE_FLOAT,
 	"tree_height": TYPE_FLOAT, "tree_crown": TYPE_FLOAT, "tree_trunk": TYPE_FLOAT, "door_clear": TYPE_FLOAT,
-	"spot_nudge": TYPE_FLOAT, "pad_blend": TYPE_FLOAT, "builds_per_frame": TYPE_FLOAT,
+	"spot_nudge": TYPE_FLOAT, "pad_blend": TYPE_FLOAT, "builds_per_frame": TYPE_FLOAT, "detail_distance": TYPE_FLOAT,
 }
 ## Clearing circles over the footprint are this far apart.
 const CLEARING_STEP := 20.0

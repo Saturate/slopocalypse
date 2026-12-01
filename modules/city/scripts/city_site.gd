@@ -74,6 +74,7 @@ func _ready() -> void:
 		node.block = CityBlock.load_named(str(h["name"]))
 		node.variation_seed = int(h["variation"])
 		node.builds_per_frame = maxi(int(config.get("builds_per_frame", 2)), 1)
+		node.detail_distance = float(config.get("detail_distance", 0.0))
 		var centre: Vector2 = h["centre"]
 		node.transform = Transform3D(Basis(Vector3.UP, float(h["yaw"])), Vector3(centre.x, KERB, centre.y))
 		add_child(node)
@@ -124,6 +125,7 @@ func _put_up(b: Dictionary) -> void:
 	var building := CityBuilding.new()
 	building.name = "Building%d" % buildings.size()
 	building.params = b["params"]
+	building.detail_distance = float(config.get("detail_distance", 0.0))
 	# On the pavement's top, so the front steps meet it.
 	building.transform = Transform3D(Basis(Vector3.UP, float(b["yaw"])), Vector3(foot.get_center().x, KERB, foot.get_center().y))
 	add_child(building)

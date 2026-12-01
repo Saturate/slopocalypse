@@ -7,6 +7,8 @@ extends Node3D
 var block: CityBlock
 var variation_seed := 0
 var builds_per_frame := 2
+## Past this many metres each piece is drawn as its outside shell alone (0: never).
+var detail_distance := 0.0
 
 var _queue: Array[Dictionary] = []
 var pieces: Array[VoxPiece] = []
@@ -61,6 +63,7 @@ func _put_up(p: Dictionary) -> void:
 	piece.name = "Piece%d" % pieces.size()
 	piece.generator = p["generator"]
 	piece.params = p["params"]
+	piece.detail_distance = detail_distance
 	piece.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(float(p["yaw"]))), p["at"])
 	add_child(piece)
 	pieces.append(piece)

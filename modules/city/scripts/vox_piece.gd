@@ -8,6 +8,8 @@ extends Node3D
 ## The generator's class name (`VoxShed`, `VoxApartment`...) and its parameters.
 var generator := ""
 var params: Dictionary = {}
+## Past this many metres only the outside shell is drawn (0: never).
+var detail_distance := 0.0
 var model: VoxelModel
 
 var _body := RID()
@@ -40,6 +42,7 @@ func _ready() -> void:
 		var mesh := VoxelChunkedMesh.new()
 		mesh.name = "Mesh"
 		mesh.layered = true
+		mesh.far_distance = detail_distance
 		mesh.model = model
 		add_child(mesh)
 		mesh.refresh()

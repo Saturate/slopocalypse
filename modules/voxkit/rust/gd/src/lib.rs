@@ -618,6 +618,20 @@ impl VoxelModel {
         });
     }
 
+    /// The model as seen from outside, as one set of arrays: faces open to the air round the
+    /// model only, glass as a wall in its own colour, no rooms. A far-off stand-in for the
+    /// sections, and the shadow caster: a fraction of the triangles.
+    #[func]
+    fn mesh_shell(&mut self) -> VarArray {
+        match self.grid.as_mut() {
+            Some(grid) => {
+                grid.corners = shading().is_some();
+                arrays_of(&grid.mesh_shell())
+            }
+            None => VarArray::new(),
+        }
+    }
+
     /// How many sections (4 x 4 x 4 chunks each) the model is drawn as.
     #[func]
     fn section_count(&self) -> i64 {
