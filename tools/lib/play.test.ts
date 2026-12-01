@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Game as ApiGame } from "./debug-api.ts";
-import { apiForLog, findScenarios, flatDistance, float, ONE_SHOTS, godotValue, headlessSkip, roundsFired, SLOW_WITHIN_M, steer, WALK_SPEED, walkTimeoutMs, WEAPON_SLOTS, makeExpect, nodePath, parsePlayArgs, parseState, parseVec3, PlaytestFailure, PORT_BAND, preferredPort, Recorder, scanPlayLog, vec2, vec3, yawPitchTo } from "./play.ts";
+import { apiForLog, findScenarios, flatDistance, float, list, ONE_SHOTS, godotValue, headlessSkip, roundsFired, SLOW_WITHIN_M, steer, WALK_SPEED, walkTimeoutMs, WEAPON_SLOTS, makeExpect, nodePath, parsePlayArgs, parseState, parseVec3, PlaytestFailure, PORT_BAND, preferredPort, Recorder, scanPlayLog, vec2, vec3, yawPitchTo } from "./play.ts";
 import { finalStatus, reportMarkdown, reviewMarkdown, summarisePerf, type Report } from "./play-report.ts";
 
 test("arguments: a scenario and options", () => {
@@ -232,4 +232,9 @@ test("the walking pace matches player.json", (t) => {
 	if (json === undefined) return t.skip("player module removed");
 	const data: unknown = JSON.parse(json);
 	assert.equal(typeof data === "object" && data !== null ? Reflect.get(data, "walk_speed") : undefined, WALK_SPEED);
+});
+
+test("a list goes to Godot as an Array of its values", () => {
+	assert.equal(godotValue(list([vec3([1, 2, 3]), vec3([0, 0.5, 0])])), "[Vector3(1.0, 2.0, 3.0), Vector3(0.0, 0.5, 0.0)]");
+	assert.equal(godotValue(list([])), "[]");
 });

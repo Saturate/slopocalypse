@@ -1,5 +1,6 @@
 {
   "id": "enemies",
+  "debug_calls": ["server_spawn_guard", "server_spawn_squad"],
   "depends_on": ["world", "player", "weapons"],
   "flag": "enemies",
   "entry": "enemies_module.gd"

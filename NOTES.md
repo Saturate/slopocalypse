@@ -20,6 +20,13 @@ Running notes: playtest feedback, findings, known issues and ideas for later. De
 
 ## Known issues
 
+- 0.14 tester fixes (agent playtests 2026-12-01: `car-handling`, `headshots`, `squad-press`, `climb-crawl`): all pass in a real server and client session. What feels off:
+  - S at speed stops the car from 10.8 m/s in 0.8 s, about 1.4 g; it is the plain brake (`brake_force` 55, Space too). Abrupt for a homemade car; worth a human drive before 0.14.
+  - Leaving at 11 m/s, the empty car stops in 1.5 s and stays put; that reads as right.
+  - A squad of four landed 35 m from a lone player in the open: three closed to exactly 11.0 m and held there, one stayed at 30 m. Pressing works; the identical 11.0 m looks like a stand-off distance and may read as robotic.
+  - The climbing crawl ran 24 jump runs round the city start and never ended under the ground, but only one got up onto anything: the streets near the start have few ledges in reach. It guards the bug, it does not exercise climbing much.
+  - One server second in the crawl had `drones/module:physics` take 833 ms in a single call on the city start; five other runs peaked at 6 ms. Not reproduced, so no issue yet.
+
 - Who is who (#447, agent playtest with a server and two clients, day and night): the partner marker, armbands, colour-blind switch and glowsticks all work in a real session; crack, stow, show, drop and burn-out reach the other client within a frame or two, and soldiers put their sticks away as soon as shots are fired near them. What feels off:
   - A patrolling soldier's stick at 40 to 60 m is one to three coloured pixels at 960x540; a fresh reviewer could not pick the soldiers out. Patrols do not read as "lights moving out there" yet.
   - A partner 7 m away in plain view has no visible marker (the faint value plus the near fade), and at 8 m at night the marker text is dark and hard to read over the glow.
