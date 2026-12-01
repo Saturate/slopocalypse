@@ -91,6 +91,24 @@
     "bound_range": 15.0,
     "callout_range": 30.0
   },
+  "tactics": {
+    "_comment": "Server: whether a soldier in a fight takes cover or presses (#600). Every decide_seconds it adds up the reasons that hold: cover_weights (under_fire: a round passed within suppression.near_miss of it in the last under_fire_seconds, or it is pinned; hurt: below fortitude.wounded_share of its health; threat_higher: the threat stands more than high_ground metres above it; threat_in_cover: something solid between them within threat_cover_reach metres of the threat; outnumbered: more foes within numbers_range of the threat than its own side within numbers_range of it) against press_weights (outnumber: the other way round; threat_reloading; threat_hurt: the threat below hurt_share of its health; threat_exposed: the threat is in the open), and takes cover when cover's total is the larger, presses when it is smaller, and on a tie keeps what it was doing; a choice is kept at least hold_seconds. Within press_range metres of the threat it always presses: it fires and closes in, never turns its back to run. Pressing, it fires, and a soldier with fight in it walks in at push_speed_share of its speed until push_to metres off. In cover, it weighs it all again only once nothing has passed close for leave_cover_seconds. A cover spot further away than the threat is never picked, nor a run with a leg that comes more than max_closing_metres nearer the threat or crosses its line of fire by more than max_across_metres sideways.",
+    "decide_seconds": 0.5,
+    "hold_seconds": 2.0,
+    "press_range": 10.0,
+    "under_fire_seconds": 3.0,
+    "leave_cover_seconds": 5.0,
+    "high_ground": 2.0,
+    "numbers_range": 25.0,
+    "hurt_share": 0.5,
+    "push_to": 8.0,
+    "push_speed_share": 0.55,
+    "max_closing_metres": 2.0,
+    "max_across_metres": 6.0,
+    "threat_cover_reach": 3.0,
+    "cover_weights": {"under_fire": 3.0, "hurt": 1.0, "threat_higher": 1.5, "threat_in_cover": 1.0, "outnumbered": 1.5},
+    "press_weights": {"outnumber": 1.5, "threat_reloading": 2.0, "threat_hurt": 1.0, "threat_exposed": 1.0}
+  },
   "suppression": {
     "near_miss": 2.0,
     "per_shot": 0.25,
