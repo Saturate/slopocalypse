@@ -450,15 +450,11 @@ func _pay(riders: Array) -> void:
 	EventBus.publish(&"missions.paid", {"mission": current.get("id", ""), "riders": riders, "tokens": pay})
 
 
-## Server: a roll on `reward_loot` for one rider, given through the inventory when it is
-## there (rounds and magazines with found contents); what does not fit is not given.
+## Server: the inventory's reward loot for one rider, when the inventory is there.
 func _give_reward_loot(peer: int) -> void:
 	var inventory := get_tree().get_first_node_in_group(&"inventory_api")
-	var table: Dictionary = config.get("reward_loot", {})
-	if inventory == null or table.is_empty():
-		return
-	for item: String in inventory.call(&"roll_table", table):
-		inventory.call(&"server_give", peer, item, inventory.call(&"rolled_data", item, "loot"))
+	if inventory != null:
+		inventory.call(&"server_give_reward", peer)
 
 
 func _end_if_nobody_out() -> void:

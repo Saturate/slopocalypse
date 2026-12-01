@@ -270,11 +270,11 @@ func rolled_data(item: String, source: String) -> Dictionary:
 	var counts: Dictionary = contents.get("rounds", {})
 	if stack_size(item) > 1 and counts.has(item):
 		var span: Array = counts[item]
-		return {"count": randi_range(int(span[0]), int(span[1]))}
+		return {"count": mini(randi_range(int(span[0]), int(span[1])), stack_size(item))}
 	var capacity := capacity_of(item)
 	var fills: Dictionary = contents.get("magazine_fill", {})
-	var round := plain_round(calibre_of(item))
-	if capacity <= 0 or round.is_empty() or not fills.has(source):
+	var plain := plain_round(calibre_of(item))
+	if capacity <= 0 or plain.is_empty() or not fills.has(source):
 		return {}
 	var fill: Array = fills[source]
 	var n := roundi(capacity * randf_range(float(fill[0]), float(fill[1])))
@@ -282,20 +282,25 @@ func rolled_data(item: String, source: String) -> Dictionary:
 		return {}
 	var rounds := []
 	rounds.resize(n)
-	rounds.fill(round)
+	rounds.fill(plain)
 	return {"rounds": rounds}
 
 
-## Everywhere: the plain round of `calibre` (the first round item with it), or "".
+## Everywhere: the round a found magazine of `calibre` is filled with (`contents.plain`), or "".
 func plain_round(calibre: String) -> String:
-	if calibre.is_empty():
-		return ""
-	var items: Dictionary = _data.get("items", {})
-	for id: String in items:
-		var def: Dictionary = items[id]
-		if str(def.get("calibre", "")) == calibre and int(def.get("stack", 1)) > 1:
-			return id
-	return ""
+	return str(((_data.get("contents", {}) as Dictionary).get("plain", {}) as Dictionary).get(calibre, ""))
+
+
+## Server: gives `peer` a roll on `reward_loot` (a mission paid out), with found contents;
+## what does not fit lands at their feet rather than vanishing.
+func server_give_reward(peer: int) -> void:
+	for item: String in _roll(_data.get("reward_loot", {})):
+		var data := rolled_data(item, "loot")
+		if server_give(peer, item, data):
+			continue
+		var player := _player_of(peer)
+		if player != null:
+			server_spawn_loot(item, _on_ground(player.global_position), data)
 
 
 ## Everywhere: a magazine's rounds, in load order (the last fires first).
@@ -1710,12 +1715,6 @@ func _receive(snapshot: Dictionary) -> void:
 	_apply_snapshot(_mine, snapshot)
 	_mine_data = snapshot.get("data", {})
 	EventBus.publish(&"inventory.changed", {"peer": multiplayer.get_unique_id()})
-
-
-## Server: a roll on `table_def` (`{rolls: [lo, hi], items: {id: weight}}`): item ids, for
-## other modules' loot (a mission's reward); pair each with `rolled_data` when giving it.
-func roll_table(table_def: Dictionary) -> Array:
-	return _roll(table_def)
 
 
 ## Server: an admin asked for a crate, or a roll of loot scattered on the ground.

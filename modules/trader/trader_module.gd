@@ -45,7 +45,6 @@ func tabs() -> Array:
 	return config.get("tabs", [])
 
 
-## What an item costs at the stall (its stock price, or `unlisted_price`).
 ## What a purchase of `item` comes with: the stock entry's `count` for rounds (a box of
 ## them), nothing for anything else (magazines are sold empty).
 func _bought_data(item: String) -> Dictionary:
@@ -55,6 +54,7 @@ func _bought_data(item: String) -> Dictionary:
 	return {}
 
 
+## What an item costs at the stall (its stock price, or `unlisted_price`).
 func price_of(item: String) -> int:
 	for entry: Dictionary in stock():
 		if str(entry["item"]) == item:

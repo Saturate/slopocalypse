@@ -972,7 +972,7 @@
     "load_seconds_per_round": 0.25
   },
   "contents": {
-    "_comment": "What looted ammo comes with (#563): a stack of rounds holds a count from its range; a magazine is filled with its calibre's plain rounds to a share of its capacity from the range for where it was found. Soldiers' magazines (npc) are partly spent; ones in crates and on the ground (loot) can be anything from empty to full. Starting gear and anything bought start empty.",
+    "_comment": "What looted ammo comes with (#563): a stack of rounds holds a count from its range; a magazine is filled with its calibre's plain rounds to a share of its capacity from the range for where it was found. Soldiers' magazines (npc) are partly spent; ones in crates and on the ground (loot) can be anything from empty to full. Starting gear and anything bought start empty. plain: the round a found magazine of each calibre is filled with.",
     "rounds": {
       "ammo_556": [
         15,
@@ -1008,6 +1008,30 @@
         0.2,
         0.8
       ]
+    },
+    "plain": {
+      "5.56x45": "ammo_556",
+      "7.62x51": "ammo_762",
+      "9x19": "ammo_9mm",
+      "5.7x28": "ammo_57",
+      ".50 AE": "ammo_50ae",
+      ".357 Magnum": "ammo_357"
+    }
+  },
+  "reward_loot": {
+    "_comment": "Rolled once per rider when a mission pays out (#563), on top of the tokens; rounds and magazines come with found contents, and what does not fit lands at the rider's feet.",
+    "rolls": [
+      1,
+      2
+    ],
+    "items": {
+      "ammo_556": 4,
+      "ammo_9mm": 3,
+      "ammo_762": 2,
+      "ammo_57": 1,
+      "ammo_50ae": 1,
+      "ammo_357": 1,
+      "medkit": 2
     }
   }
 }
