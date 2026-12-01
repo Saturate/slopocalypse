@@ -16,6 +16,7 @@
   "engine_force": 2600.0,
   "reverse_force": 700.0,
   "brake_force": 55.0,
+  "pedal_brake_speed": 1.0,
   "top_speed": 26.0,
   "max_steer_degrees": 30.0,
   "steer_speed": 2.5,
