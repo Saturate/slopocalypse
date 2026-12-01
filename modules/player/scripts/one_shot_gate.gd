@@ -16,7 +16,9 @@ func blocked() -> void:
 	_blocks += 1
 
 
-## Whether `action`, whose key is `down` this tick, may fire.
+## Whether `action`, whose key is `down` this tick, may fire if it was just pressed. A key
+## that is up still may: a tap shorter than a tick is down and up again before it runs.
+## A press in the first tick after a screen closes counts as held too; that is one tick.
 func allows(action: StringName, down: bool) -> bool:
 	if _seen.get(action, 0) != _blocks:
 		_seen[action] = _blocks
@@ -24,5 +26,5 @@ func allows(action: StringName, down: bool) -> bool:
 			_held[action] = true
 	if not down:
 		_held.erase(action)
-		return false
+		return true
 	return not _held.has(action)

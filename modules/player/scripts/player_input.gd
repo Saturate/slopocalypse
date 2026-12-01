@@ -106,7 +106,8 @@ func _physics_tick(_delta: float) -> void:
 		if action in FROM_MENU:
 			continue
 		var input_action := &"charge" if action == &"throw" else action
-		if _one_shots.allows(action, Input.is_action_pressed(input_action)) and Input.is_action_just_pressed(input_action):
+		var allowed := _one_shots.allows(action, Input.is_action_pressed(input_action))
+		if allowed and Input.is_action_just_pressed(input_action):
 			if _remote and action == &"interact":
 				intent.submit_interact.rpc_id(1, intent.interact_target)
 			elif _remote:
