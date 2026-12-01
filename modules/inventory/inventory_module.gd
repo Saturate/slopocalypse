@@ -295,6 +295,7 @@ func server_take(peer: int, item: String) -> bool:
 		return false
 	for placed: Dictionary in gear.all_items():
 		if placed["item"] == item and gear.remove(int(placed["uid"])).is_empty():
+			_item_data.erase(int(placed["uid"]))
 			_send(peer)
 			return true
 	return false
@@ -851,6 +852,7 @@ func _remove_container(id: int) -> void:
 	var node: Node = _container_nodes.get(id)
 	if is_instance_valid(node):
 		node.queue_free()
+	_forget(_containers.get(id))
 	_containers.erase(id)
 	_container_nodes.erase(id)
 	_body_left.erase(id)
@@ -938,6 +940,7 @@ func _receive_container(body: bool, snapshot: Dictionary, title: String, opening
 @rpc("authority", "call_remote", "reliable")
 func _loot_closed() -> void:
 	_theirs = null
+	_theirs_data = {}
 	_theirs_title = ""
 	EventBus.publish(&"inventory.loot_closed", {"peer": multiplayer.get_unique_id()})
 
@@ -1218,6 +1221,7 @@ func _on_ground(at: Vector3) -> Vector3:
 
 
 func _on_peer_left(peer: int) -> void:
+	_forget(_grids.get(peer))
 	_grids.erase(peer)
 	_viewers.erase(peer)
 
@@ -1261,30 +1265,32 @@ func server_items_of(peer: int) -> Array:
 ## first free place, and what has no room at all lands at the player's feet rather than
 ## vanishing.
 func server_restore_items(peer: int, items: Array) -> void:
+	_forget(_grids.get(peer))
 	var grid := _new_grid()
 	if peer == multiplayer.get_unique_id():
 		_mine = grid
 	_grids[peer] = grid
 	var ordered := items.filter(func(i: Dictionary) -> bool: return str(i.get("container", "")).begins_with("slot:"))
 	ordered.append_array(items.filter(func(i: Dictionary) -> bool: return not str(i.get("container", "")).begins_with("slot:")))
-	var spilled: Array[String] = []
+	## [item, data] for what no longer fits anywhere.
+	var spilled: Array[Array] = []
 	for saved: Dictionary in ordered:
 		var item := str(saved.get("item", ""))
 		if item_info(item).is_empty():
 			Log.warn(&"inventory", "peer %d: dropped unknown saved item '%s'" % [peer, item])
 			continue
+		var data := _parsed_or_empty(str(saved.get("data", "")))
 		var why := grid.place(_next_uid, item, _place_of(saved))
 		if not why.is_empty() and not grid.insert(_next_uid, item)["ok"]:
-			spilled.append(item)
+			spilled.append([item, data])
 			continue
-		var data: Variant = JSON.parse_string(str(saved["data"])) if not str(saved.get("data", "")).is_empty() else null
-		if data is Dictionary:
+		if not data.is_empty():
 			_item_data[_next_uid] = data
 		_next_uid += 1
 	var player := _player_of(peer)
-	for item in spilled:
+	for left: Array in spilled:
 		if player != null:
-			server_spawn_loot(item, _on_ground(player.global_position))
+			server_spawn_loot(str(left[0]), _on_ground(player.global_position), left[1])
 	_send(peer)
 
 
@@ -1346,6 +1352,7 @@ func server_restore_world(state: Dictionary) -> void:
 		var grid := _grid_of_container(crate)
 		if grid == null:
 			continue
+		_forget(grid)
 		for placed: Dictionary in grid.all_items():
 			grid.remove(int(placed["uid"]))
 		var items: Array = []
@@ -1373,7 +1380,16 @@ func _new_grid() -> InventoryGear:
 	return gear
 
 
-## Rebuilds a copy of someone's gear from a `snapshot()`: worn items first, then the grids.
+## Server: drops the data of everything in `gear`, which is going away for good (a body
+## gone, a crate wiped, a player's gear replaced or gone with them); uids are never reused,
+## so this only keeps the store from growing all session.
+func _forget(gear: InventoryGear) -> void:
+	if gear == null:
+		return
+	for placed: Dictionary in gear.all_items():
+		_item_data.erase(int(placed["uid"]))
+
+
 ## Server: `gear` as sent to a client: its placement snapshot plus `data`, the own data of
 ## the items in it by uid (only those that have any).
 func _snapshot(gear: InventoryGear) -> Dictionary:
@@ -1387,6 +1403,7 @@ func _snapshot(gear: InventoryGear) -> Dictionary:
 	return out
 
 
+## Rebuilds a copy of someone's gear from a `snapshot()`: worn items first, then the grids.
 func _apply_snapshot(gear: InventoryGear, snapshot: Dictionary) -> void:
 	var slots: Dictionary = snapshot.get("slots", {})
 	for slot: String in slots:

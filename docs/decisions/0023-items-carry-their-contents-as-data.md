@@ -39,6 +39,10 @@ would have been lost on every save and invisible on every tile.
 - The save format changes (schema 8: ground loot and crate items gain `data`); the maintainer
   approved a fresh world save for the ammo work.
 - Snapshots to clients grow by the data of the items in them; small for counts and lists of
-  round ids, and only sent on change.
+  round ids, and only sent on change. Ground loot is public: its data rides in the loot's
+  spawn to every client, late joiners included.
+- Data that goes away with its item is dropped from the store (`_forget`): a body or crate
+  removed, a player's gear replaced or gone. Uids are never reused, so a missed entry costs
+  memory, never wrong data.
 - Inventory moves are still logged and published as events, not journaled; the journal comes
   with #11.
