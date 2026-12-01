@@ -19,13 +19,24 @@ extends Node
 ## A player in a car counts where the car is (their own body stays parked where they got in).
 ## A player turning up somewhere new (joining, respawning, getting out of a car) is checked
 ## at once rather than at the next sweep, so nobody is sent a sleeper.
+##
+## Nobody ends up under the ground (#534). The server builds ground collision around soldiers
+## a few tiles a frame, so one landing far from players can stand where there is nothing to
+## stand on yet: it is held asleep there, whoever is near, until the ground has collision
+## (`hold_for_ground`, at set-up and every sweep). One found more than `buried_metres` under
+## the surface anyway is put back on top.
 
 const CONFIG := "res://modules/enemies/data/enemies.json"
+## Put back this far over the surface, so it lands on it rather than in it.
+const LIFT := 0.3
+## Ground collision this far around one counts as somewhere to stand.
+const GROUND_RADIUS := 1.0
 
 var distance := 360.0
 var margin := 40.0
 var every := 0.5
 var jump := 10.0
+var buried := 1.0
 var near := 40.0
 var near_seconds := 0.1
 var view_cos := cos(deg_to_rad(60.0))
@@ -37,15 +48,18 @@ var _swept_at: Array[Vector3] = []
 
 
 func _ready() -> void:
+	# The enemies module finds it here to hold a new arrival before it can fall.
+	add_to_group(&"brain_sleep")
 	var data: Variant = Data.load_json(CONFIG)
 	if not data is Dictionary:
 		return
 	var cfg: Dictionary = (data as Dictionary).get("sleep", {})
-	if Data.require(CONFIG, cfg, {"distance": TYPE_FLOAT, "margin": TYPE_FLOAT, "check_seconds": TYPE_FLOAT, "jump_metres": TYPE_FLOAT}):
+	if Data.require(CONFIG, cfg, {"distance": TYPE_FLOAT, "margin": TYPE_FLOAT, "check_seconds": TYPE_FLOAT, "jump_metres": TYPE_FLOAT, "buried_metres": TYPE_FLOAT}):
 		distance = float(cfg["distance"])
 		margin = float(cfg["margin"])
 		every = float(cfg["check_seconds"])
 		jump = float(cfg["jump_metres"])
+		buried = float(cfg["buried_metres"])
 	var think: Dictionary = (data as Dictionary).get("think", {})
 	if Data.require(CONFIG, think, {"near_metres": TYPE_FLOAT, "near_seconds": TYPE_FLOAT, "view_degrees": TYPE_FLOAT, "view_seconds": TYPE_FLOAT, "far_seconds": TYPE_FLOAT}):
 		near = float(think["near_metres"])
@@ -164,7 +178,7 @@ func _sweep(spots: Array[Vector3]) -> void:
 			if body == null or body.get_meta(&"dead", false):
 				continue
 			var brain := body.get_node_or_null("Brain")
-			if brain == null:
+			if brain == null or hold_for_ground(body):
 				continue
 			var nearest := INF
 			for at in spots:
@@ -176,3 +190,22 @@ func _sweep(spots: Array[Vector3]) -> void:
 			wake(body)
 			if brain is EnemyBrain:
 				(brain as EnemyBrain).set_think_every(think_every(body.global_position, spots, facing, near, near_seconds, view_cos, view_seconds, far_seconds))
+
+
+## Server: puts `body` back on top if it is more than `buried` under the ground's surface, then
+## holds it asleep if the ground there has no collision yet. True while held. Ground that
+## can't say (no `surface_height` or `is_ready_at`: test grounds) holds nobody.
+func hold_for_ground(body: PlayerController) -> bool:
+	var ground := get_tree().get_first_node_in_group(&"ground")
+	if ground == null or not ground.has_method(&"surface_height") or not ground.has_method(&"is_ready_at"):
+		return false
+	var at := body.global_position
+	var surface := float(ground.call(&"surface_height", at.x, at.z))
+	if at.y < surface - buried:
+		Log.warn(&"enemies", "%s was %.0f m under the ground at %s; put back on top" % [body.name, surface - at.y, at])
+		body.global_position = Vector3(at.x, surface + LIFT, at.z)
+		body.velocity = Vector3.ZERO
+	if bool(ground.call(&"is_ready_at", body.global_position, GROUND_RADIUS)):
+		return false
+	put_to_sleep(body)
+	return true
