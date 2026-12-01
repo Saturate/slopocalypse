@@ -16,6 +16,7 @@ var sensitivity: float = 0.0025
 var _yaw := 0.0
 var _pitch := 0.0
 var _remote := false
+var _one_shots := OneShotGate.new()
 
 
 func _ready() -> void:
@@ -78,6 +79,7 @@ func _physics_tick(_delta: float) -> void:
 	# A free mouse means a menu or panel is up (pause, modding): the player stands still
 	# instead of walking off while the keys are used for it.
 	if UiStack.is_blocking() or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		_one_shots.blocked()
 		intent.move = Vector2.ZERO
 		intent.sprint = false
 		intent.crouch = false
@@ -104,7 +106,8 @@ func _physics_tick(_delta: float) -> void:
 		if action in FROM_MENU:
 			continue
 		var input_action := &"charge" if action == &"throw" else action
-		if Input.is_action_just_pressed(input_action):
+		var allowed := _one_shots.allows(action, Input.is_action_pressed(input_action))
+		if allowed and Input.is_action_just_pressed(input_action):
 			if _remote and action == &"interact":
 				intent.submit_interact.rpc_id(1, intent.interact_target)
 			elif _remote:
