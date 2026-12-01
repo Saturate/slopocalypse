@@ -61,7 +61,7 @@ var _mine_data: Dictionary = {}
 var _theirs_data: Dictionary = {}
 ## Server: peer -> {from, onto, unload, left} while a magazine loads or unloads by hand
 ## (`server_combine`), one round every `load_seconds_per_round`.
-var _loading: Dictionary = {}
+var _loading: Dictionary[int, Dictionary] = {}
 ## Server: peer -> slot -> uid last reported in a weapon slot (to report changes once).
 var _last_slots: Dictionary = {}
 ## Client: rendered item pictures for the tiles.
@@ -224,13 +224,7 @@ func server_give(peer: int, item: String, data: Dictionary = {}) -> bool:
 	if gear == null or item_info(item).is_empty():
 		return false
 	if stack_size(item) > 1:
-		# Rounds fill the stacks already carried before starting another.
-		var left := _top_up(gear, item, maxi(1, int(data.get("count", 1))))
-		if left <= 0:
-			_send(peer)
-			return true
-		data = data.duplicate(true)
-		data["count"] = left
+		return _give_stack(peer, gear, item, maxi(1, int(data.get("count", 1))), data)
 	if not gear.insert(_next_uid, item)["ok"]:
 		return false
 	if not data.is_empty():
@@ -404,8 +398,9 @@ func _load_step(peer: int, job: Dictionary) -> bool:
 	return mag.size() > 0
 
 
+## Seconds per round loaded or unloaded; never so short that a tweak empties a stack at once.
 func _load_seconds() -> float:
-	return float((_data.get("ammo", {}) as Dictionary).get("load_seconds_per_round", 0.25))
+	return maxf(0.05, float((_data.get("ammo", {}) as Dictionary).get("load_seconds_per_round", 0.25)))
 
 
 func _set_count(uid: int, count: int) -> void:
@@ -427,8 +422,37 @@ static func _item_of(gear: InventoryGear, uid: int) -> String:
 	return ""
 
 
-## Server: adds `count` of stackable `item` to the stacks of it already in `gear`, fullest
-## room first; returns how many did not fit.
+## Server: gives `count` of stackable `item`, all or nothing: what the stacks already
+## carried have room for tops them up, the rest goes in as new stacks of at most a stack's
+## size each. The new stacks are placed first, so when one does not fit nothing has changed
+## and the caller (a pickup) keeps the whole stack where it was.
+func _give_stack(peer: int, gear: InventoryGear, item: String, count: int, data: Dictionary) -> bool:
+	var size := stack_size(item)
+	var room := 0
+	for placed: Dictionary in gear.all_items():
+		if str(placed["item"]) == item:
+			room += maxi(0, size - count_of(int(placed["uid"])))
+	var rest := maxi(0, count - room)
+	var placed_uids: Array[int] = []
+	while rest > 0:
+		if not gear.insert(_next_uid, item)["ok"]:
+			for uid in placed_uids:
+				gear.remove(uid)
+				_item_data.erase(uid)
+			return false
+		var own := data.duplicate(true)
+		own["count"] = mini(rest, size)
+		_item_data[_next_uid] = own
+		placed_uids.append(_next_uid)
+		rest -= size
+		_next_uid += 1
+	_top_up(gear, item, mini(count, room))
+	_send(peer)
+	return true
+
+
+## Server: adds `count` of stackable `item` to the stacks of it already in `gear`, in grid
+## order; returns how many did not fit.
 func _top_up(gear: InventoryGear, item: String, count: int) -> int:
 	var left := count
 	for placed: Dictionary in gear.all_items():
@@ -489,8 +513,12 @@ func server_take(peer: int, item: String) -> bool:
 	var gear: InventoryGear = _grids.get(peer)
 	if gear == null:
 		return false
-	for placed: Dictionary in gear.all_items():
-		if placed["item"] == item and gear.remove(int(placed["uid"])).is_empty():
+	# One with no data of its own first (an empty magazine rather than a loaded one), so a
+	# part fitted to a gun does not take rounds with it while another would do.
+	var candidates := gear.all_items().filter(func(p: Dictionary) -> bool: return p["item"] == item)
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return not _item_data.has(int(a["uid"])) and _item_data.has(int(b["uid"])))
+	for placed: Dictionary in candidates:
+		if gear.remove(int(placed["uid"])).is_empty():
 			_item_data.erase(int(placed["uid"]))
 			_send(peer)
 			return true

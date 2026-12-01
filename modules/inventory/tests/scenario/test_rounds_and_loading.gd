@@ -123,3 +123,38 @@ func test_a_magazine_tile_shows_its_load() -> void:
 	_module.call(&"server_give", PEER, "mag_ar_30", {"rounds": ["ammo_556", "ammo_556"]})
 	var tag: Array = _module.call(&"tile_tag", {"uid": _uids("mag_ar_30")[0], "item": "mag_ar_30"})
 	assert_str(str(tag[0])).is_equal("2/30")
+
+
+## Fills every free cell of the player's gear with medkits, so nothing new fits.
+func _fill_gear() -> void:
+	while _module.call(&"server_give", PEER, "medkit"):
+		pass
+
+
+func test_rounds_that_do_not_all_fit_are_not_taken_at_all() -> void:
+	_module.call(&"server_give", PEER, "ammo_556", {"count": 30})
+	_fill_gear()
+	var stack := _uids("ammo_556")[0]
+	# 45 more: 30 would top the stack up, 15 need a cell there is not.
+	assert_bool(_module.call(&"server_give", PEER, "ammo_556", {"count": 45})).is_false()
+	assert_int(_count(stack)).is_equal(30)
+	assert_int(_uids("ammo_556").size()).is_equal(1)
+	# 30 fit in the stack alone: taken.
+	assert_bool(_module.call(&"server_give", PEER, "ammo_556", {"count": 30})).is_true()
+	assert_int(_count(stack)).is_equal(60)
+
+
+func test_more_rounds_than_a_stack_holds_come_as_several_stacks() -> void:
+	_module.call(&"server_give", PEER, "ammo_9mm", {"count": 120})
+	var counts := _uids("ammo_9mm").map(func(u: int) -> int: return _count(u))
+	counts.sort()
+	assert_array(counts).is_equal([20, 50, 50])
+
+
+func test_fitting_a_magazine_part_takes_an_empty_one_first() -> void:
+	_module.call(&"server_give", PEER, "mag_ar_30", {"rounds": ["ammo_556"]})
+	_module.call(&"server_give", PEER, "mag_ar_30")
+	assert_bool(_module.call(&"server_take", PEER, "mag_ar_30")).is_true()
+	var left := _uids("mag_ar_30")
+	assert_int(left.size()).is_equal(1)
+	assert_int(_rounds(left[0]).size()).is_equal(1)
