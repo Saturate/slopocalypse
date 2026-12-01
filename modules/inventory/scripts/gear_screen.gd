@@ -64,6 +64,8 @@ func _hide() -> void:
 	_dragging = {}
 	_root.visible = false
 	UiStack.pop(self)
+	# Loading a magazine by hand only goes on while the inventory is open.
+	inventory.call(&"request_stop_loading")
 
 
 func _gear(theirs: bool) -> InventoryGear:
@@ -111,6 +113,26 @@ func drop_on(theirs: bool, place: Dictionary) -> void:
 	else:
 		inventory.call(&"request_transfer", from_theirs, int(placed["uid"]), theirs, to)
 	_refresh()
+
+
+## Lets go of what is being dragged onto another item of mine under `global` when the two
+## combine (rounds onto rounds or a magazine, a magazine onto rounds); true if it did.
+func _combine_at(global: Vector2) -> bool:
+	if _dragging.is_empty() or bool(_dragging["theirs"]):
+		return false
+	var under := _hit(global)
+	if under.is_empty() or bool(under["theirs"]):
+		return false
+	var target := item_at(false, under["place"])
+	var placed: Dictionary = _dragging["placed"]
+	if target.is_empty() or int(target["uid"]) == int(placed["uid"]):
+		return false
+	if str(inventory.call(&"combine_kind", str(placed["item"]), str(target["item"]))).is_empty():
+		return false
+	_dragging = {}
+	inventory.call(&"request_combine", int(placed["uid"]), int(target["uid"]))
+	_refresh()
+	return true
 
 
 ## Drops what is being dragged on the ground (as letting go outside the panels does).
@@ -229,6 +251,8 @@ func _press(mb: InputEventMouseButton) -> void:
 
 
 func _release(global: Vector2) -> void:
+	if _combine_at(global):
+		return
 	var hit := _hit(global, true)
 	if hit.is_empty():
 		if _over_panel(global):

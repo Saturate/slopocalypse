@@ -259,13 +259,19 @@
       0.3,
       0.5,
       0.3
+    ],
+    "ammo": [
+      0.55,
+      0.48,
+      0.3
     ]
   },
   "categories": {
     "primary_gun": "guns",
     "sidearm": "guns",
     "magazine": "ammo",
-    "med": "medical"
+    "med": "medical",
+    "ammo": "ammo"
   },
   "items": {
     "opt_reddot": {
@@ -346,7 +352,9 @@
         2
       ],
       "kind": "magazine",
-      "about": "Standard rifle magazine."
+      "about": "Standard rifle magazine.",
+      "calibre": "5.56x45",
+      "capacity": 30
     },
     "mag_ar_45": {
       "name": "45 round magazine",
@@ -356,7 +364,9 @@
         3
       ],
       "kind": "magazine",
-      "about": "Long rifle magazine: more rounds, slower to reload."
+      "about": "Long rifle magazine: more rounds, slower to reload.",
+      "calibre": "5.56x45",
+      "capacity": 45
     },
     "stk_ar_std": {
       "name": "Fixed stock",
@@ -457,7 +467,9 @@
       ],
       "kind": "pistol",
       "about": "Standard pistol magazine.",
-      "category": "ammo"
+      "category": "ammo",
+      "calibre": "9x19",
+      "capacity": 15
     },
     "mag_pistol_21": {
       "name": "21 round extended magazine",
@@ -468,7 +480,9 @@
       ],
       "kind": "pistol",
       "about": "Extended pistol magazine.",
-      "category": "ammo"
+      "category": "ammo",
+      "calibre": "9x19",
+      "capacity": 21
     },
     "muz_pistol_comp": {
       "name": "Pistol compensator",
@@ -674,7 +688,9 @@
         1
       ],
       "kind": "magazine",
-      "about": "Magazine for the bolt-action rifle."
+      "about": "Magazine for the bolt-action rifle.",
+      "calibre": "7.62x51",
+      "capacity": 5
     },
     "opt_scope_8x": {
       "name": "8x long scope",
@@ -734,7 +750,9 @@
         2
       ],
       "kind": "magazine",
-      "about": "Belt box for the machine gun."
+      "about": "Belt box for the machine gun.",
+      "calibre": "7.62x51",
+      "capacity": 100
     },
     "gun_fn57": {
       "name": "Five-seveN pistol, 5.7x28 (with its parts)",
@@ -765,7 +783,9 @@
       ],
       "kind": "pistol",
       "about": "Standard Five-seveN magazine.",
-      "category": "ammo"
+      "category": "ammo",
+      "calibre": "5.7x28",
+      "capacity": 20
     },
     "mag_fn57_30": {
       "name": "30 round 5.7x28 extended magazine",
@@ -776,7 +796,9 @@
       ],
       "kind": "pistol",
       "about": "Extended Five-seveN magazine: more rounds, slower to handle.",
-      "category": "ammo"
+      "category": "ammo",
+      "calibre": "5.7x28",
+      "capacity": 30
     },
     "gun_deagle": {
       "name": "Desert Eagle, .50 (with its parts)",
@@ -807,7 +829,9 @@
       ],
       "kind": "pistol",
       "about": "Desert Eagle magazine.",
-      "category": "ammo"
+      "category": "ammo",
+      "calibre": ".50 AE",
+      "capacity": 7
     },
     "gun_python": {
       "name": "Python revolver, .357 (with its parts)",
@@ -851,6 +875,88 @@
         "event": "glowsticks.use"
       },
       "about": "Light to wear at night. L cracks it; it burns until spent."
+    },
+    "ammo_556": {
+      "name": "5.56x45 rounds",
+      "short": "5.56x45",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "ammo",
+      "model": "ammo_556",
+      "calibre": "5.56x45",
+      "stack": 60,
+      "about": "Rifle rounds for the assault rifles. Drag onto a 5.56x45 magazine to load it."
+    },
+    "ammo_762": {
+      "name": "7.62x51 rounds",
+      "short": "7.62x51",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "ammo",
+      "model": "ammo_762",
+      "calibre": "7.62x51",
+      "stack": 60,
+      "about": "Full-power rifle rounds for the bolt rifle and the machine gun's belt."
+    },
+    "ammo_9mm": {
+      "name": "9x19 rounds",
+      "short": "9x19",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "ammo",
+      "model": "ammo_9mm",
+      "calibre": "9x19",
+      "stack": 50,
+      "about": "Pistol rounds. Drag onto a pistol magazine to load it."
+    },
+    "ammo_57": {
+      "name": "5.7x28 rounds",
+      "short": "5.7x28",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "ammo",
+      "model": "ammo_57",
+      "calibre": "5.7x28",
+      "stack": 50,
+      "about": "Small, fast rounds for the Five-seveN."
+    },
+    "ammo_50ae": {
+      "name": ".50 AE rounds",
+      "short": ".50 AE",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "ammo",
+      "model": "ammo_50ae",
+      "calibre": ".50 AE",
+      "stack": 50,
+      "about": "Heavy pistol rounds for the Desert Eagle."
+    },
+    "ammo_357": {
+      "name": ".357 Magnum rounds",
+      "short": ".357 Magnum",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "ammo",
+      "model": "ammo_357",
+      "calibre": ".357 Magnum",
+      "stack": 50,
+      "about": "Revolver rounds for the Python, loaded one at a time."
     }
+  },
+  "ammo": {
+    "_comment": "Loading magazines by hand (#563): drag rounds onto a magazine of the same calibre and it fills one round every load_seconds_per_round while the inventory is open; drag the magazine onto rounds to unload it the same way.",
+    "load_seconds_per_round": 0.25
   }
 }

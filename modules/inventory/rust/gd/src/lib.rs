@@ -5,6 +5,7 @@
 #![allow(unsafe_code)]
 
 use godot::prelude::*;
+mod ammo;
 mod gear;
 
 use inventory_core::{Grid, Placed, Size, Sizes};
