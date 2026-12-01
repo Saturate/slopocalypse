@@ -7,7 +7,7 @@ extends Node
 
 ## How quickly blends follow the state, per second; high enough to feel immediate, low
 ## enough that a one-frame flicker (a bump while walking) does not pop the pose.
-const BLEND_RATE := 12.0
+const BLEND_RATE := PlayerController.POSE_BLEND_RATE
 const AIM_RATE := 15.0
 ## Hand IK side -> the gun's marker for that hand.
 const GRIPS := {&"R": &"GripR", &"L": &"GripL"}

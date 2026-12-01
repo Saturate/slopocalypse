@@ -35,8 +35,6 @@ const REQUIRED := {
 var stats: Dictionary = {}
 ## The player carrying this weapon. Set by the weapons module when it equips.
 var holder: PlayerController
-## How far below the eyes a hit still counts as the head (chin and neck).
-const HEAD_BELOW_EYES := 0.22
 ## Only the drawn weapon fires; the other keeps its magazine and waits.
 var active := true
 ## One shot per trigger pull (pistols) instead of firing while held.
@@ -201,9 +199,11 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 	while true:
 		# Bullets go through leaves (they only block sight) and stop at anything solid.
 		var query := PhysicsRayQueryParameters3D.create(from, to, PhysicsLayers.BULLETS, exclude)
-		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		var space := get_world_3d().direct_space_state
+		var hit := _through_a_head(space, from, to, space.intersect_ray(query))
 		var hit_point := to
 		var damage := 0.0
+		var headshot := false
 		var target: Node = null
 		var collider: Object = null
 		if not hit.is_empty():
@@ -215,8 +215,9 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 				health = null
 			if health != null:
 				target = health.get_parent()
-				damage = health.server_apply_damage(_damage_for(target, hit_point, health) * damage_scale, holder)
-				if damage > 0.0 and health.is_dead() and is_headshot(target, hit_point):
+				headshot = is_headshot(target, hit_point)
+				damage = health.server_apply_damage(_damage_for(target, headshot, health) * damage_scale, holder)
+				if damage > 0.0 and health.is_dead() and headshot:
 					# Server-local: a kill through the head, for kill stats.
 					EventBus.publish(&"weapon.headshot_kill", {"holder": holder, "target": target})
 		var target_path := String(target.get_path()) if target != null else ""
@@ -225,11 +226,11 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 		# craters. A client the shooter isn't sent to (too far away) hasn't got this node.
 		# What the round carried here, before what was left of the target's health cut it short.
 		var round_damage := float(stats["damage"]) * damage_scale
-		_replay_shot(from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles)
+		_replay_shot(from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot)
 		var peers := replay_peers(holder)
 		for peer in peers:
-			_replay_shot.rpc_id(peer, from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles)
-		NetStats.add(&"rpc/shot", NetStats.size_of([from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles]) * peers.size())
+			_replay_shot.rpc_id(peer, from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot)
+		NetStats.add(&"rpc/shot", NetStats.size_of([from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot]) * peers.size())
 		if target != null or collider == null or passes >= max_passes or not collider.has_method(&"bullet_exit"):
 			return
 		var exit: Variant = collider.call(&"bullet_exit", hit_point, dir, float(stats["damage"]) * damage_scale)
@@ -282,9 +283,10 @@ static func max_pass_throughs() -> int:
 ## markers, craters) and kicks the aim on the instance that owns this player.
 ## `through`: this stretch is the same round carrying on after going through something, so
 ## there's no new shot to hear, flash or kick. `cycles`: the bolt is worked after this shot
-## (a manual action with rounds left).
+## (a manual action with rounds left). `headshot`: the server judged it a hit on the head, so
+## clients show it as one without judging it again from their own copy of the body.
 @rpc("authority", "call_local", "reliable")
-func _replay_shot(origin: Vector3, hit_point: Vector3, damage: float, target_path: String, collider_path: String, through: bool = false, round_damage: float = -1.0, cycles: bool = false) -> void:
+func _replay_shot(origin: Vector3, hit_point: Vector3, damage: float, target_path: String, collider_path: String, through: bool = false, round_damage: float = -1.0, cycles: bool = false, headshot: bool = false) -> void:
 	var target: Node = get_node_or_null(target_path) if not target_path.is_empty() else null
 	var collider: Node = get_node_or_null(collider_path) if not collider_path.is_empty() else null
 	if not through:
@@ -292,15 +294,15 @@ func _replay_shot(origin: Vector3, hit_point: Vector3, damage: float, target_pat
 	# `collider` lets other modules react to what was hit (the world digs into terrain).
 	# `damage` is what the hit dealt; `round_damage` what the round carried (gore judges a
 	# killing shot by it, not by the health that happened to be left), -1 when not sent.
-	EventBus.publish(&"weapon.fired", {"weapon": self, "holder": holder, "from": origin, "to": hit_point, "target": target, "collider": collider, "damage": damage, "through": through, "round_damage": round_damage, "cycles": cycles})
+	EventBus.publish(&"weapon.fired", {"weapon": self, "holder": holder, "from": origin, "to": hit_point, "target": target, "collider": collider, "damage": damage, "through": through, "round_damage": round_damage, "cycles": cycles, "headshot": headshot})
 
 
 ## A shot's damage: the gun's, unless it hit the head. Headshots kill the teams listed in
 ## weapons.json `headshot.kills` outright (guards, for now: no helmets yet) and multiply
 ## the damage for everyone else.
-func _damage_for(target: Node, hit_point: Vector3, health: HealthComponent) -> float:
+func _damage_for(target: Node, headshot: bool, health: HealthComponent) -> float:
 	var damage: float = stats["damage"]
-	if not is_headshot(target, hit_point):
+	if not headshot:
 		return damage
 	var data: Variant = Data.load_json(CONFIG)
 	var rules_cfg: Dictionary = (data as Dictionary).get("headshot", {}) if data is Dictionary else {}
@@ -309,12 +311,36 @@ func _damage_for(target: Node, hit_point: Vector3, health: HealthComponent) -> f
 	return damage * float(rules_cfg.get("multiplier", 1.0))
 
 
-## True when `point` is at head height on the body: from a little below its eyes (its
-## `Head` node, which follows crouching) up. Bullets stop on the body's capsule surface, so
-## height is what tells a head from a chest, not distance to the eyes.
+## True when `point` is on the body's head as it is drawn (HeadHitbox), not on an arm or a
+## gun beside it at the same height.
 static func is_headshot(target: Node, point: Vector3) -> bool:
-	var head := target.get_node_or_null("Head") as Node3D if target != null else null
-	return head != null and point.y >= head.global_position.y - HEAD_BELOW_EYES
+	return target is Node3D and target.is_in_group(HeadHitbox.GROUP) and HeadHitbox.contains(target as Node3D, point)
+
+
+## The shot's hit, or a head it passes through first (#596). Bodies collide as capsules,
+## which the drawn head pokes out of when leaning or crouched, and whose front lies ahead of
+## the head: so heads are checked along the way to the physics hit, and when that hit is a
+## person's capsule level with their head, on through the capsule to the head inside it.
+## Returns the hit as `intersect_ray` does.
+func _through_a_head(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, hit: Dictionary) -> Dictionary:
+	var prof := Prof.start()
+	var end := to if hit.is_empty() else Vector3(hit["position"])
+	var skip: Array[Node] = []
+	if holder != null:
+		skip.append(holder)
+	var head := HeadHitbox.first_on(space, from, end, skip)
+	var point := from.lerp(end, float(head.get("share", 0.0)))
+	var struck := hit.get("collider") as Node3D
+	if head.is_empty() and struck != null and struck != holder and HeadHitbox.hittable(struck) and HeadHitbox.at_head_level(struck, end):
+		var beyond := end + (to - from).normalized() * HeadHitbox.capsule_depth(struck)
+		var share := HeadHitbox.entry(struck, from, beyond)
+		if share >= 0.0:
+			head = {"body": struck}
+			point = from.lerp(beyond, share)
+	Prof.stop(&"weapons/hitscan_weapon:heads", prof)
+	if head.is_empty():
+		return hit
+	return {"position": point, "collider": head["body"]}
 
 
 ## Same side (players with players, enemies with enemies) and friendly fire off.

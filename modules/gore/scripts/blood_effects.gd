@@ -144,7 +144,9 @@ func on_fired(p: Dictionary) -> void:
 		return
 	var cfg := config()
 	var exit := to + direction * float(cfg["spray_exit_depth"])
-	var headshot := HitscanWeapon.is_headshot(target as Node, to)
+	# The server's word: a client's copy of the body is a moment behind, so judging the head
+	# again here would disagree with the hit it was told about.
+	var headshot := bool(p.get("headshot", false))
 	spray.spray(exit, direction, spray_count(headshot, _is_local(target as Node), cfg))
 	_mark_behind(exit, direction, target as Node3D)
 

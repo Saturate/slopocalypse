@@ -44,6 +44,7 @@ properties/10/spawn = true
 properties/10/replication_mode = 2
 
 [node name="Player" type="CharacterBody3D" unique_id=1247104626]
+collision_layer = 17
 collision_mask = 9
 script = ExtResource("1_21ri4")
 intent_path = NodePath("Intent")
