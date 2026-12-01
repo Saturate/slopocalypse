@@ -228,6 +228,22 @@ func _box(at: Vector3, size: Vector3) -> StaticBody3D:
 	return wall
 
 
+## A round from the player passing a metre over `enemy`'s head: it is under fire (#600:
+## a soldier not being shot at presses the fight instead of taking cover).
+func _near_miss(enemy: PlayerController) -> void:
+	var over := enemy.global_position + Vector3.UP * 2.3
+	var from := _player.global_position + Vector3.UP * 1.5
+	EventBus.publish(&"weapon.fired", {"holder": _player, "from": from, "to": over + (over - from).normalized() * 5.0})
+
+
+## `count` physics frames with a near miss on `enemy` every second.
+func _frames_under_fire(enemy: PlayerController, count: int) -> void:
+	for i in count:
+		if i % 60 == 0:
+			_near_miss(enemy)
+		await get_tree().physics_frame
+
+
 func test_under_fire_a_soldier_gets_behind_cover() -> void:
 	_player.global_position = Vector3(0, 0.1, -20)
 	# A low wall a few metres off to the side, between the soldier's side and the player.
@@ -242,6 +258,8 @@ func test_under_fire_a_soldier_gets_behind_cover() -> void:
 	brain.set(&"_cover_search_in", 0.0)
 	# Give it time to pick a spot and get there (a busy machine runs fewer ticks a second).
 	for i in 60 * 8:
+		if i % 60 == 0:
+			_near_miss(enemy)
 		await get_tree().physics_frame
 		if brain.has_cover() and brain.hidden_at(enemy.global_position, _player.global_position):
 			break
@@ -262,7 +280,7 @@ func test_from_any_side_it_ends_up_hidden_behind_the_wall() -> void:
 		enemy.velocity = Vector3.ZERO
 		brain.set(&"_has_cover", false)
 		brain.set(&"_cover_search_in", 0.0)
-		await _frames(60 * 5)
+		await _frames_under_fire(enemy, 60 * 5)
 		assert_bool(brain.has_cover()).override_failure_message("no cover from %s" % start).is_true()
 		var ok := brain.hidden_at(enemy.global_position, _player.global_position)
 		assert_bool(ok).override_failure_message("from %s it settled at %s, in sight" % [start, enemy.global_position]).is_true()
@@ -286,6 +304,8 @@ func test_in_front_of_a_wall_it_goes_round_to_cover() -> void:
 		var pressed := 0.0
 		var worst := 0.0
 		for i in 60 * 5:
+			if i % 60 == 0:
+				_near_miss(enemy)
 			await get_tree().physics_frame
 			var at := enemy.global_position
 			var at_face := at.x > 1.3 and at.x < 4.7 and at.z > -2.4 and at.z < -1.5
@@ -327,6 +347,8 @@ func test_a_spot_it_cannot_reach_does_not_stop_it_fighting() -> void:
 	# Firing, not hitting: aim error is random.
 	var fired := false
 	for i in 60 * 6:
+		if i % 60 == 0:
+			_near_miss(enemy)
 		await get_tree().physics_frame
 		fired = fired or enemy.intent().fire
 	assert_bool(fired).is_true()
@@ -342,10 +364,10 @@ func test_when_the_player_moves_it_edges_back_out_of_sight() -> void:
 	brain.set(&"_has_cover", true)
 	brain.set(&"_cover", Vector3(3.4, 0, -1))
 	brain.set(&"_cover_search_in", 100.0)
-	await _frames(60 * 2)
+	await _frames_under_fire(enemy, 60 * 2)
 	# Off to the right, the wall's end no longer hides where it stands; the spot still does.
 	_player.global_position = Vector3(16, 0.1, -20)
-	await _frames(60 * 5)
+	await _frames_under_fire(enemy, 60 * 5)
 	assert_bool(brain.hidden_at(enemy.global_position, _player.global_position)).override_failure_message("it stayed at %s, in sight" % enemy.global_position).is_true()
 
 
