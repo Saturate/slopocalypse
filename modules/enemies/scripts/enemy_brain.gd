@@ -15,10 +15,18 @@ extends Node
 ## cornered) or submits (drops its gun and stays down for good). It never fires unless a
 ## ray from its muzzle to the target is clear of walls and leaves.
 ##
-## In a fight it uses cover: it looks for a spot near it that hides it (crouched) from the
-## threat, preferably one it can stand up from to fire, runs there (one squad mate at a time
-## while the others keep firing), then hides and peeks in turns; pinned, it stays down. A
-## soldier who spots someone calls it out to squad mates within earshot.
+## In a fight it weighs taking cover against pressing (`tactics`, #600). It takes cover when
+## that is worth more: under fire, hurt, or the threat has the better position (higher, in
+## cover, more of them). It presses when its side outnumbers the threat or the threat is
+## reloading, hurt or in the open, and always once the threat is within `press_range`: there
+## it fires or closes in instead of turning its back to run. Pressing, it fires and, with fight
+## in it, walks in until `push_to` metres off. In cover with nothing passing close for
+## `leave_cover_seconds`, it weighs it again, so it moves up rather than staying put.
+## Cover is a spot near it that hides it (crouched) from the threat, preferably one it can
+## stand up from to fire, never further than the threat nor a run that closes on it by more
+## than `max_closing_metres`; it runs there (one squad mate at a time while the others keep
+## firing), then hides and peeks in turns; pinned, it stays down. A soldier who spots someone
+## calls it out to squad mates within earshot.
 ##
 ## A gunner (`gunner`, the soldier its faction gives the machine gun) does not wait when a foe
 ## it was firing on ducks out of sight: for `suppress.seconds` it fires long bursts at where it
@@ -90,6 +98,9 @@ var _want_pitch := 0.0
 ## What the body keeps doing between thinks, in the world, so turning doesn't bend it: walk
 ## to `_walk_goal` (when `_walking`), or else move along `_move_world`.
 var _walking := false
+## Walking in while pressing: the look stays where the fight aimed it (the walk moves it
+## toward its goal whichever way it faces), instead of turning to the walk goal.
+var _walk_keeps_look := false
 var _walk_goal := Vector3.ZERO
 var _walk_speed := 0.0
 var _walk_stop := 0.0
@@ -123,6 +134,13 @@ var _peek_left := 0.0
 var _engaged_with: Node3D
 ## Laying down suppressing fire this think; mirrored to the body's `suppressing` meta for mates.
 var _suppressing := false
+## Seconds since a round last passed close to it (or hit it).
+var _since_shot_at := INF
+## Its last choice between cover and pressing, and when it weighs it again.
+var _wants_cover := false
+var _decide_in := 0.0
+## Seconds since its choice last changed: it keeps a choice at least `tactics.hold_seconds`.
+var _held_for := INF
 
 
 func _ready() -> void:
@@ -239,7 +257,7 @@ func _carry_on(delta: float) -> void:
 	if surrendered or body.get_meta(&"dead", false):
 		return
 	var intent := body.intent()
-	if _walking:
+	if _walking and not _walk_keeps_look:
 		var flat := Vector2(_walk_goal.x - body.global_position.x, _walk_goal.z - body.global_position.z)
 		if flat.length() > maxf(_walk_stop, HALT):
 			_want_yaw = look_angles(body.global_position, _walk_goal).x
@@ -276,6 +294,7 @@ func _physics_tick(delta: float) -> void:
 		intent.fire = false
 		return
 	suppression = maxf(suppression - float(_suppression_cfg().get("decay", 0.35)) * delta, 0.0)
+	_since_shot_at += delta
 	if surrendered:
 		intent.move = Vector2.ZERO
 		intent.fire = false
@@ -284,6 +303,7 @@ func _physics_tick(delta: float) -> void:
 		return
 	_refresh_rivals(delta)
 	_walking = false
+	_walk_keeps_look = false
 	var seen := _find_target()
 	if seen != null:
 		if target != seen:
@@ -317,12 +337,15 @@ func _physics_tick(delta: float) -> void:
 	intent.crouch = is_pinned()
 	if state == State.PATROL or target == null:
 		_drop_cover()
+		_decide_in = 0.0
 	if state != State.PATROL and mood == Fortitude.FLEE:
 		_drop_cover()
 		_flee(delta, intent)
+		_decide_in = 0.0
 	elif _wants_to_suppress():
 		_suppress(delta, intent)
-	elif state != State.PATROL and target != null and _use_cover(delta, intent):
+		_decide_in = 0.0
+	elif state != State.PATROL and target != null and _decide_cover(delta) and _use_cover(delta, intent):
 		pass
 	else:
 		match state:
@@ -335,7 +358,7 @@ func _physics_tick(delta: float) -> void:
 				else:
 					intent.move = Vector2.ZERO
 			State.FIGHT:
-				_fight(delta, intent)
+				_press(delta, intent)
 	if not _walking:
 		var right := Vector3(cos(_yaw), 0.0, -sin(_yaw))
 		var forward := Vector3(-sin(_yaw), 0.0, -cos(_yaw))
@@ -622,11 +645,14 @@ func _on_shot_heard(p: Dictionary) -> void:
 	var chest := body.global_position + Vector3.UP * CHEST
 	if p.has("from") and p.has("to") and distance_to_segment(chest, p["from"], p["to"]) < float(sup.get("near_miss", 2.0)):
 		suppression += float(sup.get("per_shot", 0.25))
+		_since_shot_at = 0.0
 		var new_foe := target == null
 		if new_foe:
 			target = shooter
-			last_seen = shooter.global_position
 			state = State.CHASE
+		if new_foe or (target == shooter and state != State.FIGHT):
+			# Out of sight, the round says where they are now.
+			last_seen = shooter.global_position
 		_stir(new_foe)
 	if body.global_position.distance_to(shooter.global_position) > float(config["hearing_range"]):
 		return
@@ -646,6 +672,7 @@ func _on_explosion(p: Dictionary) -> void:
 	var d := body.global_position.distance_to(p["position"])
 	if d < reach:
 		suppression += float(_suppression_cfg().get("explosion", 1.5)) * (1.0 - d / reach)
+		_since_shot_at = 0.0
 		_stir(not is_instance_valid(target))
 
 
@@ -818,6 +845,159 @@ func _use_cover(delta: float, intent: PlayerIntent) -> bool:
 	return true
 
 
+func _tactics() -> Dictionary:
+	return config.get("tactics", {})
+
+
+## Whether it is pressing the fight (weighed it and chose not to take cover). Tests read it.
+func is_pressing() -> bool:
+	return state == State.FIGHT and target != null and not _wants_cover and mood == Fortitude.FIGHT
+
+
+## Weighs cover against pressing every `tactics.decide_seconds` and says whether to take
+## cover. Once in cover it stays until nothing has passed close for `leave_cover_seconds`.
+func _decide_cover(delta: float) -> bool:
+	_decide_in -= delta
+	_held_for += delta
+	if _decide_in > 0.0:
+		return _wants_cover
+	var prof := Prof.start()
+	var cfg := _tactics()
+	_decide_in = float(cfg.get("decide_seconds", 0.5))
+	var was := _wants_cover
+	# Settled: in cover (or on its way there) with rounds still coming close, or a choice made
+	# too recently to change again, so a threat bobbing in and out of cover is no dither.
+	var settled := _held_for < float(cfg.get("hold_seconds", 2.0)) \
+		or (_has_cover and _wants_cover and _since_shot_at < float(cfg.get("leave_cover_seconds", 5.0)))
+	if body.global_position.distance_to(_threat_at()) <= float(cfg.get("press_range", 10.0)):
+		# Close in, cover never wins: it does not turn its back to run, even settled.
+		_wants_cover = false
+	elif not settled:
+		_wants_cover = takes_cover(situation(), _wants_cover)
+	if _wants_cover != was:
+		_held_for = 0.0
+	Prof.stop(&"enemies/enemy_brain:decide_cover", prof)
+	if not _wants_cover:
+		_drop_cover()
+	return _wants_cover
+
+
+## What it weighs: how far the threat is, and which reasons for cover and for pressing hold.
+func situation() -> Dictionary:
+	var cfg := _tactics()
+	var out := {"distance": INF}
+	if target == null or not is_instance_valid(target):
+		return out
+	var threat := _threat_at()
+	out["distance"] = body.global_position.distance_to(threat)
+	var health := body.get_node_or_null("Health") as HealthComponent
+	var foe_health := target.get_node_or_null("Health") as HealthComponent
+	var hurt_share := float(cfg.get("hurt_share", 0.5))
+	var allies := 0
+	var foes := 0
+	var reach_sq := pow(float(cfg.get("numbers_range", 25.0)), 2.0)
+	var here := body.global_position
+	var side := HitscanWeapon.team_of(body)
+	for node: Node in get_tree().get_nodes_in_group(&"enemies"):
+		var mate := node as Node3D
+		if mate == null or mate.global_position.distance_squared_to(here) > reach_sq:
+			continue
+		if not mate.get_meta(&"dead", false) and not mate.get_meta(&"surrendered", false) and HitscanWeapon.team_of(mate) == side:
+			allies += 1
+	for node: Node in _foes():
+		var foe := node as Node3D
+		if foe != null and is_instance_valid(foe) and foe.global_position.distance_squared_to(threat) <= reach_sq and not foe.get_meta(&"dead", false) and is_hostile(foe):
+			foes += 1
+	var threat_covered := threat_in_cover(threat)
+	out["under_fire"] = _since_shot_at <= float(cfg.get("under_fire_seconds", 3.0)) or is_pinned()
+	out["hurt"] = health != null and health.health < health.max_health * float(_fear().get("wounded_share", 0.6))
+	out["threat_higher"] = threat.y - body.global_position.y > float(cfg.get("high_ground", 2.0))
+	out["threat_in_cover"] = threat_covered
+	out["outnumbered"] = foes > allies
+	out["outnumber"] = allies > foes
+	# Only what it can see: a threat out of sight could be doing anything.
+	var seen := state == State.FIGHT
+	out["threat_reloading"] = seen and _reloading(target)
+	out["threat_hurt"] = seen and foe_health != null and foe_health.health < foe_health.max_health * hurt_share
+	out["threat_exposed"] = not threat_covered
+	return out
+
+
+## Where it takes the threat to be: where it sees them, or where it last did.
+func _threat_at() -> Vector3:
+	if state == State.FIGHT and target != null and is_instance_valid(target):
+		return target.global_position
+	return last_seen
+
+
+## Whether the threat at `threat` is in cover from it: something solid on the line between
+## them within `tactics.threat_cover_reach` of the threat. Its own wall, nearer to itself, is
+## not the threat's cover.
+func threat_in_cover(threat: Vector3) -> bool:
+	var from := threat + Vector3.UP * float(_cover_cfg().get("threat_eye", 1.5))
+	var to := body.global_position + Vector3.UP * CHEST
+	var query := PhysicsRayQueryParameters3D.create(from, to, PhysicsLayers.SOLID)
+	var skip: Array[RID] = [body.get_rid()]
+	if target is CollisionObject3D and is_instance_valid(target):
+		skip.append((target as CollisionObject3D).get_rid())
+	query.exclude = skip
+	var hit := body.get_world_3d().direct_space_state.intersect_ray(query)
+	return not hit.is_empty() and from.distance_to(hit["position"]) <= float(_tactics().get("threat_cover_reach", 3.0))
+
+
+## Cover or press, from `situation()`: always press within `press_range`; otherwise cover
+## when the reasons for it (`cover_weights`) outweigh those for pressing (`press_weights`),
+## press when they weigh less, and on a tie keep `current`.
+func takes_cover(s: Dictionary, current := false) -> bool:
+	var cfg := _tactics()
+	if float(s.get("distance", INF)) <= float(cfg.get("press_range", 10.0)):
+		return false
+	var cover := _score(s, cfg.get("cover_weights", {}))
+	var press := _score(s, cfg.get("press_weights", {}))
+	return current if is_equal_approx(cover, press) else cover > press
+
+
+static func _score(s: Dictionary, weights: Dictionary) -> float:
+	var total := 0.0
+	for reason: String in weights:
+		if bool(s.get(reason, false)):
+			total += float(weights[reason])
+	return total
+
+
+## Whether `who`'s drawn gun is being reloaded.
+static func _reloading(who: Node) -> bool:
+	var camera := who.get_node_or_null(^"Head/Camera")
+	if camera == null:
+		return false
+	for child in camera.get_children():
+		var gun := child as HitscanWeapon
+		if gun != null and gun.active:
+			return gun.is_reloading()
+	return false
+
+
+## Pressing the fight: fights where it stands and, with fight in it, walks in on the threat
+## while firing until `push_to` metres off.
+func _press(delta: float, intent: PlayerIntent) -> void:
+	_fight(delta, intent)
+	# Wanting cover it couldn't get (none near, or waiting its turn), it holds and fires.
+	if _wants_cover or body.climbing or mood != Fortitude.FIGHT or is_pinned() or not is_instance_valid(target):
+		return
+	var push_to := float(_tactics().get("push_to", 8.0))
+	var toward := Vector3(target.global_position.x - body.global_position.x, 0.0, target.global_position.z - body.global_position.z)
+	if toward.length() > push_to:
+		# Walked as a goal, so it stops at `push_to` between thinks too.
+		var goal := target.global_position - toward.normalized() * push_to
+		var look := Vector2(_want_yaw, _want_pitch)
+		_walk_toward(goal, delta, intent, float(_tactics().get("push_speed_share", 0.55)), HALT)
+		# Still aiming where the fight put it while walking in.
+		_want_yaw = look.x
+		_want_pitch = look.y
+		_walk_keeps_look = true
+		intent.aim = true
+
+
 func _drop_cover() -> void:
 	_has_cover = false
 	_cover_via.clear()
@@ -871,6 +1051,7 @@ func find_cover_route(threat: Vector3) -> Array[Vector3]:
 	var margin := float(cfg.get("settle_distance", 0.2))
 	var tries := int(cfg.get("detour_tries", 6))
 	var here := body.global_position
+	var threat_away := Vector2(threat.x - here.x, threat.z - here.z).length()
 	# Outside the camp, no spot or corner inside it: it cannot walk in there.
 	var kept_out := keep_out != null and not keep_out.inside(here)
 	var floors: Array[Vector3] = []
@@ -882,7 +1063,11 @@ func find_cover_route(threat: Vector3) -> Array[Vector3]:
 	var spots: Array[Vector3] = []
 	var extra: Array[float] = []
 	for at in floors:
-		if Vector2(at.x - threat.x, at.z - threat.z).length() < keep_off or not hidden_at(at, threat):
+		var from_threat := Vector2(at.x - threat.x, at.z - threat.z).length()
+		if from_threat < keep_off or not hidden_at(at, threat):
+			continue
+		# Not worth the run: further than the threat itself.
+		if Vector2(at.x - here.x, at.z - here.z).length() > threat_away or _costly_leg(here, at, threat, threat_away):
 			continue
 		# Not on the very edge of the shadow: it settles within `margin` of the spot.
 		var across := Vector3(at.z - threat.z, 0.0, threat.x - at.x).normalized() * margin
@@ -912,7 +1097,7 @@ func find_cover_route(threat: Vector3) -> Array[Vector3]:
 		if not corners_known:
 			corners_known = true
 			for f in floors:
-				if f.distance_to(here) > ARRIVED * 0.6 and can_walk(here, f):
+				if f.distance_to(here) > ARRIVED * 0.6 and not _costly_leg(here, f, threat, threat_away) and can_walk(here, f):
 					corners.append(f)
 		var via: Array[Vector3] = corners.duplicate()
 		via.sort_custom(func(a: Vector3, b: Vector3) -> bool: return here.distance_to(a) + a.distance_to(at) < here.distance_to(b) + b.distance_to(at))
@@ -920,11 +1105,26 @@ func find_cover_route(threat: Vector3) -> Array[Vector3]:
 			var length := here.distance_to(via[k]) + via[k].distance_to(at)
 			if length + extra[i] >= best_score:
 				break
-			if can_walk(via[k], at):
+			if not _costly_leg(via[k], at, threat, threat_away) and can_walk(via[k], at):
 				best = [via[k], at]
 				best_score = length + extra[i]
 				break
 	return best
+
+
+## A leg of a cover run that costs more than it gives: one that comes nearer the threat than
+## `threat_away` (how far it is now) less `tactics.max_closing_metres`, or crosses its line of
+## fire by more than `tactics.max_across_metres` (sideways to the way the threat sees it).
+func _costly_leg(from: Vector3, to: Vector3, threat: Vector3, threat_away: float) -> bool:
+	var cfg := _tactics()
+	var flat_threat := Vector3(threat.x, 0.0, threat.z)
+	var a := Vector3(from.x, 0.0, from.z)
+	var b := Vector3(to.x, 0.0, to.z)
+	if distance_to_segment(flat_threat, a, b) < threat_away - float(cfg.get("max_closing_metres", 2.0)):
+		return true
+	var bearing := (a - flat_threat).normalized()
+	var across := absf((b - a).cross(bearing).y)
+	return across > float(cfg.get("max_across_metres", 6.0))
 
 
 static func _cover_candidates(here: Vector3, reach: float, rings: int, spokes: int) -> Array[Vector3]:
