@@ -328,7 +328,9 @@ func _through_a_head(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector
 	var skip: Array[Node] = []
 	if holder != null:
 		skip.append(holder)
-	var head := HeadHitbox.first_on(space, from, end, skip)
+	# A teammate's head the round can't hurt doesn't stop it either: it passed beside their
+	# capsule, as it always did.
+	var head := HeadHitbox.first_on(space, from, end, skip, _is_teammate)
 	var point := from.lerp(end, float(head.get("share", 0.0)))
 	var struck := hit.get("collider") as Node3D
 	if head.is_empty() and struck != null and struck != holder and HeadHitbox.hittable(struck) and HeadHitbox.at_head_level(struck, end):

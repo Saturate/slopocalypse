@@ -29,6 +29,9 @@ static var _cfg: Dictionary = {}
 static var _size := Vector3.ZERO
 static var _bone_centre := Vector3.ZERO
 static var _lean_degrees := 0.0
+## Made once and reused: a shot only sets the lane's length and where it lies.
+static var _lane := CapsuleShape3D.new()
+static var _query := PhysicsShapeQueryParameters3D.new()
 
 
 ## The head box's middle and turn in the world, for `body` (a PlayerController). Crouching
@@ -124,26 +127,31 @@ static func at_head_level(body: Node3D, point: Vector3) -> bool:
 
 
 ## The first head the segment `from`-`to` passes through, skipping `skip`: {"body", "share"}
-## (share of the way along), or {} for none. The physics engine picks the people within
+## (share of the way along), or {} for none; bodies `ignore` (optional) answers true for are
+## passed by. The physics engine picks the people within
 ## `head_hit.near` of the segment (PhysicsLayers.BODIES), so a shot costs the same however
 ## many people the world holds.
-static func first_on(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, skip: Array[Node]) -> Dictionary:
+static func first_on(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, skip: Array[Node], ignore := Callable()) -> Dictionary:
 	if not _load() or from.is_equal_approx(to):
 		return {}
 	var reach := float(_cfg["near"])
-	var lane := CapsuleShape3D.new()
-	lane.radius = reach
-	lane.height = from.distance_to(to) + reach * 2.0
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = lane
+	_lane.radius = reach
+	_lane.height = from.distance_to(to) + reach * 2.0
+	_query.shape = _lane
 	# A capsule runs along its Y axis.
-	query.transform = Transform3D(_basis_along(to - from), from.lerp(to, 0.5))
-	query.collision_mask = PhysicsLayers.BODIES
+	_query.transform = Transform3D(_basis_along(to - from), from.lerp(to, 0.5))
+	_query.collision_mask = PhysicsLayers.BODIES
+	var exclude: Array[RID] = []
+	for node in skip:
+		if node is CollisionObject3D:
+			exclude.append((node as CollisionObject3D).get_rid())
+	_query.exclude = exclude
+	var query := _query
 	var best := {}
 	var best_share := INF
 	for found: Dictionary in space.intersect_shape(query, int(_cfg["max_bodies"])):
 		var body := found.get("collider") as Node3D
-		if body == null or body in skip or not hittable(body):
+		if body == null or body in skip or not hittable(body) or (ignore.is_valid() and bool(ignore.call(body))):
 			continue
 		var share := entry(body, from, to)
 		if share >= 0.0 and share < best_share:

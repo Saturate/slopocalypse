@@ -76,4 +76,4 @@ func _physics_process(_delta: float) -> void:
 	if i == 1:
 		to = (soldier.get_node("Head") as Node3D).global_position + Vector3(0.0, 0.05, 0.3)
 	var from := to + Vector3(0.6, 0.1, 6.0)
-	EventBus.publish(&"weapon.fired", {"from": from, "to": to, "target": soldier, "collider": soldier, "damage": 10.0})
+	EventBus.publish(&"weapon.fired", {"from": from, "to": to, "target": soldier, "collider": soldier, "damage": 10.0, "headshot": i == 1})
