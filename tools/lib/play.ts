@@ -86,7 +86,7 @@ export function preferredPort(random: number): number {
 export type Vec3 = readonly [number, number, number];
 
 // A value the game reads as a Godot value string (str_to_var): what `set` and `call` take.
-export type GodotValue = number | string | boolean | null | Float | Vec2Value | Vec3Value | PathValue;
+export type GodotValue = number | string | boolean | null | Float | Vec2Value | Vec3Value | PathValue | ListValue;
 
 // A number Godot must see as a float even when it is whole (a typed float property).
 export class Float {
@@ -115,10 +115,19 @@ export class PathValue {
 	}
 }
 
+// An Array argument (a guard's route of points).
+export class ListValue {
+	readonly items: readonly GodotValue[];
+	constructor(items: readonly GodotValue[]) {
+		this.items = items;
+	}
+}
+
 export const float = (n: number): Float => new Float(n);
 export const vec2 = (v: readonly [number, number]): Vec2Value => new Vec2Value(v);
 export const vec3 = (v: Vec3): Vec3Value => new Vec3Value(v);
 export const nodePath = (p: string): PathValue => new PathValue(p);
+export const list = (items: readonly GodotValue[]): ListValue => new ListValue(items);
 
 function floatText(n: number): string {
 	if (!Number.isFinite(n)) throw new Error(`cannot send ${n} to Godot`);
@@ -137,6 +146,7 @@ export function godotValue(v: GodotValue): string {
 	if (v instanceof Float) return floatText(v.value);
 	if (v instanceof Vec2Value) return `Vector2(${v.v.map(floatText).join(", ")})`;
 	if (v instanceof Vec3Value) return `Vector3(${v.v.map(floatText).join(", ")})`;
+	if (v instanceof ListValue) return `[${v.items.map(godotValue).join(", ")}]`;
 	return `NodePath(${JSON.stringify(v.path)})`;
 }
 

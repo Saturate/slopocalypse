@@ -330,6 +330,11 @@ func server_move_to(player: PlayerController, at: Vector3) -> void:
 	server_hold(player)
 
 
+## Where the server places `body`'s head for headshots (HeadHitbox): playtests aim there.
+func head_centre(body: Node3D) -> Vector3:
+	return HeadHitbox.transform_of(body).origin
+
+
 ## Server: takes `amount` health from a player as a hit with no shooter would (scripted
 ## playtests kill someone this way). Returns the damage dealt; god mode deals none.
 func server_damage(player: PlayerController, amount: float) -> float:

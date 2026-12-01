@@ -173,7 +173,9 @@ func _on_car_entered(payload: Dictionary) -> void:
 	if _bot != null:
 		_bot.entered(car)
 		return
-	if DisplayServer.get_name() == "headless":
+	# Headless, or a bot (--bot=, the playtests and benchmark) that drives through the intent
+	# itself: keyboard input here would send zero throttle every tick over it.
+	if not Net.interactive:
 		return
 	var input := CarInput.new()
 	input.name = "Input"
