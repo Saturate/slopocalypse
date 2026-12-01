@@ -65,6 +65,20 @@ func test_reverse_moves_backwards() -> void:
 	assert_float(_car.forward_speed()).is_less(-1.0)
 
 
+func test_s_at_speed_brakes_then_reverses_once_stopped() -> void:
+	await _settle_and_drive()
+	_car.intent().throttle = 1.0
+	await _frames(120)
+	assert_float(_car.forward_speed()).is_greater(5.0)
+	_car.intent().throttle = -1.0
+	await _frames(2)
+	# Against the way it rolls: the engine is cut and the brake bites.
+	assert_float(_car.engine_force).is_equal(0.0)
+	assert_float(_car.brake).is_greater(0.0)
+	await _frames(360)
+	assert_float(_car.forward_speed()).is_less(-1.0)
+
+
 func test_top_speed_is_respected() -> void:
 	await _settle_and_drive()
 	_car.intent().throttle = 1.0

@@ -15,6 +15,7 @@ const REQUIRED := {
 	"engine_force": TYPE_FLOAT,
 	"reverse_force": TYPE_FLOAT,
 	"brake_force": TYPE_FLOAT,
+	"pedal_brake_speed": TYPE_FLOAT,
 	"top_speed": TYPE_FLOAT,
 	"max_steer_degrees": TYPE_FLOAT,
 	"steer_speed": TYPE_FLOAT,
@@ -204,6 +205,10 @@ func _physics_tick(delta: float) -> void:
 	var top: float = config["top_speed"]
 	var ahead := forward_speed()
 	var throttle := _intent.throttle if driver != null else 0.0
+	var pedal_brake := pedal_brakes(throttle, ahead, float(config["pedal_brake_speed"]))
+	if pedal_brake:
+		# The engine would fight the brake.
+		throttle = 0.0
 	var force := 0.0
 	if throttle > 0.0:
 		# Full power until near top speed, then fading out, so it doesn't stutter at the limit.
@@ -222,7 +227,7 @@ func _physics_tick(delta: float) -> void:
 	var wet := water_depth(global_position)
 	if wet > 0.0:
 		apply_central_force(-linear_velocity * mass * float(config["water_drag"]) * minf(wet, 1.5))
-	var wants_brake := _intent.brake or driver == null
+	var wants_brake := _intent.brake or driver == null or pedal_brake
 	brake = float(config["brake_force"]) if wants_brake else 0.0
 	# Less lock at speed: full lock for parking, a gentler turn near top speed, so a tap
 	# doesn't spin it out or roll it.
@@ -233,6 +238,13 @@ func _physics_tick(delta: float) -> void:
 	apply_central_force(-global_transform.basis.y * float(config["downforce"]) * linear_velocity.length_squared())
 	_right_when_stuck(delta)
 	_shove_people(delta)
+
+
+## Whether `throttle` pushes against the way the car rolls (`ahead`, m/s along its nose)
+## faster than `stop_speed`. The brakes stop the car far sooner than the weak reverse force,
+## and S is the key players reach for to slow down, so it brakes until nearly stopped.
+static func pedal_brakes(throttle: float, ahead: float, stop_speed: float) -> bool:
+	return (throttle < 0.0 and ahead > stop_speed) or (throttle > 0.0 and ahead < -stop_speed)
 
 
 ## How deep the water is at `at` (0 on land, or with no world that knows).
