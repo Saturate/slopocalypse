@@ -9,6 +9,8 @@ func _initialize() -> void:
 	root.name = "Player"
 	# Window panes stop bodies too; they sit on their own layer so eyes see through them.
 	root.collision_mask = PhysicsLayers.SOLID | PhysicsLayers.GLASS
+	# BODIES too, so shots can find the people near their path (HeadHitbox).
+	root.collision_layer = PhysicsLayers.SOLID | PhysicsLayers.BODIES
 
 	var shape := CollisionShape3D.new()
 	shape.name = "Shape"

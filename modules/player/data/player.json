@@ -58,6 +58,18 @@
   "crouch_height": 1.1,
   "eye_offset": 0.15,
   "radius": 0.35,
+  "head_hit": {
+    "_comment": "Where the server puts a body's head for headshots (#596): a box the size of ragdoll.json's Head, at the middle of the head as the animated body draws it. stand_centre and crouch_centre are that middle in the body's space (x right, y up, z back, metres from the feet); aim_offset moves it onto the stock while aiming down sights; leaning rolls it lean_body_degrees about a point lean_radius below it; looking up or down tips it pitch_share of the pitch about a point pitch_radius below it. margin: how far outside the box a hit point still counts as the head. near: only people this close to a shot's path are checked for it passing through their head; max_bodies: at most this many of them per shot. A test poses the real body and fails if the box drifts off the drawn head, so change these with the animations.",
+    "stand_centre": [0.0, 1.685, -0.012],
+    "crouch_centre": [0.0, 1.246, -0.266],
+    "aim_offset": [-0.07, -0.017, 0.0],
+    "lean_radius": 0.45,
+    "pitch_radius": 0.367,
+    "pitch_share": 0.478,
+    "margin": 0.02,
+    "near": 1.0,
+    "max_bodies": 16.0
+  },
   "mouse_sensitivity": 0.0025,
   "bindings": {
     "move_forward": ["W"],

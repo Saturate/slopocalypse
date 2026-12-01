@@ -9,6 +9,10 @@ extends CharacterBody3D
 const STAND_CHECK_RADIUS := 0.3
 const STAND_CHECK_HEIGHT := 1.7
 const CONFIG := "res://modules/player/data/player.json"
+## How quickly the body's pose blends (crouching, sliding, ...) follow the state, per second.
+## The body animator draws with it and HeadHitbox eases the head the same way, so a head
+## hit on the server is where the head is drawn mid-crouch too.
+const POSE_BLEND_RATE := 12.0
 const REQUIRED := {
 	"walk_speed": TYPE_FLOAT,
 	"sprint_speed": TYPE_FLOAT,
@@ -91,6 +95,10 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _was_crouching := false
 ## -1 (full left) to 1 (full right), eased toward the intent's lean.
 var _lean := 0.0
+## 0 standing to 1 crouched, eased like the drawn body's crouch (`crouch_amount`).
+var _crouch_blend := 0.0
+## 0 to 1 into aiming down sights, eased like the drawn body's (`aim_amount`).
+var _aim_blend := 0.0
 ## Water deeper than `swim_depth` under the feet: floating, slow, weapon down.
 var swimming := false
 ## Seconds left swimming out past the sea's depth limit before tiring (#454): drains out
@@ -143,6 +151,9 @@ func _ready() -> void:
 	_head = get_node(head_path)
 	_shape_node = get_node(shape_path)
 	_capsule = _shape_node.shape
+	# Shots look for heads (HeadHitbox) among these, so one through the head counts even
+	# where it passes beside the capsule.
+	add_to_group(HeadHitbox.GROUP)
 	# The spawner sets who this is (metas) before it enters the tree, on every copy.
 	Armband.apply(self)
 	var data: Variant = Data.load_json(CONFIG)
@@ -248,6 +259,16 @@ func _physics_tick(delta: float) -> void:
 	_was_crouching = _intent.crouch
 
 
+## How far into crouching the body is drawn, 0 to 1 (the crouch clip's blend).
+func crouch_amount() -> float:
+	return _crouch_blend
+
+
+## How far into aiming down sights the body is drawn, 0 to 1, eased in and out.
+func aim_amount() -> float:
+	return _aim_blend * _aim_blend * (3.0 - 2.0 * _aim_blend)
+
+
 ## How far the player leans, -1 (left) to 1 (right). The body animator rolls the spine by it.
 func lean_amount() -> float:
 	return _lean
@@ -265,6 +286,9 @@ func _process(delta: float) -> void:
 func _process_tick(delta: float) -> void:
 	if _head == null or config.is_empty():
 		return
+	_crouch_blend = lerpf(_crouch_blend, 1.0 if _intent.crouch else 0.0, 1.0 - exp(-POSE_BLEND_RATE * delta))
+	var aiming := _intent.aim and mode != Mode.SLIDE and not climbing
+	_aim_blend = move_toward(_aim_blend, 1.0 if aiming else 0.0, delta / maxf(float(config["ads_seconds"]), 0.01))
 	if not is_physics_processing():
 		# Held still (someone else's copy on a client; on the server a held or dead body), it
 		# never steps, so its eye (where its gun aims from) follows crouch and slide here.
