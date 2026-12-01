@@ -39,6 +39,7 @@ const REQUIRED := {
 	"mantle_min_height": TYPE_FLOAT,
 	"mantle_max_height": TYPE_FLOAT,
 	"mantle_time": TYPE_FLOAT,
+	"mantle_ground_margin": TYPE_FLOAT,
 	"vault_max_height": TYPE_FLOAT,
 	"vault_max_depth": TYPE_FLOAT,
 	"vault_time": TYPE_FLOAT,
@@ -346,7 +347,7 @@ func _step_normal(delta: float) -> void:
 		# Falling faster than rising makes jumps feel heavy instead of floaty.
 		var gravity_scale: float = config["fall_gravity_multiplier"] if velocity.y < 0.0 else 1.0
 		velocity.y -= _gravity * gravity_scale * delta
-	elif _intent.consume_jump() and not crouching and _try_traverse():
+	elif _intent.consume_jump() and not crouching and _traverse_zoned():
 		return
 
 	var speed: float = config["walk_speed"]
@@ -510,6 +511,13 @@ func _set_swimming(on: bool) -> void:
 		return
 	swimming = on
 	set_meta(&"swimming", on)
+
+
+func _traverse_zoned() -> bool:
+	var prof := Prof.start()
+	var started := _try_traverse()
+	Prof.stop(&"player/player_controller:traverse", prof)
+	return started
 
 
 ## Space on the ground: vault low cover at speed, mantle ledges, otherwise a small hop.

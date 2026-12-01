@@ -39,6 +39,7 @@
   "mantle_min_height": 0.35,
   "mantle_max_height": 1.7,
   "mantle_time": 0.45,
+  "mantle_ground_margin": 0.5,
   "vault_max_height": 1.15,
   "vault_max_depth": 1.2,
   "vault_time": 0.35,
