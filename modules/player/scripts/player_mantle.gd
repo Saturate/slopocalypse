@@ -74,6 +74,10 @@ static func _top_ahead(body: CharacterBody3D, cfg: Dictionary, max_height: float
 	# Probe just past the wall face, so thin obstacles are found too.
 	var face_distance := (Vector3(wall_hit["position"]) - knee).length()
 	var probe := feet + forward * (face_distance + 0.1)
+	# Looking down from inside the ground, the first thing met is whatever is buried there:
+	# the terrain is a surface with nothing inside it for a ray to stop on.
+	if below_ground(body, cfg, probe + Vector3.UP * (max_height + 0.2)):
+		return null
 	var down := PhysicsRayQueryParameters3D.create(probe + Vector3.UP * (max_height + 0.2), probe + Vector3.UP * min_height, body.collision_mask, exclude)
 	var top := space.intersect_ray(down)
 	if top.is_empty():
@@ -86,7 +90,15 @@ static func _top_ahead(body: CharacterBody3D, cfg: Dictionary, max_height: float
 	return top_point
 
 
+## Room for a standing body with its feet at `feet_at`: nothing solid in the way, and not
+## under the ground. The terrain's collision is a height map, a surface with nothing inside
+## it, so a body below it overlaps nothing; and around a player it may not be built yet at
+## all. Without the height check, something buried (or under terrain not yet built) passed
+## for a ledge and the climb put the player under the map (#601).
 static func _room_to_stand(body: CharacterBody3D, cfg: Dictionary, feet_at: Vector3) -> bool:
+	if below_ground(body, cfg, feet_at):
+		Log.info(&"player", "climb refused: %s is under the ground there" % feet_at)
+		return false
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = cfg["radius"]
 	capsule.height = cfg["stand_height"]
@@ -96,6 +108,25 @@ static func _room_to_stand(body: CharacterBody3D, cfg: Dictionary, feet_at: Vect
 	query.collision_mask = body.collision_mask
 	query.exclude = [body.get_rid()]
 	return body.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+## Whether feet at `feet_at` would be under the ground, by more than `mantle_ground_margin`
+## (the height map's one-metre samples cut corners off the true height), asking the world's
+## ground (craters and levelled pads included where it knows them). False with no ground.
+## Runs wherever the player is simulated (server, and a client's own copy); a client that
+## has not yet heard of a pad or a crater can disagree for a moment and is corrected by the
+## server like any other move.
+static func below_ground(body: Node, cfg: Dictionary, feet_at: Vector3) -> bool:
+	if not body.is_inside_tree():
+		return false
+	var ground := body.get_tree().get_first_node_in_group(&"ground")
+	if ground == null:
+		return false
+	var method := &"surface_height" if ground.has_method(&"surface_height") else &"ground_height"
+	if not ground.has_method(method):
+		return false
+	var height := float(ground.call(method, feet_at.x, feet_at.z))
+	return feet_at.y < height - float(cfg["mantle_ground_margin"])
 
 
 static func _flat_forward(body: Node3D) -> Vector3:
