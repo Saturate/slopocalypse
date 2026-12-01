@@ -262,6 +262,42 @@ func capacity_of(item: String) -> int:
 	return int(item_info(item).get("capacity", 0))
 
 
+## Server: what a freshly found `item` comes with, by where it was found (`source`: "loot"
+## for crates and the ground, "npc" for a soldier's pockets): a count for rounds, a part
+## filled magazine of its calibre's plain rounds; empty for anything else.
+func rolled_data(item: String, source: String) -> Dictionary:
+	var contents: Dictionary = _data.get("contents", {})
+	var counts: Dictionary = contents.get("rounds", {})
+	if stack_size(item) > 1 and counts.has(item):
+		var span: Array = counts[item]
+		return {"count": randi_range(int(span[0]), int(span[1]))}
+	var capacity := capacity_of(item)
+	var fills: Dictionary = contents.get("magazine_fill", {})
+	var round := plain_round(calibre_of(item))
+	if capacity <= 0 or round.is_empty() or not fills.has(source):
+		return {}
+	var fill: Array = fills[source]
+	var n := roundi(capacity * randf_range(float(fill[0]), float(fill[1])))
+	if n <= 0:
+		return {}
+	var rounds := []
+	rounds.resize(n)
+	rounds.fill(round)
+	return {"rounds": rounds}
+
+
+## Everywhere: the plain round of `calibre` (the first round item with it), or "".
+func plain_round(calibre: String) -> String:
+	if calibre.is_empty():
+		return ""
+	var items: Dictionary = _data.get("items", {})
+	for id: String in items:
+		var def: Dictionary = items[id]
+		if str(def.get("calibre", "")) == calibre and int(def.get("stack", 1)) > 1:
+			return id
+	return ""
+
+
 ## Everywhere: a magazine's rounds, in load order (the last fires first).
 func rounds_of(uid: int) -> Array:
 	return data_of(uid).get("rounds", [])
@@ -583,7 +619,10 @@ func _on_player_spawned(p: Dictionary) -> void:
 		var npc: bool = p.get("npc", false)
 		# A soldier's faction may say what it wears (#343).
 		_wear(grid, p.get("gear", _data.get("npc_gear", {})) if npc else _data.get("starting_gear", {}))
-		_fill(grid, _roll_loot() if npc else Array(_data.get("starting_kit", [])))
+		if npc:
+			_fill(grid, _roll_loot(), [], "npc")
+		else:
+			_fill(grid, Array(_data.get("starting_kit", [])))
 		if not npc:
 			_send(peer)
 		else:
@@ -867,7 +906,7 @@ func _on_world_ready(payload: Dictionary) -> void:
 		var items: Array = pile.get("items", [])
 		for i in items.size():
 			var a := TAU * i / maxf(1.0, items.size())
-			server_spawn_loot(str(items[i]), _on_ground(centre + Vector3(cos(a), 0.0, sin(a)) * PILE_RADIUS))
+			server_spawn_loot(str(items[i]), _on_ground(centre + Vector3(cos(a), 0.0, sin(a)) * PILE_RADIUS), rolled_data(str(items[i]), "loot"))
 
 
 ## Server: a dead soldier's gear stays on its body; so does a player's.
@@ -950,20 +989,21 @@ func server_spawn_crate(at: Vector3) -> LootCrate:
 	_loot_count += 1
 	var crate: LootCrate = _crate_spawner.spawn({"index": _loot_count, "position": at})
 	var id := _new_container(crate, _crate_grid())
-	_fill(_containers[id], _roll(_crates_data()))
+	_fill(_containers[id], _roll(_crates_data()), [], "loot")
 	_crates.append(crate)
 	return crate
 
 
-## Server: a crate at `at` (the caller puts it on a floor) holding exactly `items` that never
-## refills and is not saved with the world (a mission's objective, a building's loot). `server_remove_container` takes it away again.
+## Server: a crate at `at` (the caller puts it on a floor) holding exactly `items` (rounds and
+## magazines in it come with found contents) that never refills and is not saved with the
+## world (a mission's objective, a building's loot). `server_remove_container` takes it away again.
 func server_spawn_mission_crate(at: Vector3, items: Array) -> LootCrate:
 	_loot_count += 1
 	# Exactly where asked: a probe down from above would land it on a building's roof.
 	var crate: LootCrate = _crate_spawner.spawn({"index": _loot_count, "position": at})
 	crate.set_meta(&"no_refill", true)
 	var id := _new_container(crate, _crate_grid())
-	_fill(_containers[id], items)
+	_fill(_containers[id], items, [], "loot")
 	return crate
 
 
@@ -1031,12 +1071,13 @@ func _new_container(node: Node, grid: InventoryGear) -> int:
 	return id
 
 
-## Puts `items` into `grid` where they fit, each with its data from `datas` (same order;
-## shorter or missing means none).
-func _fill(grid: InventoryGear, items: Array, datas: Array = []) -> void:
+## Puts `items` into `grid` where they fit, each with its data from `datas` (same order).
+## An item past the end of `datas` is freshly found: it gets `rolled_data` for `source`
+## ("" for none: starting gear starts empty).
+func _fill(grid: InventoryGear, items: Array, datas: Array = [], source := "") -> void:
 	for n in items.size():
 		if grid.insert(_next_uid, str(items[n]))["ok"]:
-			var data: Dictionary = datas[n] if n < datas.size() else {}
+			var data: Dictionary = datas[n] if n < datas.size() else (rolled_data(str(items[n]), source) if not source.is_empty() else {})
 			if not data.is_empty():
 				_item_data[_next_uid] = data.duplicate(true)
 			_next_uid += 1
@@ -1388,7 +1429,7 @@ func _physics_tick(delta: float) -> void:
 			_crate_refill.erase(crate)
 			var grid := _grid_of_container(crate)
 			if grid != null and grid.is_empty():
-				_fill(grid, _roll(_crates_data()))
+				_fill(grid, _roll(_crates_data()), [], "loot")
 			_container_changed(int(crate.get_meta(&"container", -1)))
 	for id: int in _body_left.keys():
 		_body_left[id] = float(_body_left[id]) - delta
@@ -1671,6 +1712,12 @@ func _receive(snapshot: Dictionary) -> void:
 	EventBus.publish(&"inventory.changed", {"peer": multiplayer.get_unique_id()})
 
 
+## Server: a roll on `table_def` (`{rolls: [lo, hi], items: {id: weight}}`): item ids, for
+## other modules' loot (a mission's reward); pair each with `rolled_data` when giving it.
+func roll_table(table_def: Dictionary) -> Array:
+	return _roll(table_def)
+
+
 ## Server: an admin asked for a crate, or a roll of loot scattered on the ground.
 func _on_admin_spawn(p: Dictionary) -> void:
 	if not multiplayer.is_server():
@@ -1682,5 +1729,5 @@ func _on_admin_spawn(p: Dictionary) -> void:
 		"loot":
 			var i := 0
 			for item: String in _roll_loot():
-				server_spawn_loot(item, at + Vector3(cos(i * 1.3), 0.6, sin(i * 1.3)) * 0.8)
+				server_spawn_loot(item, at + Vector3(cos(i * 1.3), 0.6, sin(i * 1.3)) * 0.8, rolled_data(item, "loot"))
 				i += 1

@@ -97,3 +97,18 @@ func test_f_at_the_stall_opens_the_trade_screen() -> void:
 	EventBus.publish(&"player.interact", payload)
 	EventBus.unsubscribe(&"trader.opened", on_open)
 	assert_bool(payload.get("handled", false)).is_true()
+
+
+func test_rounds_come_in_the_box_the_stock_lists() -> void:
+	_missions.call(&"server_set_tokens", 81, 100)
+	assert_bool(_trader.call(&"server_buy", 81, "ammo_556")).is_true()
+	var stacks: Array = (_inventory.call(&"grid_of", 81) as InventoryGear).all_items().filter(func(p: Dictionary) -> bool: return str(p["item"]) == "ammo_556")
+	assert_int(stacks.size()).is_equal(1)
+	assert_int(int(_inventory.call(&"count_of", int(stacks[0]["uid"])))).is_equal(30)
+
+
+func test_magazines_are_sold_empty() -> void:
+	_missions.call(&"server_set_tokens", 81, 100)
+	assert_bool(_trader.call(&"server_buy", 81, "mag_ar_30")).is_true()
+	var mags: Array = (_inventory.call(&"grid_of", 81) as InventoryGear).all_items().filter(func(p: Dictionary) -> bool: return str(p["item"]) == "mag_ar_30")
+	assert_array(_inventory.call(&"rounds_of", int(mags[0]["uid"]))).is_empty()

@@ -46,6 +46,15 @@ func tabs() -> Array:
 
 
 ## What an item costs at the stall (its stock price, or `unlisted_price`).
+## What a purchase of `item` comes with: the stock entry's `count` for rounds (a box of
+## them), nothing for anything else (magazines are sold empty).
+func _bought_data(item: String) -> Dictionary:
+	for entry: Dictionary in stock():
+		if str(entry["item"]) == item and entry.has("count"):
+			return {"count": int(entry["count"])}
+	return {}
+
+
 func price_of(item: String) -> int:
 	for entry: Dictionary in stock():
 		if str(entry["item"]) == item:
@@ -150,7 +159,7 @@ func server_buy(peer: int, item: String) -> bool:
 		why = "not at the stall"
 	elif int(missions.call(&"server_tokens_of", peer)) < price_of(item):
 		why = "not enough tokens"
-	elif not inventory.call(&"server_give", peer, item):
+	elif not inventory.call(&"server_give", peer, item, _bought_data(item)):
 		why = "no room"
 	if not why.is_empty():
 		EventBus.publish(&"trader.refused", {"peer": peer, "item": item, "reason": why})
