@@ -329,6 +329,10 @@ func _make_enemy(data: Variant) -> Node:
 func _on_enemy_ready(enemy: PlayerController, home: Vector3, info: Dictionary = {}) -> void:
 	var prof := Prof.start()
 	_set_up(enemy, home, info)
+	# Held before its first step if its ground has no collision yet, or it falls through.
+	var sleep := get_tree().get_first_node_in_group(&"brain_sleep") as BrainSleep if multiplayer.is_server() else null
+	if sleep != null:
+		sleep.hold_for_ground(enemy)
 	Prof.stop(&"enemies/set_up", prof)
 
 
