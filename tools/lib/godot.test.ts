@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assetFor, executableIn, GODOT_BUNDLE_ID, GODOT_VERSION, quietWindow } from "./godot.ts";
+import { assetFor, cornerTile, executableIn, GODOT_BUNDLE_ID, GODOT_VERSION, parseScreen, quietWindow } from "./godot.ts";
 
 test("pinned version is 4.7.2-stable", () => {
 	assert.equal(GODOT_VERSION, "4.7.2-stable");
@@ -35,9 +35,9 @@ test("console executable on Windows so headless output reaches the terminal", ()
 	);
 });
 
-test("a tool's window on macOS keeps drawing on top without taking focus", () => {
+test("a tool's window on macOS keeps drawing on top in the corner without taking focus", () => {
 	const w = quietWindow("darwin", { __CFBundleIdentifier: "com.example.terminal", HOME: "/h" });
-	assert.deepEqual(w.args, ["--audio-driver", "Dummy", "--always-on-top"]);
+	assert.deepEqual(w.args, ["--audio-driver", "Dummy", "--always-on-top", "--position", "99999,99999"]);
 	assert.equal(w.env.__CFBundleIdentifier, GODOT_BUNDLE_ID);
 	assert.equal(w.env.HOME, "/h");
 });
@@ -50,5 +50,19 @@ test("other systems keep the window as it is, without sound", () => {
 
 test("SLOP_SOUND=1 keeps the sound", () => {
 	assert.deepEqual(quietWindow("linux", { SLOP_SOUND: "1" }).args, []);
-	assert.deepEqual(quietWindow("darwin", { SLOP_SOUND: "1" }).args, ["--always-on-top"]);
+	assert.deepEqual(quietWindow("darwin", { SLOP_SOUND: "1" }).args, ["--always-on-top", "--position", "99999,99999"]);
+});
+
+test("the screen size is read from the display report", () => {
+	assert.deepEqual(parseScreen("Displays:\n  Color LCD:\n    Resolution: 3456 x 2234 Retina\n"), { width: 3456, height: 2234 });
+	assert.equal(parseScreen("no display here"), undefined);
+});
+
+test("tiled windows fill from the bottom-right corner, two to a row", () => {
+	const screen = { width: 3456, height: 2234 };
+	const win = { width: 960, height: 540 };
+	assert.equal(cornerTile(0, win, 20, screen), "1496,1674");
+	assert.equal(cornerTile(1, win, 20, screen), "2476,1674");
+	assert.equal(cornerTile(2, win, 20, screen), "1496,1114");
+	assert.equal(cornerTile(0, win, 20, { width: 800, height: 400 }), "0,0");
 });

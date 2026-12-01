@@ -57,12 +57,14 @@ const R_SHOULDER := Vector3(0.2, 0.17, 0)
 const L_SHOULDER := Vector3(-0.2, 0.17, -0.03)
 const UPPER_ARM := 0.31
 const FOREARM := 0.31
-## The armband (#447): a chunky ring over the shoulder and most of the upper arm, in bone
-## space along the arm. A person is about 25 pixels tall at 30 m, so anything slimmer than
-## this shrinks to a pixel and its colour is lost by day.
-const BAND_FROM := 0.0
-const BAND_TO := 0.26
-const BAND_WIDTH := 0.17
+## The armband (#447, #595): a strip round the middle of the upper arm, in bone space along
+## the arm, standing about 2 cm proud of the sleeve so it reads as cloth up close. A person
+## is about 25 pixels tall at 30 m; this is the smallest band whose colour still shows there
+## by day (2 to 3 pixels in a blind review of the armbands capture), so slimmer loses it.
+## Starts clear of the shoulder cap so the two do not merge into one block.
+const BAND_FROM := 0.08
+const BAND_TO := 0.23
+const BAND_WIDTH := 0.14
 const R_ELBOW_POLE := Vector3(1.0, -1.0, 0.3)
 const L_ELBOW_POLE := Vector3(-0.6, -1.0, 0.0)
 
