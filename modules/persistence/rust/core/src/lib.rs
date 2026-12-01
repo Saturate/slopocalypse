@@ -14,7 +14,9 @@ use std::collections::BTreeMap;
 /// 4: items carry their own data (`data`, JSON: a gun's build). 5: world parts.
 /// 6: each player's standing with each faction (`player_standing`).
 /// 7: each player's kill stats (`player_stats`, a counter per key).
-pub const SCHEMA_VERSION: i64 = 7;
+/// 8: ground loot and crate items carry their own data too (`data`: a stack's count, a
+/// magazine's rounds; docs/decisions/0023).
+pub const SCHEMA_VERSION: i64 = 8;
 pub const MAX_NAME_CHARS: usize = 16;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -51,6 +53,8 @@ pub struct PlayerSave {
 pub struct LootSave {
     pub item: String,
     pub position: [f64; 3],
+    /// The item's own data as JSON, or empty.
+    pub data: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -58,6 +62,9 @@ pub struct CrateSave {
     /// The crate's place in spawn order; crates stand in the same spots every session.
     pub index: i64,
     pub items: Vec<String>,
+    /// Each item's own data as JSON, in the same order as `items`; empty for none. Shorter
+    /// than `items` reads as no data for the rest.
+    pub item_data: Vec<String>,
     /// Seconds until an emptied crate refills, or None while it has something in it.
     pub refill_seconds: Option<f64>,
 }
@@ -140,7 +147,7 @@ impl Store {
         Store::setup(Connection::open_in_memory()?)
     }
 
-    fn setup(db: Connection) -> Result<Store> {
+    fn setup(mut db: Connection) -> Result<Store> {
         // Another process (a second server on the same file) waits instead of failing.
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         db.pragma_update(None, "foreign_keys", true)?;
@@ -261,6 +268,25 @@ impl Store {
                 PRAGMA user_version = 7;
                 COMMIT;",
             )?;
+        }
+        if version < 8 {
+            // Older loot and crate items simply have no data: single items, empty magazines.
+            // Only tables that exist: a file can predate the world tables entirely.
+            let tx = db.transaction()?;
+            for table in ["world_loot", "crate_items"] {
+                let exists: bool = tx.query_row(
+                    "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [table],
+                    |r| r.get(0),
+                )?;
+                if exists {
+                    tx.execute_batch(&format!(
+                        "ALTER TABLE {table} ADD COLUMN data TEXT NOT NULL DEFAULT ''"
+                    ))?;
+                }
+            }
+            tx.execute_batch("PRAGMA user_version = 8;")?;
+            tx.commit()?;
         }
         Ok(Store { db })
     }
@@ -431,20 +457,22 @@ impl Store {
         tx.execute("DELETE FROM world_loot", [])?;
         tx.execute("DELETE FROM crates", [])?;
         {
-            let mut loot =
-                tx.prepare("INSERT INTO world_loot (item, x, y, z) VALUES (?1, ?2, ?3, ?4)")?;
+            let mut loot = tx.prepare(
+                "INSERT INTO world_loot (item, x, y, z, data) VALUES (?1, ?2, ?3, ?4, ?5)",
+            )?;
             for l in &world.loot {
                 let [x, y, z] = l.position;
-                loot.execute(params![l.item, x, y, z])?;
+                loot.execute(params![l.item, x, y, z, l.data])?;
             }
             let mut crate_row =
                 tx.prepare("INSERT INTO crates (idx, refill_seconds) VALUES (?1, ?2)")?;
             let mut crate_item =
-                tx.prepare("INSERT INTO crate_items (crate, item) VALUES (?1, ?2)")?;
+                tx.prepare("INSERT INTO crate_items (crate, item, data) VALUES (?1, ?2, ?3)")?;
             for c in &world.crates {
                 crate_row.execute(params![c.index, c.refill_seconds])?;
-                for item in &c.items {
-                    crate_item.execute(params![c.index, item])?;
+                for (i, item) in c.items.iter().enumerate() {
+                    let data = c.item_data.get(i).map(String::as_str).unwrap_or("");
+                    crate_item.execute(params![c.index, item, data])?;
                 }
             }
         }
@@ -492,12 +520,13 @@ impl Store {
         }
         let mut loot_q = self
             .db
-            .prepare("SELECT item, x, y, z FROM world_loot ORDER BY rowid")?;
+            .prepare("SELECT item, x, y, z, data FROM world_loot ORDER BY rowid")?;
         let loot = loot_q
             .query_map([], |r| {
                 Ok(LootSave {
                     item: r.get(0)?,
                     position: [r.get(1)?, r.get(2)?, r.get(3)?],
+                    data: r.get(4)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -506,18 +535,22 @@ impl Store {
             .prepare("SELECT idx, refill_seconds FROM crates ORDER BY idx")?;
         let mut items_q = self
             .db
-            .prepare("SELECT item FROM crate_items WHERE crate = ?1 ORDER BY rowid")?;
+            .prepare("SELECT item, data FROM crate_items WHERE crate = ?1 ORDER BY rowid")?;
         let mut crates = Vec::new();
         for row in crates_q.query_map([], |r| {
             Ok((r.get::<_, i64>(0)?, r.get::<_, Option<f64>>(1)?))
         })? {
             let (index, refill_seconds) = row?;
-            let items = items_q
-                .query_map([index], |r| r.get(0))?
-                .collect::<rusqlite::Result<Vec<String>>>()?;
+            let rows = items_q
+                .query_map([index], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })?
+                .collect::<rusqlite::Result<Vec<(String, String)>>>()?;
+            let (items, item_data) = rows.into_iter().unzip();
             crates.push(CrateSave {
                 index,
                 items,
+                item_data,
                 refill_seconds,
             });
         }
@@ -628,16 +661,19 @@ mod tests {
             loot: vec![LootSave {
                 item: "medkit".into(),
                 position: [1.0, 0.5, 2.0],
+                data: String::new(),
             }],
             crates: vec![
                 CrateSave {
                     index: 0,
                     items: vec!["mag_30".into(), "medkit".into()],
+                    item_data: vec![String::new(), String::new()],
                     refill_seconds: None,
                 },
                 CrateSave {
                     index: 1,
                     items: vec![],
+                    item_data: vec![],
                     refill_seconds: Some(42.0),
                 },
             ],
@@ -651,6 +687,61 @@ mod tests {
             Some(empty),
             "an emptied world stays empty"
         );
+    }
+
+    #[test]
+    fn loot_and_crate_items_keep_their_data() {
+        let mut s = Store::open_in_memory().unwrap();
+        let world = WorldSave {
+            loot: vec![LootSave {
+                item: "ammo_556".into(),
+                position: [0.0, 1.0, 0.0],
+                data: r#"{"count":45}"#.into(),
+            }],
+            crates: vec![CrateSave {
+                index: 0,
+                items: vec!["mag_ar_30".into(), "medkit".into()],
+                item_data: vec![
+                    r#"{"rounds":["ammo_556","ammo_556"]}"#.into(),
+                    String::new(),
+                ],
+                refill_seconds: None,
+            }],
+        };
+        s.save_world(&world, 1).unwrap();
+        assert_eq!(s.load_world().unwrap(), Some(world));
+    }
+
+    #[test]
+    fn a_version_7_file_gains_item_data_on_its_world() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE world (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE world_loot (item TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL);
+            CREATE TABLE crates (idx INTEGER PRIMARY KEY, refill_seconds REAL);
+            CREATE TABLE crate_items (crate INTEGER NOT NULL REFERENCES crates(idx) ON DELETE CASCADE, item TEXT NOT NULL);
+            CREATE TABLE players (name TEXT PRIMARY KEY COLLATE NOCASE, key TEXT NOT NULL,
+                health REAL NOT NULL DEFAULT 0, x REAL, y REAL, z REAL,
+                first_seen INTEGER NOT NULL, last_saved INTEGER NOT NULL, tokens INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE player_items (player TEXT NOT NULL, item TEXT NOT NULL,
+                x INTEGER NOT NULL, y INTEGER NOT NULL, rotated INTEGER NOT NULL,
+                container TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '');
+            CREATE TABLE player_builds (player TEXT NOT NULL, weapon_slot TEXT NOT NULL, part_slot TEXT NOT NULL, part TEXT NOT NULL, PRIMARY KEY (player, weapon_slot, part_slot));
+            CREATE TABLE world_parts (owner TEXT PRIMARY KEY, version INTEGER NOT NULL, data BLOB NOT NULL);
+            CREATE TABLE player_standing (player TEXT NOT NULL, faction TEXT NOT NULL, value REAL NOT NULL, PRIMARY KEY (player, faction));
+            CREATE TABLE player_stats (player TEXT NOT NULL, stat TEXT NOT NULL, value REAL NOT NULL, PRIMARY KEY (player, stat));
+            INSERT INTO world VALUES ('saved_at', '1');
+            INSERT INTO world_loot VALUES ('medkit', 1, 2, 3);
+            INSERT INTO crates VALUES (0, NULL);
+            INSERT INTO crate_items VALUES (0, 'medkit');
+            PRAGMA user_version = 7;",
+        )
+        .unwrap();
+        let s = Store::setup(db).unwrap();
+        let world = s.load_world().unwrap().unwrap();
+        assert_eq!(world.loot[0].data, "");
+        assert_eq!(world.crates[0].items, vec!["medkit".to_string()]);
+        assert_eq!(world.crates[0].item_data, vec![String::new()]);
     }
 
     #[test]

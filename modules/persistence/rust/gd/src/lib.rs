@@ -110,7 +110,8 @@ impl SaveStore {
         }
     }
 
-    /// `world` is `{loot: [{item, position}], crates: [{index, items, refill_seconds}]}`;
+    /// `world` is `{loot: [{item, position, data}], crates: [{index, items, data, refill_seconds}]}`
+    /// (`data`: each item's own data as JSON, empty for none);
     /// a negative refill_seconds means the crate is not waiting to refill.
     #[func]
     fn save_world(&mut self, world: VarDictionary) -> bool {
@@ -332,6 +333,19 @@ fn player_to(p: &PlayerSave) -> VarDictionary {
     d
 }
 
+/// `d[key]` as a list of strings (anything else in it skipped), or empty.
+fn strings(d: &VarDictionary, key: &str) -> Vec<String> {
+    d.get_or_nil(key)
+        .try_to::<VarArray>()
+        .map(|a| {
+            a.iter_shared()
+                .filter_map(|v| v.try_to::<GString>().ok())
+                .map(|s| s.to_string())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn world_from(d: &VarDictionary) -> WorldSave {
     WorldSave {
         loot: dicts(d, "loot")
@@ -340,6 +354,7 @@ fn world_from(d: &VarDictionary) -> WorldSave {
                 Some(LootSave {
                     item: text(l, "item"),
                     position: vec3(&l.get_or_nil("position"))?,
+                    data: text(l, "data"),
                 })
             })
             .collect(),
@@ -349,16 +364,8 @@ fn world_from(d: &VarDictionary) -> WorldSave {
                 let refill = num(c, "refill_seconds");
                 CrateSave {
                     index: num(c, "index") as i64,
-                    items: c
-                        .get_or_nil("items")
-                        .try_to::<VarArray>()
-                        .map(|a| {
-                            a.iter_shared()
-                                .filter_map(|v| v.try_to::<GString>().ok())
-                                .map(|s| s.to_string())
-                                .collect()
-                        })
-                        .unwrap_or_default(),
+                    items: strings(c, "items"),
+                    item_data: strings(c, "data"),
                     refill_seconds: (refill >= 0.0 && c.contains_key("refill_seconds"))
                         .then_some(refill),
                 }
@@ -373,6 +380,7 @@ fn world_to(w: &WorldSave) -> VarDictionary {
         let mut d = VarDictionary::new();
         d.set("item", l.item.as_str());
         d.set("position", to_vec3(l.position));
+        d.set("data", l.data.as_str());
         loot.push(&d.to_variant());
     }
     let mut crates = VarArray::new();
@@ -384,6 +392,11 @@ fn world_to(w: &WorldSave) -> VarDictionary {
             items.push(&GString::from(item.as_str()).to_variant());
         }
         d.set("items", &items);
+        let mut data = VarArray::new();
+        for one in &c.item_data {
+            data.push(&GString::from(one.as_str()).to_variant());
+        }
+        d.set("data", &data);
         d.set("refill_seconds", c.refill_seconds.unwrap_or(-1.0));
         crates.push(&d.to_variant());
     }

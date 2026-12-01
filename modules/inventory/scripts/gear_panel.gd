@@ -21,8 +21,8 @@ var inventory: Node
 ## Uid not to draw (being dragged), and uid to outline in red (refused quick move).
 var skip_uid := -1
 var flash_uid := -1
-## Placed item -> `[text, colour]` for a tag in its corner (the trader's offer), or unset for
-## no tags.
+## Placed item -> `[text, colour]` for a tag in its corner (the trader's offer), or unset to
+## use the inventory's (a stack's count).
 var tag_for: Callable
 
 var _slots_col: VBoxContainer
@@ -160,9 +160,12 @@ func _draw_grid(view: Control, name: String) -> void:
 
 
 func _draw_tag(canvas: Control, placed: Dictionary, at: Vector2, w: int, h: int) -> void:
-	if not tag_for.is_valid():
-		return
-	var tag: Array = tag_for.call(placed)
+	# The screen's own tags (the trader's prices), else the inventory's (a stack's count).
+	var tag: Array = []
+	if tag_for.is_valid():
+		tag = tag_for.call(placed)
+	elif inventory != null and inventory.has_method(&"tile_tag"):
+		tag = inventory.call(&"tile_tag", placed)
 	if tag.size() == 2:
 		GridPainter.draw_tag(canvas, at, w, h, CELL, str(tag[0]), tag[1])
 
