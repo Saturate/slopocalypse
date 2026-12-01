@@ -87,6 +87,8 @@ func test_every_kind_of_ledge_is_climbed_onto_and_ends_on_top() -> void:
 	var cases: Array = [
 		["crate", _flat, [[Vector3(1.0, 1.2, 1.0), Vector3(1.4, 0.6, 0.0), false]], Vector3(0.0, 0.05, 0.0), 1.2],
 		["building", _flat, [[Vector3(4.0, 1.5, 4.0), Vector3(3.0, 0.75, 0.0), false]], Vector3(0.0, 0.05, 0.0), 1.5],
+		["crate in a crater", func(_x: float, _z: float) -> float: return -2.0, [[Vector3(1.0, 1.2, 1.0), Vector3(1.4, -1.4, 0.0), false]], Vector3(0.0, -1.95, 0.0), -0.8],
+		["crate on a raised pad", func(_x: float, _z: float) -> float: return 1.5, [[Vector3(1.0, 1.2, 1.0), Vector3(1.4, 2.1, 0.0), false]], Vector3(0.0, 1.55, 0.0), 2.7],
 		["car", _flat, [[Vector3(2.0, 1.1, 1.6), Vector3(1.9, 0.55, 0.0), true]], Vector3(0.0, 0.05, 0.0), 1.1],
 		["terrain step", func(x: float, _z: float) -> float: return 0.0 if x <= 1.0 else 0.6, [], Vector3(0.7, 0.05, 0.0), -INF],
 		["crater wall", func(x: float, _z: float) -> float: return -0.8 if x <= 1.0 else 0.0, [], Vector3(0.7, -0.75, 0.0), -INF],
@@ -122,9 +124,21 @@ func test_a_ledge_under_the_ground_is_not_climbed() -> void:
 	assert_float(player.global_position.y).override_failure_message("climbed into the ground, to %s" % player.global_position).is_less(0.5)
 
 
+## The guard on where a climb ends, on its own: the look down starts above the ground (two
+## metres high from x = 1, collision not built), but the block's top it finds is under it.
+func test_a_ledge_found_from_above_but_under_the_ground_is_refused() -> void:
+	_box(Vector3(30.0, 1.0, 30.0), Vector3(0.0, -0.5, 0.0))
+	_box(Vector3(3.0, 1.0, 3.0), Vector3(2.7, 0.5, 0.0))
+	var raised := func(x: float, _z: float) -> float: return 0.0 if x <= 1.0 else 2.0
+	_ground(raised, false)
+	var player := await _climb(Vector3(0.5, 0.05, 0.0))
+	assert_float(player.global_position.y).override_failure_message("climbed into the ground, to %s" % player.global_position).is_less(0.5)
+
+
 ## The guard itself: no climb ends below the ground's height where it lands, ledge or vault.
 func test_the_guard_refuses_ledges_and_landings_below_the_ground() -> void:
-	var raised := func(x: float, _z: float) -> float: return 0.0 if x <= 1.0 else 2.0
+	# Level up to past the wall, two metres high only where the vault would land.
+	var raised := func(x: float, _z: float) -> float: return 0.0 if x <= 1.7 else 2.0
 	_ground(raised, false)
 	_box(Vector3(30.0, 1.0, 30.0), Vector3(0.0, -0.5, 0.0))
 	var player: PlayerController = (load(PLAYER) as PackedScene).instantiate()

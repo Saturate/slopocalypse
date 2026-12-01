@@ -110,12 +110,12 @@ static func _room_to_stand(body: CharacterBody3D, cfg: Dictionary, feet_at: Vect
 	return body.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 
-## Runs wherever the player is simulated (server, and a client's own copy); a client that
-## has not yet heard of a pad or a crater can disagree for a moment and is corrected by the
-## server like any other move.
 ## Whether feet at `feet_at` would be under the ground, by more than `mantle_ground_margin`
 ## (the height map's one-metre samples cut corners off the true height), asking the world's
 ## ground (craters and levelled pads included where it knows them). False with no ground.
+## Runs wherever the player is simulated (server, and a client's own copy); a client that
+## has not yet heard of a pad or a crater can disagree for a moment and is corrected by the
+## server like any other move.
 static func below_ground(body: Node, cfg: Dictionary, feet_at: Vector3) -> bool:
 	if not body.is_inside_tree():
 		return false
