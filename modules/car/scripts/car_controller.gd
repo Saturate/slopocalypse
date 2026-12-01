@@ -3,7 +3,8 @@ extends VehicleBody3D
 ## Drives a VehicleBody3D from CarIntent. Only the server simulates; clients see the synced
 ## transform. Two seats, driver and passenger; entering and leaving are broadcast to every
 ## instance so each module (player parking, car input, terrain viewer) reacts everywhere.
-## A car left on its roof or side rights itself after a moment.
+## A car left on its roof or side rights itself after a moment. An empty car parks itself:
+## the handbrake holds it, and after `park_sleep_seconds` with nobody driving it sleeps.
 
 const CONFIG := "res://modules/car/data/car.json"
 ## People a car shoves (anyone walking about).
@@ -15,6 +16,9 @@ const REQUIRED := {
 	"engine_force": TYPE_FLOAT,
 	"reverse_force": TYPE_FLOAT,
 	"brake_force": TYPE_FLOAT,
+	"handbrake_deceleration": TYPE_FLOAT,
+	"park_sleep_seconds": TYPE_FLOAT,
+	"park_sleep_speed": TYPE_FLOAT,
 	"pedal_brake_speed": TYPE_FLOAT,
 	"top_speed": TYPE_FLOAT,
 	"max_steer_degrees": TYPE_FLOAT,
@@ -65,6 +69,13 @@ var _passing: Dictionary[Node, float] = {}
 var stalled := false
 ## The node answering `water_depth_at` (the voxel world), found once.
 var _ground: Node
+## Holds the car like locked wheels (`_hold_with_handbrake`). On while the driver's seat is
+## empty (a passenger alone does not let it go), released once a driver gives throttle.
+var handbrake := true
+## Seconds awake with nobody driving; at `park_sleep_seconds` the car is put to sleep once
+## nearly still, so it cannot creep on a slope. Counts again from 0 after a hit wakes it.
+var _parked_for := 0.0
+var _wheels: Array[VehicleWheel3D] = []
 
 
 ## The car's key bindings from data, for registering before any car exists on a client.
@@ -86,6 +97,9 @@ func _ready() -> void:
 		return
 	config = data
 	mass = config["mass"]
+	for child: Node in get_children():
+		if child is VehicleWheel3D:
+			_wheels.append(child)
 
 
 func intent() -> CarIntent:
@@ -157,6 +171,8 @@ func exit_car(who: Node3D = null) -> void:
 		driver = null
 		_intent.clear()
 		can_sleep = true
+		handbrake = true
+		_parked_for = 0.0
 	else:
 		passenger = null
 	Net.server_broadcast(&"car.exited", {"player": who, "car": self, "seat": seat, "position": at})
@@ -202,9 +218,17 @@ func _physics_tick(delta: float) -> void:
 		exit_car(driver)
 	if passenger != null and _intent.consume_passenger_exit():
 		exit_car(passenger)
+	if driver == null and sleeping:
+		# Parked and asleep: touching it with any force, even a zero one, would wake it.
+		_parked_for = 0.0
+		return
 	var top: float = config["top_speed"]
 	var ahead := forward_speed()
 	var throttle := _intent.throttle if driver != null else 0.0
+	if driver == null:
+		handbrake = true
+	elif throttle != 0.0:
+		handbrake = false
 	var pedal_brake := pedal_brakes(throttle, ahead, float(config["pedal_brake_speed"]))
 	if pedal_brake:
 		# The engine would fight the brake.
@@ -227,8 +251,10 @@ func _physics_tick(delta: float) -> void:
 	var wet := water_depth(global_position)
 	if wet > 0.0:
 		apply_central_force(-linear_velocity * mass * float(config["water_drag"]) * minf(wet, 1.5))
-	var wants_brake := _intent.brake or driver == null or pedal_brake
-	brake = float(config["brake_force"]) if wants_brake else 0.0
+	var wants_brake := _intent.brake or pedal_brake
+	brake = float(config["brake_force"]) if wants_brake and not handbrake else 0.0
+	if handbrake:
+		_hold_with_handbrake(delta)
 	# Less lock at speed: full lock for parking, a gentler turn near top speed, so a tap
 	# doesn't spin it out or roll it.
 	var share := lerpf(1.0, float(config["high_speed_steer_share"]), clampf(absf(ahead) / top, 0.0, 1.0))
@@ -238,6 +264,45 @@ func _physics_tick(delta: float) -> void:
 	apply_central_force(-global_transform.basis.y * float(config["downforce"]) * linear_velocity.length_squared())
 	_right_when_stuck(delta)
 	_shove_people(delta)
+	# Last: any force applied after it in the same step would wake the car straight away.
+	_park(delta)
+
+
+## Locked wheels: speed along the nose is taken off at up to `handbrake_deceleration`, enough
+## to hold the car on any slope it can drive up, while sideways the tyres slip as usual, so a
+## hit slides it. Not the wheels' own `brake`: each wheel works out an impulse that would stop
+## the whole car, so four of them overshoot and a strong brake shakes the car instead of
+## holding it. Grips only with wheels on the ground.
+func _hold_with_handbrake(delta: float) -> void:
+	var grounded := 0
+	for wheel: VehicleWheel3D in _wheels:
+		if wheel.is_in_contact():
+			grounded += 1
+	if grounded == 0:
+		return
+	var nose := global_transform.basis.z
+	var most := float(config["handbrake_deceleration"]) * delta * float(grounded) / float(_wheels.size())
+	# Gravity's pull down the slope in the coming step too, or the car creeps a step behind.
+	var take := clampf((linear_velocity + get_gravity() * delta).dot(nose), -most, most)
+	if take != 0.0:
+		apply_central_impulse(-nose * take * mass)
+
+
+## Nobody driving for `park_sleep_seconds` and nearly still: put to sleep. A hit wakes it (the
+## physics engine does that) and the wait starts over (`_physics_tick` resets it while asleep).
+func _park(delta: float) -> void:
+	if driver != null:
+		_parked_for = 0.0
+		return
+	_parked_for += delta
+	if _parked_for < float(config["park_sleep_seconds"]):
+		return
+	# Along the ground only: resting on its springs, the car reports a tick of gravity upwards.
+	var up := global_transform.basis.y
+	var moving := linear_velocity - up * linear_velocity.dot(up)
+	var still := float(config["park_sleep_speed"])
+	if moving.length() < still and angular_velocity.length() < still:
+		sleeping = true
 
 
 ## Whether `throttle` pushes against the way the car rolls (`ahead`, m/s along its nose)
