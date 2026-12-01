@@ -77,10 +77,11 @@ func test_a_body_shot_sprays_out_of_the_far_side_and_marks_the_wall_behind() -> 
 
 func test_a_headshot_sprays_more() -> void:
 	await _step()
-	var head := (_player.get_node("Head") as Node3D).global_position
-	var to := Vector3(0.0, head.y + 0.05, 0.3)
-	assert_bool(HitscanWeapon.is_headshot(_player, to)).is_true()
-	_effects.on_fired(_shot(to, _player, _player))
+	# The back of the drawn head, where a round from behind comes in.
+	var to := HeadHitbox.transform_of(_player).origin + _player.global_basis.z.normalized() * 0.1
+	var shot := _shot(to, _player, _player)
+	shot["headshot"] = true
+	_effects.on_fired(shot)
 	assert_int(_effects.spray.live_count()).is_equal(int(BloodEffects.config()["headshot_spray_count"]))
 
 

@@ -13,5 +13,9 @@ const DEBRIS := 4
 ## Window panes: they stop bodies and bullets but not eyes, so sight rays (`SOLID | SIGHT`)
 ## pass them. Anything that moves collides with `SOLID | GLASS`.
 const GLASS := 8
+## People (players, soldiers, civilians), on top of SOLID: a shot asks the physics engine
+## for the bodies near its path on this layer alone, to check whether it went through a
+## head (HeadHitbox). Nothing collides with it on its own.
+const BODIES := 16
 ## Every layer a bullet should stop at.
 const BULLETS := 0xFFFFFFFF & ~SIGHT & ~DEBRIS
