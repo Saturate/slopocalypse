@@ -114,11 +114,14 @@ func _mark(m: VoxelModel, v: float, seed: int, s: Vector3, colour: Color, stripe
 func _rounds(m: VoxelModel, v: float, seed: int, s: Vector3, spec: Dictionary, open_z: float, type: int) -> void:
 	var across := int(spec["across"])
 	var length: float = spec["round"]
-	var r := maxf(s.x / (across * 2.4), v)
 	var rows := 2
+	# Inside the open end with a wall's width to spare, rows a round apart, so they neither
+	# bulge out of the box nor fuse into one blob.
+	var room := open_z + s.z / 2 - v * 2.0
+	var r := maxf(minf(s.x / (across * 2.4), room / (rows * 2.2)), v)
 	var tip := LEAD if type == 3 or type == 5 else COPPER
 	for row in rows:
-		var z := -s.z / 2 + (open_z + s.z / 2) * (row + 0.5) / rows
+		var z := -s.z / 2 + v * 2.0 + r * 1.1 + row * r * 2.2
 		for i in across:
 			var x := -s.x / 2 + s.x * (i + 0.5) / across
 			var top := s.y * 0.55 + length * 0.45

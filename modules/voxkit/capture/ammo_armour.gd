@@ -58,14 +58,14 @@ func _ready() -> void:
 	var worn := Vector3(12.0, 0.0, 0.0)
 	_wearer(worn + Vector3(-0.5, 0.0, 0.0), 3, 1, {})
 	_wearer(worn + Vector3(0.5, 0.0, 0.0), 5, 2, {&"team": "enemies", &"faction": "regulars"})
-	_views.append([worn + Vector3(0.9, 1.5, 2.6), worn + Vector3(0.0, 1.1, 0.0)])
+	_views.append([worn + Vector3(0.9, 1.6, 2.8), worn + Vector3(0.0, 1.25, 0.0)])
 	_show(0)
 
 
 func _process(_delta: float) -> void:
 	_ticks += 1
 	# The sheet takes frames 30, 60, 90 and 120: each shows the view that ran up to it.
-	_show(clampi((_ticks - 1) / STEP, 0, _views.size() - 1))
+	_show(clampi(floori(float(_ticks - 1) / STEP), 0, _views.size() - 1))
 
 
 func _show(view: int) -> void:

@@ -6,9 +6,9 @@ extends VoxGenerator
 ## orange follower on top when it is empty. Sizes are real-world metres; the magazine stands
 ## upright, feed lips at the top, front towards -Z.
 
-const KINDS: Array[String] = ["Rifle 30", "Rifle 45", "Bolt rifle 5", "Desert Eagle 7", "Five-seveN 20", "Pistol 15", "Pistol 21", "MG belt 100"]
-## Magazine part id (parts.json) per kind; the belt has no part yet.
-const PARTS: Array[String] = ["mag_ar_30", "mag_ar_45", "mag_bolt_5", "mag_deagle_7", "mag_fn57_20", "mag_pistol_15", "mag_pistol_21", "belt_mg_100"]
+const KINDS: Array[String] = ["Rifle 30", "Rifle 45", "Bolt rifle 5", "Desert Eagle 7", "Five-seveN 20", "Pistol 15", "Pistol 21", "Five-seveN 30", "MG belt 100"]
+## Magazine part id (parts.json) per kind, the belt box last.
+const PARTS: Array[String] = ["mag_ar_30", "mag_ar_45", "mag_bolt_5", "mag_deagle_7", "mag_fn57_20", "mag_pistol_15", "mag_pistol_21", "mag_fn57_30", "belt_mg_100"]
 ## w, h, d of the body, how far it curves forward over its height, and its colour.
 const BODIES: Array[Dictionary] = [
 	{"size": Vector3(0.024, 0.18, 0.065), "curve": 0.03, "colour": Color(0.17, 0.17, 0.16)},
@@ -18,6 +18,7 @@ const BODIES: Array[Dictionary] = [
 	{"size": Vector3(0.02, 0.135, 0.032), "curve": 0.0, "colour": Color(0.14, 0.14, 0.14), "pad": Color(0.6, 0.52, 0.36)},
 	{"size": Vector3(0.022, 0.115, 0.03), "curve": 0.0, "colour": Color(0.14, 0.14, 0.14)},
 	{"size": Vector3(0.022, 0.16, 0.03), "curve": 0.0, "colour": Color(0.14, 0.14, 0.14), "pad": Color(0.62, 0.14, 0.12)},
+	{"size": Vector3(0.02, 0.18, 0.032), "curve": 0.0, "colour": Color(0.14, 0.14, 0.14), "pad": Color(0.6, 0.52, 0.36)},
 ]
 const BRASS := Color(0.78, 0.62, 0.3)
 const COPPER := Color(0.72, 0.42, 0.25)
@@ -124,8 +125,9 @@ func _belt(m: VoxelModel, v: float, seed: int, fill: float) -> void:
 	# Rounds across the can's mouth, then down its outside wall: bullets towards -Z.
 	var pitch := 0.012
 	for i in rounds:
+		# Resting on the can's rim, not floating in its open top.
 		var on_top := i < 6
-		var y := s.y - 0.006 if on_top else s.y - 0.006 - (i - 5) * pitch
+		var y := s.y + 0.005 if on_top else s.y - 0.006 - (i - 5) * pitch
 		var x := -s.x / 2 + 0.01 + i * pitch if on_top else -s.x / 2 - 0.006
 		m.fill_box(Vector3(x - 0.004, y - 0.004, -0.03), Vector3(x + 0.004, y + 0.004, 0.025), BRASS, 0.02, seed + i)
 		m.fill_box(Vector3(x - 0.003, y - 0.003, -0.042), Vector3(x + 0.003, y + 0.003, -0.03), COPPER, 0.02, seed + i)

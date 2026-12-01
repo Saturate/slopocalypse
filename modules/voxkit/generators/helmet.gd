@@ -39,7 +39,7 @@ func build(values: Dictionary) -> VoxelModel:
 	var seed := int(p["seed"])
 	var v: float = p["voxel"]
 	var m := new_model()
-	m.setup(Vector3(0.3, 0.3, 0.32) + Vector3.ONE * v * 4.0, v)
+	m.setup(Vector3(0.3, 0.3, 0.38) + Vector3.ONE * v * 4.0, v)
 	var middle := Vector3(0.0, HEAD_MIDDLE, 0.0)
 	match clampi(int(p["kind"]), 0, KINDS.size() - 1):
 		0:

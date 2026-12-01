@@ -49,7 +49,7 @@ func build(values: Dictionary) -> VoxelModel:
 	var v: float = p["voxel"]
 	var kind := clampi(int(p["kind"]), 0, KINDS.size() - 1)
 	var m := new_model()
-	m.setup(Vector3(TORSO.x + 0.2, TORSO.y + 0.16 + FLAP, TORSO.z + 0.16) + Vector3.ONE * v * 4.0, v)
+	m.setup(Vector3(TORSO.x + 0.2, TORSO.y + 0.16 + (FLAP if kind >= 4 else 0.0), TORSO.z + 0.2) + Vector3.ONE * v * 4.0, v)
 	_lift = FLAP if kind >= 4 else 0.0
 	match kind:
 		0, 1:
@@ -111,8 +111,9 @@ func _heavy(m: VoxelModel, v: float, seed: int, heavier: bool) -> void:
 	_box(m, Vector3(-0.11, TORSO.y, TORSO.z / 2 - 0.03), Vector3(0.11, TORSO.y + 0.08, TORSO.z / 2 + t), colour.darkened(0.1), 0.05, seed + 7)
 	# Shoulder guards out over the arms.
 	for side: float in [-1.0, 1.0]:
-		var x := side * (TORSO.x / 2 + 0.02)
-		_box(m, Vector3(minf(x, x + side * 0.08), TORSO.y - 0.06, -0.08), Vector3(maxf(x, x + side * 0.08), TORSO.y + 0.01, 0.08), colour.darkened(0.15), 0.05, seed + 8)
+		# From over the shoulder strap out past the arm, so the guard joins the vest.
+		var x := side * (TORSO.x / 2 - 0.06)
+		_box(m, Vector3(minf(x, x + side * 0.14), TORSO.y - 0.06, -0.08), Vector3(maxf(x, x + side * 0.14), TORSO.y + 0.01, 0.08), colour.darkened(0.15), 0.05, seed + 8)
 		if heavier:
 			var sx := side * TORSO.x / 2
 			_box(m, Vector3(minf(sx, sx + side * t), TORSO.y * 0.1, -TORSO.z / 2), Vector3(maxf(sx, sx + side * t), TORSO.y * 0.75, TORSO.z / 2), colour, 0.05, seed + 9)
@@ -124,7 +125,9 @@ func _heavy(m: VoxelModel, v: float, seed: int, heavier: bool) -> void:
 ## Front and back panels `t` thick, `height` tall, joined over the shoulders, with the torso's
 ## room carved out so it fits over the body.
 func _shell(m: VoxelModel, _v: float, seed: int, t: float, height: float, colour: Color) -> void:
-	var half_x := TORSO.x / 2 - 0.02
+	# Past the torso's sides by a wrap's thickness: side wraps and plates there overlap the
+	# panels rather than meeting them at a corner, so the vest is one piece.
+	var half_x := TORSO.x / 2 + 0.035
 	_box(m, Vector3(-half_x, 0, -TORSO.z / 2 - t), Vector3(half_x, height, -TORSO.z / 2), colour, 0.06, seed)
 	_box(m, Vector3(-half_x, 0, TORSO.z / 2), Vector3(half_x, height, TORSO.z / 2 + t), colour, 0.06, seed + 1)
 	for side: float in [-1.0, 1.0]:
