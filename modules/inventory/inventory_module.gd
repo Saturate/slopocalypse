@@ -59,6 +59,9 @@ var _item_data: Dictionary[int, Dictionary] = {}
 ## server last sent it.
 var _mine_data: Dictionary = {}
 var _theirs_data: Dictionary = {}
+## Server: peer -> {from, onto, unload, left} while a magazine loads or unloads by hand
+## (`server_combine`), one round every `load_seconds_per_round`.
+var _loading: Dictionary = {}
 ## Server: peer -> slot -> uid last reported in a weapon slot (to report changes once).
 var _last_slots: Dictionary = {}
 ## Client: rendered item pictures for the tiles.
@@ -142,6 +145,11 @@ func item_model(item: String) -> Node3D:
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = VoxGenerator.to_mesh(VoxGear.new().build({"kind": kind, "seed": 1}))
 		return mesh
+	var calibre := VoxAmmo.calibre_of(own)
+	if calibre >= 0:
+		var box := MeshInstance3D.new()
+		box.mesh = VoxGenerator.to_mesh(VoxAmmo.new().build({"calibre": calibre, "type": 0, "seed": 1}))
+		return box
 	var ask := {"item": item, "model": null}
 	EventBus.publish(&"inventory.item_model", ask)
 	return ask["model"] as Node3D
@@ -215,6 +223,14 @@ func server_give(peer: int, item: String, data: Dictionary = {}) -> bool:
 	var gear: InventoryGear = _grids.get(peer)
 	if gear == null or item_info(item).is_empty():
 		return false
+	if stack_size(item) > 1:
+		# Rounds fill the stacks already carried before starting another.
+		var left := _top_up(gear, item, maxi(1, int(data.get("count", 1))))
+		if left <= 0:
+			_send(peer)
+			return true
+		data = data.duplicate(true)
+		data["count"] = left
 	if not gear.insert(_next_uid, item)["ok"]:
 		return false
 	if not data.is_empty():
@@ -237,15 +253,195 @@ func data_of(uid: int) -> Dictionary:
 	return _mine_data.get(uid, _theirs_data.get(uid, {}))
 
 
+## Everywhere: the most of `item` one stack holds (1 for anything that does not stack).
+func stack_size(item: String) -> int:
+	return maxi(1, int(item_info(item).get("stack", 1)))
+
+
+## Everywhere: the calibre an item takes or is (rounds, magazines), or "".
+func calibre_of(item: String) -> String:
+	return str(item_info(item).get("calibre", ""))
+
+
+## Everywhere: how many rounds a magazine holds, or 0 for anything that is not one.
+func capacity_of(item: String) -> int:
+	return int(item_info(item).get("capacity", 0))
+
+
+## Everywhere: a magazine's rounds, in load order (the last fires first).
+func rounds_of(uid: int) -> Array:
+	return data_of(uid).get("rounds", [])
+
+
+## Everywhere: what dragging `from` onto `onto` does: "merge" (two stacks of the same
+## rounds), "load" (rounds onto a magazine of their calibre), "unload" (a magazine onto
+## rounds of its calibre), or "" for nothing.
+func combine_kind(from: String, onto: String) -> String:
+	var cal := calibre_of(from)
+	if from == onto and stack_size(from) > 1:
+		return "merge"
+	if cal.is_empty() or cal != calibre_of(onto):
+		return ""
+	if stack_size(from) > 1 and capacity_of(onto) > 0:
+		return "load"
+	if capacity_of(from) > 0 and stack_size(onto) > 1:
+		return "unload"
+	return ""
+
+
 ## Everywhere: how many a stack holds (its `count`, 1 for anything that does not stack).
 func count_of(uid: int) -> int:
 	return maxi(1, int(data_of(uid).get("count", 1)))
 
 
-## Client: the tag in a tile's corner: a stack's count, or nothing for a single item.
+## Client: the tag in a tile's corner: a magazine's load ("12/30"), a stack's count, or
+## nothing for a single item.
 func tile_tag(placed: Dictionary) -> Array:
-	var count := count_of(int(placed.get("uid", -1)))
+	var uid := int(placed.get("uid", -1))
+	var capacity := capacity_of(str(placed.get("item", "")))
+	if capacity > 0:
+		return ["%d/%d" % [rounds_of(uid).size(), capacity], UiPalette.TEXT]
+	var count := count_of(uid)
 	return [str(count), UiPalette.TEXT] if count > 1 else []
+
+
+## Asks the server to combine `from` with `onto` in my gear (see `combine_kind`).
+func request_combine(from: int, onto: int) -> void:
+	if multiplayer.is_server():
+		server_combine(multiplayer.get_unique_id(), from, onto)
+	else:
+		_request_combine.rpc_id(1, from, onto)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_combine(from: int, onto: int) -> void:
+	if multiplayer.is_server():
+		server_combine(multiplayer.get_remote_sender_id(), from, onto)
+
+
+## Stops my magazine loading or unloading (the inventory closed).
+func request_stop_loading() -> void:
+	if multiplayer.is_server():
+		server_stop_loading(multiplayer.get_unique_id())
+	else:
+		_request_stop_loading.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_stop_loading() -> void:
+	if multiplayer.is_server():
+		server_stop_loading(multiplayer.get_remote_sender_id())
+
+
+## Server: drops `from` onto `onto` in `peer`'s gear: merges two stacks at once, or starts
+## loading or unloading a magazine round by round. False when they do not combine.
+func server_combine(peer: int, from: int, onto: int) -> bool:
+	var gear: InventoryGear = _grids.get(peer)
+	server_stop_loading(peer)
+	if gear == null or from == onto:
+		return false
+	var from_item := _item_of(gear, from)
+	var onto_item := _item_of(gear, onto)
+	var kind := combine_kind(from_item, onto_item)
+	if from_item.is_empty() or onto_item.is_empty() or kind.is_empty():
+		Log.info(&"inventory", "peer %d: %s onto %s refused" % [peer, from_item, onto_item])
+		_send(peer)
+		return false
+	if kind == "merge":
+		var after := ContentRules.merge(count_of(from), count_of(onto), stack_size(onto_item))
+		_set_count(onto, int(after[1]))
+		if int(after[0]) <= 0:
+			gear.remove(from)
+			_item_data.erase(from)
+		else:
+			_set_count(from, int(after[0]))
+		_send(peer)
+		return true
+	_loading[peer] = {"from": from, "onto": onto, "unload": kind == "unload", "left": _load_seconds()}
+	return true
+
+
+## Server: stops `peer`'s loading or unloading, if any.
+func server_stop_loading(peer: int) -> void:
+	_loading.erase(peer)
+
+
+## Server: one step of `peer`'s loading or unloading; false when it is done or can go on no
+## longer (an item gone, the magazine full or empty, the stack used up or full).
+func _load_step(peer: int, job: Dictionary) -> bool:
+	var gear: InventoryGear = _grids.get(peer)
+	if gear == null:
+		return false
+	var from := int(job["from"])
+	var onto := int(job["onto"])
+	var from_item := _item_of(gear, from)
+	var onto_item := _item_of(gear, onto)
+	if from_item.is_empty() or onto_item.is_empty():
+		return false
+	if not bool(job["unload"]):
+		var rounds := PackedStringArray(rounds_of(onto))
+		var loaded := ContentRules.load_one(rounds, capacity_of(onto_item), from_item)
+		if loaded.size() == rounds.size():
+			return false
+		_set_rounds(onto, loaded)
+		var left := count_of(from) - 1
+		if left <= 0:
+			gear.remove(from)
+			_item_data.erase(from)
+		else:
+			_set_count(from, left)
+		_send(peer)
+		return left > 0
+	var mag := PackedStringArray(rounds_of(from))
+	var top := ContentRules.top_round(mag)
+	# Only onto a stack of that very round, with room.
+	if top.is_empty() or top != onto_item or count_of(onto) >= stack_size(onto_item):
+		return false
+	mag.resize(mag.size() - 1)
+	_set_rounds(from, mag)
+	_set_count(onto, count_of(onto) + 1)
+	_send(peer)
+	return mag.size() > 0
+
+
+func _load_seconds() -> float:
+	return float((_data.get("ammo", {}) as Dictionary).get("load_seconds_per_round", 0.25))
+
+
+func _set_count(uid: int, count: int) -> void:
+	var data: Dictionary = _item_data.get(uid, {}).duplicate(true)
+	data["count"] = count
+	_item_data[uid] = data
+
+
+func _set_rounds(uid: int, rounds: PackedStringArray) -> void:
+	var data: Dictionary = _item_data.get(uid, {}).duplicate(true)
+	data["rounds"] = Array(rounds)
+	_item_data[uid] = data
+
+
+static func _item_of(gear: InventoryGear, uid: int) -> String:
+	for placed: Dictionary in gear.all_items():
+		if int(placed["uid"]) == uid:
+			return str(placed["item"])
+	return ""
+
+
+## Server: adds `count` of stackable `item` to the stacks of it already in `gear`, fullest
+## room first; returns how many did not fit.
+func _top_up(gear: InventoryGear, item: String, count: int) -> int:
+	var left := count
+	for placed: Dictionary in gear.all_items():
+		if left <= 0:
+			break
+		if str(placed["item"]) != item:
+			continue
+		var uid := int(placed["uid"])
+		var after := ContentRules.merge(left, count_of(uid), stack_size(item))
+		if int(after[1]) != count_of(uid):
+			_set_count(uid, int(after[1]))
+		left = int(after[0])
+	return left
 
 
 ## Server: what `peer` has in a slot: `{uid, item, data}`, or empty.
@@ -337,6 +533,7 @@ func _request_move(uid: int, place: Dictionary) -> void:
 ## Server: moves an item if the gear rules allow it. The owner gets the result either way,
 ## so a refused drag snaps back.
 func server_move(peer: int, uid: int, place: Dictionary) -> bool:
+	server_stop_loading(peer)
 	var gear: InventoryGear = _grids.get(peer)
 	if gear == null:
 		return false
@@ -406,7 +603,8 @@ func _make_loot(data: Variant) -> Node:
 	loot.set_meta(&"data", info.get("data", {}))
 	loot.rotation.y = float(int(info["index"]) * 37 % 360) * PI / 180.0
 	# Gear with its own model lies on the ground as that model.
-	if DisplayServer.get_name() != "headless" and VoxGear.kind_of(str(def.get("model", ""))) >= 0:
+	var own_model := str(def.get("model", ""))
+	if DisplayServer.get_name() != "headless" and (VoxGear.kind_of(own_model) >= 0 or VoxAmmo.calibre_of(own_model) >= 0):
 		var model := item_model(item)
 		if model != null:
 			loot.set_visual(model)
@@ -586,6 +784,7 @@ func _request_drop(uid: int, from_theirs: bool) -> void:
 ## Server: takes the item out of `peer`'s inventory (or what they have open) and lays it on
 ## the ground in front of their player.
 func server_drop(peer: int, uid: int, from_theirs: bool = false) -> bool:
+	server_stop_loading(peer)
 	var grid: InventoryGear = _session(peer) if from_theirs else _grids.get(peer)
 	var player := _player_of(peer)
 	if grid == null or player == null:
@@ -1015,6 +1214,7 @@ func _request_take_all() -> void:
 ## first request for an item wins; a later one finds it gone and is refused. Everyone looking
 ## into the container sees the result, and a refused drag snaps back.
 func server_transfer(peer: int, from_theirs: bool, uid: int, to_theirs: bool, place: Dictionary) -> bool:
+	server_stop_loading(peer)
 	var mine: InventoryGear = _grids.get(peer)
 	var theirs := _session(peer) if from_theirs or to_theirs else null
 	var why := ""
@@ -1133,6 +1333,13 @@ func _physics_process(delta: float) -> void:
 func _physics_tick(delta: float) -> void:
 	if not multiplayer.is_server():
 		return
+	for peer: int in _loading.keys():
+		var job: Dictionary = _loading[peer]
+		job["left"] = float(job["left"]) - delta
+		while float(job["left"]) <= 0.0 and _loading.has(peer):
+			job["left"] = float(job["left"]) + _load_seconds()
+			if not _load_step(peer, job):
+				_loading.erase(peer)
 	for player: Node in _healing.keys():
 		var h: Dictionary = _healing[player]
 		var health := player.get_node_or_null("Health") as HealthComponent if is_instance_valid(player) else null
@@ -1221,6 +1428,7 @@ func _on_ground(at: Vector3) -> Vector3:
 
 
 func _on_peer_left(peer: int) -> void:
+	_loading.erase(peer)
 	_forget(_grids.get(peer))
 	_grids.erase(peer)
 	_viewers.erase(peer)

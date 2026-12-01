@@ -2,6 +2,7 @@
 //! degrees, and may not overlap or leave the grid. Pure rules so the server (which decides)
 //! and the client (which previews a drag) agree.
 
+pub mod ammo;
 pub mod gear;
 
 use std::collections::BTreeMap;
