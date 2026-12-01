@@ -35,9 +35,9 @@ test("console executable on Windows so headless output reaches the terminal", ()
 	);
 });
 
-test("a tool's window on macOS keeps drawing on top without taking focus", () => {
+test("a tool's window on macOS keeps drawing on top in the corner without taking focus", () => {
 	const w = quietWindow("darwin", { __CFBundleIdentifier: "com.example.terminal", HOME: "/h" });
-	assert.deepEqual(w.args, ["--audio-driver", "Dummy", "--always-on-top"]);
+	assert.deepEqual(w.args, ["--audio-driver", "Dummy", "--always-on-top", "--position", "99999,99999"]);
 	assert.equal(w.env.__CFBundleIdentifier, GODOT_BUNDLE_ID);
 	assert.equal(w.env.HOME, "/h");
 });
@@ -50,5 +50,5 @@ test("other systems keep the window as it is, without sound", () => {
 
 test("SLOP_SOUND=1 keeps the sound", () => {
 	assert.deepEqual(quietWindow("linux", { SLOP_SOUND: "1" }).args, []);
-	assert.deepEqual(quietWindow("darwin", { SLOP_SOUND: "1" }).args, ["--always-on-top"]);
+	assert.deepEqual(quietWindow("darwin", { SLOP_SOUND: "1" }).args, ["--always-on-top", "--position", "99999,99999"]);
 });
