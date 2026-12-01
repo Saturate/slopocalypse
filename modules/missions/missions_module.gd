@@ -446,7 +446,15 @@ func _pay(riders: Array) -> void:
 	var pay := int(current.get("payout", 0))
 	for peer: int in riders:
 		server_set_tokens(peer, server_tokens_of(peer) + pay)
+		_give_reward_loot(peer)
 	EventBus.publish(&"missions.paid", {"mission": current.get("id", ""), "riders": riders, "tokens": pay})
+
+
+## Server: the inventory's reward loot for one rider, when the inventory is there.
+func _give_reward_loot(peer: int) -> void:
+	var inventory := get_tree().get_first_node_in_group(&"inventory_api")
+	if inventory != null:
+		inventory.call(&"server_give_reward", peer)
 
 
 func _end_if_nobody_out() -> void:

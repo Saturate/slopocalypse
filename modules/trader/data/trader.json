@@ -196,6 +196,36 @@
     {
       "item": "gun_python",
       "price": 30
+    },
+    {
+      "item": "ammo_556",
+      "price": 6,
+      "count": 30
+    },
+    {
+      "item": "ammo_762",
+      "price": 8,
+      "count": 20
+    },
+    {
+      "item": "ammo_9mm",
+      "price": 4,
+      "count": 30
+    },
+    {
+      "item": "ammo_57",
+      "price": 5,
+      "count": 25
+    },
+    {
+      "item": "ammo_50ae",
+      "price": 6,
+      "count": 14
+    },
+    {
+      "item": "ammo_357",
+      "price": 5,
+      "count": 18
     }
   ]
 }

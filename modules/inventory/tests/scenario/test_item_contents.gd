@@ -89,6 +89,8 @@ func test_a_stack_shows_its_count_on_its_tile_and_a_single_item_none() -> void:
 func test_data_goes_with_items_that_go_for_good() -> void:
 	var player := _spawn(34)
 	_module.call(&"server_spawn_crate", player.global_position + Vector3(0, 0, -1.5))
+	# A new crate rolls its contents (with data); empty it first for a clean count.
+	_module.call(&"server_restore_world", {"loot": [], "crates": [{"index": 0, "items": [], "data": [], "refill_seconds": -1.0}]})
 	var before := (_module.get(&"_item_data") as Dictionary).size()
 	_module.call(&"server_restore_world", {"loot": [], "crates": [{"index": 0, "items": ["mag_ar_30"], "data": ["{\"rounds\":[\"ammo_556\"]}"], "refill_seconds": -1.0}]})
 	assert_int((_module.get(&"_item_data") as Dictionary).size()).is_equal(before + 1)

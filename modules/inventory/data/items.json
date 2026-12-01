@@ -68,7 +68,13 @@
       "belt_mg_100": 1,
       "mag_fn57_20": 1,
       "mag_deagle_7": 1,
-      "glowstick": 2
+      "glowstick": 2,
+      "ammo_556": 7,
+      "ammo_762": 2,
+      "ammo_9mm": 5,
+      "ammo_57": 1,
+      "ammo_50ae": 1,
+      "ammo_357": 1
     }
   },
   "loot": [
@@ -171,7 +177,13 @@
       "gun_deagle": 1,
       "mag_deagle_7": 1,
       "gun_python": 1,
-      "glowstick": 2
+      "glowstick": 2,
+      "ammo_556": 6,
+      "ammo_762": 3,
+      "ammo_9mm": 5,
+      "ammo_57": 2,
+      "ammo_50ae": 2,
+      "ammo_357": 2
     }
   },
   "starting_kit": [
@@ -958,5 +970,68 @@
   "ammo": {
     "_comment": "Loading magazines by hand (#563): drag rounds onto a magazine of the same calibre and it fills one round every load_seconds_per_round while the inventory is open; drag the magazine onto rounds to unload it the same way.",
     "load_seconds_per_round": 0.25
+  },
+  "contents": {
+    "_comment": "What looted ammo comes with (#563): a stack of rounds holds a count from its range; a magazine is filled with its calibre's plain rounds to a share of its capacity from the range for where it was found. Soldiers' magazines (npc) are partly spent; ones in crates and on the ground (loot) can be anything from empty to full. Starting gear and anything bought start empty. plain: the round a found magazine of each calibre is filled with.",
+    "rounds": {
+      "ammo_556": [
+        15,
+        45
+      ],
+      "ammo_762": [
+        10,
+        30
+      ],
+      "ammo_9mm": [
+        12,
+        36
+      ],
+      "ammo_57": [
+        10,
+        30
+      ],
+      "ammo_50ae": [
+        6,
+        14
+      ],
+      "ammo_357": [
+        6,
+        18
+      ]
+    },
+    "magazine_fill": {
+      "loot": [
+        0.0,
+        1.0
+      ],
+      "npc": [
+        0.2,
+        0.8
+      ]
+    },
+    "plain": {
+      "5.56x45": "ammo_556",
+      "7.62x51": "ammo_762",
+      "9x19": "ammo_9mm",
+      "5.7x28": "ammo_57",
+      ".50 AE": "ammo_50ae",
+      ".357 Magnum": "ammo_357"
+    }
+  },
+  "reward_loot": {
+    "_comment": "Rolled once per rider when a mission pays out (#563), on top of the tokens; rounds and magazines come with found contents, and what does not fit lands at the rider's feet.",
+    "rolls": [
+      1,
+      2
+    ],
+    "items": {
+      "ammo_556": 4,
+      "ammo_9mm": 3,
+      "ammo_762": 2,
+      "ammo_57": 1,
+      "ammo_50ae": 1,
+      "ammo_357": 1,
+      "medkit": 2
+    }
   }
 }
