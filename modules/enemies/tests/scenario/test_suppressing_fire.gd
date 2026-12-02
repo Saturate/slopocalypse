@@ -76,13 +76,16 @@ func _brain(enemy: PlayerController) -> EnemyBrain:
 ## A soldier at `at` facing -Z, thinking every `THINK`; a gunner carries the machine gun.
 func _soldier(at: Vector3, gunner: bool) -> PlayerController:
 	var squad: Array[Node] = _enemies.call(&"server_spawn_squad", 1, at)
-	await get_tree().process_frame
 	var enemy := squad[0] as PlayerController
-	enemy.global_position = at + Vector3.UP * 0.1
 	var brain := _brain(enemy)
+	# Seeded before any physics step: a loaded machine runs several in the frame awaited
+	# below, and a brain thinking unseeded then patrols somewhere else each run.
+	(brain.get(&"_rng") as RandomNumberGenerator).seed = 7
 	brain.gunner = gunner
 	brain.set_think_every(THINK)
-	(brain.get(&"_rng") as RandomNumberGenerator).seed = 7
+	enemy.global_position = at + Vector3.UP * 0.1
+	await get_tree().process_frame
+	enemy.global_position = at + Vector3.UP * 0.1
 	if gunner:
 		EventBus.publish(&"weapons.build_changed", {"peer": int(enemy.get_meta(&"peer_id")), "slot": "primary", "build": GunAssembly.build("mg_standard")})
 	return enemy
@@ -230,6 +233,9 @@ func test_a_gunner_does_not_fire_into_a_wall_at_its_muzzle() -> void:
 	var brain := _brain(gunner)
 	var wall := _box(Vector3(0, 2, -0.9), Vector3(4, 4, 0.2))
 	await _loaded(gunner)
+	# It patrols while the gun loads; back in front of the wall, so the wall is at its muzzle.
+	gunner.global_position = Vector3(0, 0.1, 0)
+	gunner.velocity = Vector3.ZERO
 	# It was fighting them a moment ago, behind the smoke now.
 	var engage := func() -> void:
 		brain.target = _player
@@ -240,7 +246,7 @@ func test_a_gunner_does_not_fire_into_a_wall_at_its_muzzle() -> void:
 	engage.call()
 	var aim_at := _player.global_position + Vector3.UP * EnemyBrain.CHEST
 	await get_tree().physics_frame
-	assert_bool(brain.muzzle_clear(aim_at)).is_false()
+	assert_bool(brain.muzzle_clear(aim_at)).override_failure_message("the wall is not at the muzzle of a gunner at %s" % gunner.global_position).is_false()
 	var before := _now()
 	await _wait(1.5)
 	assert_int(_after(before).size()).is_equal(0)
