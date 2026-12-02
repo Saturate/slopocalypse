@@ -972,7 +972,7 @@
     "load_seconds_per_round": 0.25
   },
   "contents": {
-    "_comment": "What looted ammo comes with (#563): a stack of rounds holds a count from its range; a magazine is filled with its calibre's plain rounds to a share of its capacity from the range for where it was found. Soldiers' magazines (npc) are partly spent; ones in crates and on the ground (loot) can be anything from empty to full. Starting gear and anything bought start empty. plain: the round a found magazine of each calibre is filled with.",
+    "_comment": "What looted ammo comes with (#563): a stack of rounds holds a count from its range; a magazine is filled with its calibre's plain rounds to a share of its capacity from the range for where it was found. Soldiers' magazines (npc) are partly spent; ones in crates and on the ground (loot) can be anything from empty to full. Starting gear and anything bought start empty. plain: the round a found magazine of each calibre is filled with. start: magazines in the starting kit come full, so a new player's first reload (R) swaps one into the empty gun.",
     "rounds": {
       "ammo_556": [
         15,
@@ -1007,6 +1007,10 @@
       "npc": [
         0.2,
         0.8
+      ],
+      "start": [
+        1.0,
+        1.0
       ]
     },
     "plain": {

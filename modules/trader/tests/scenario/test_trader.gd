@@ -70,7 +70,7 @@ func test_no_room_keeps_the_tokens() -> void:
 func test_selling_pays_a_share_and_takes_the_item() -> void:
 	_missions.call(&"server_set_tokens", 81, 0)
 	var gear: InventoryGear = _inventory.call(&"grid_of", 81)
-	var item: Dictionary = gear.all_items().filter(func(i: Dictionary) -> bool: return i.has("grid"))[0]
+	var item: Dictionary = gear.all_items().filter(func(i: Dictionary) -> bool: return i.has("grid") and (_inventory.call(&"rounds_of", int(i["uid"])) as Array).is_empty())[0]
 	var before := int(_inventory.call(&"count", 81, str(item["item"])))
 	assert_bool(_trader.call(&"server_sell", 81, int(item["uid"]))).is_true()
 	assert_int(int(_inventory.call(&"count", 81, str(item["item"])))).is_equal(before - 1)
@@ -112,3 +112,23 @@ func test_magazines_are_sold_empty() -> void:
 	assert_bool(_trader.call(&"server_buy", 81, "mag_ar_30")).is_true()
 	var mags: Array = (_inventory.call(&"grid_of", 81) as InventoryGear).all_items().filter(func(p: Dictionary) -> bool: return str(p["item"]) == "mag_ar_30")
 	assert_array(_inventory.call(&"rounds_of", int(mags[0]["uid"]))).is_empty()
+
+
+func test_rounds_sell_by_the_round() -> void:
+	_missions.call(&"server_set_tokens", 81, 0)
+	_inventory.call(&"server_give", 81, "ammo_762", {"count": 40})
+	var stack := int((_inventory.call(&"grid_of", 81) as InventoryGear).all_items().filter(func(p: Dictionary) -> bool: return str(p["item"]) == "ammo_762")[0]["uid"])
+	assert_bool(_trader.call(&"server_sell", 81, stack)).is_true()
+	assert_int(_tokens()).is_equal(int(_trader.call(&"sell_value", "ammo_762", 40)))
+	assert_int(_tokens()).is_greater(int(_trader.call(&"sell_price", "ammo_762")))
+
+
+func test_a_loaded_magazine_sells_with_its_rounds() -> void:
+	_missions.call(&"server_set_tokens", 81, 0)
+	var rounds := []
+	for i in 5:
+		rounds.append("ammo_762")
+	_inventory.call(&"server_give", 81, "mag_bolt_5", {"rounds": rounds})
+	var mag := int((_inventory.call(&"grid_of", 81) as InventoryGear).all_items().filter(func(p: Dictionary) -> bool: return str(p["item"]) == "mag_bolt_5")[0]["uid"])
+	assert_bool(_trader.call(&"server_sell", 81, mag)).is_true()
+	assert_int(_tokens()).is_equal(int(_trader.call(&"sell_price", "mag_bolt_5")) + int(_trader.call(&"sell_value", "ammo_762", 5)))

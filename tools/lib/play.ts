@@ -907,6 +907,8 @@ export class Session {
 		const shots = opts.shots ?? 1;
 		await this.lookAt(name, at);
 		const intent = this.server.node(`${(await this.player(name)).path}/Intent`);
+		// Guns start empty and fire the rounds carried (#563): an empty one is reloaded first.
+		if ((await this.rounds(name)) === 0) await this.action(name, "reload");
 		await this.run.expect.poll(() => this.rounds(name), { what: `${name}'s magazine`, timeout: 10_000 }).toBeGreaterThan(0);
 		let fired = 0;
 		try {

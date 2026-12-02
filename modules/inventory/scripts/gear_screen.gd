@@ -23,6 +23,7 @@ var _overlay: Control
 var _panels: Array[GearPanel] = []
 var _titles: Array[Label] = []
 var _info: Label
+var _info_item := ""
 ## {placed, theirs, full} while dragging, else empty.
 var _dragging: Dictionary = {}
 var _drag_rotated := false
@@ -232,7 +233,21 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _dragging.is_empty():
 		var hit := _hit((event as InputEventMouseMotion).global_position)
 		var placed := item_at(hit["theirs"], hit["place"]) if not hit.is_empty() else {}
-		_info.text = str((inventory.call(&"item_info", str(placed["item"])) as Dictionary).get("name", "")) if not placed.is_empty() else ""
+		_show_info(str(placed.get("item", "")))
+
+
+## The line under the grids: the hovered item's name and, for guns, magazines and rounds,
+## its calibre. Worked out once per item hovered, not per mouse move.
+func _show_info(item: String) -> void:
+	if item == _info_item:
+		return
+	_info_item = item
+	if item.is_empty():
+		_info.text = ""
+		return
+	var name_shown := str((inventory.call(&"item_info", item) as Dictionary).get("name", ""))
+	var calibre := str(inventory.call(&"calibre_shown", item))
+	_info.text = name_shown if calibre.is_empty() else "%s  ·  %s" % [name_shown, calibre]
 
 
 func _close_requested() -> void:

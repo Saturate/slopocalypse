@@ -160,7 +160,8 @@
         "ergonomics": 30.0,
         "weight": 1.3
       },
-      "weapon_slot": "primary"
+      "weapon_slot": "primary",
+      "calibre": "5.56x45"
     },
     "bar_ar_14": {
       "name": "14 inch barrel",
@@ -514,7 +515,8 @@
         "ads_seconds": 0.12,
         "ergonomics": 48.0,
         "weight": 0.45
-      }
+      },
+      "calibre": "9x19"
     },
     "sld_pistol_std": {
       "name": "Standard slide",
@@ -776,7 +778,8 @@
         "ergonomics": 28.0,
         "weight": 1.4
       },
-      "ads_spread_multiplier": 0.02
+      "ads_spread_multiplier": 0.02,
+      "calibre": "7.62x51"
     },
     "bar_bolt_24": {
       "name": "24 inch heavy barrel",
@@ -934,7 +937,8 @@
       "ads_spread_multiplier": 0.35,
       "braced_spread_multiplier": 0.25,
       "draw_seconds": 1.1,
-      "move_speed_multiplier": 0.8
+      "move_speed_multiplier": 0.8,
+      "calibre": "7.62x51"
     },
     "bar_mg_heavy": {
       "name": "Heavy quick-change barrel with carry handle",
@@ -1052,7 +1056,8 @@
         "weight": 0.38
       },
       "draw_seconds": 0.22,
-      "recoil_recovery": 10.0
+      "recoil_recovery": 10.0,
+      "calibre": "5.7x28"
     },
     "sld_fn57": {
       "name": "Five-seveN slide with threaded barrel",
@@ -1180,7 +1185,8 @@
       },
       "draw_seconds": 0.75,
       "recoil_recovery": 2.5,
-      "moving_spread_multiplier": 2.5
+      "moving_spread_multiplier": 2.5,
+      "calibre": ".50 AE"
     },
     "bar_deagle_6": {
       "name": "Desert Eagle 6 inch barrel with rail",
@@ -1286,7 +1292,8 @@
         "ergonomics": 40.0,
         "weight": 0.95
       },
-      "draw_seconds": 0.4
+      "draw_seconds": 0.4,
+      "calibre": ".357 Magnum"
     },
     "bar_python_6": {
       "name": "Python 6 inch ventilated-rib barrel",

@@ -54,14 +54,22 @@ func test_crates_hold_rounds_and_magazines_with_contents() -> void:
 	assert_int(found).override_failure_message("20 crates held no rounds at all").is_greater(0)
 
 
-func test_starting_gear_starts_with_empty_magazines() -> void:
+func test_starting_gear_guns_start_empty_and_its_spare_magazines_full() -> void:
 	var player: PlayerController = auto_free((load(PLAYER) as PackedScene).instantiate())
 	player.set_meta(&"peer_id", 51)
 	player.add_to_group(&"players")
 	add_child(player)
 	EventBus.publish(&"player.spawned", {"player": player, "local": false})
+	var spares := 0
 	for placed: Dictionary in (_module.call(&"grid_of", 51) as InventoryGear).all_items():
-		assert_array(_module.call(&"rounds_of", int(placed["uid"]))).is_empty()
+		var uid := int(placed["uid"])
+		var capacity := int(_module.call(&"capacity_of", str(placed["item"])))
+		if placed.has("slot"):
+			assert_array(_module.call(&"rounds_of", uid)).is_empty()
+		elif capacity > 0:
+			assert_int((_module.call(&"rounds_of", uid) as Array).size()).is_equal(capacity)
+			spares += 1
+	assert_int(spares).is_greater(0)
 
 
 func test_a_saved_empty_magazine_stays_empty_after_a_restore() -> void:

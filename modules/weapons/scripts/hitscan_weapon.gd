@@ -46,6 +46,19 @@ var cycle_seconds := 0.0
 ## or switching away stops it with what is loaded. Set from the receiver's `reload`.
 var round_by_round := false
 var rules := WeaponRules.new()
+## Server: where a counted gun's rounds come from (#563; a player's guns). Unset, a reload
+## fills the gun from nothing as before (soldiers, the launcher).
+## `reload_from(weapon) -> int`: rounds the reload brings, after taking them on (the fuller
+## magazine swapped in; for a round-by-round gun, the loose rounds there are to load), -1
+## when there is nothing to reload from, or -2 when the source reloads by rebuilding the gun
+## (a different magazine part fitted), so this one does nothing more.
+var reload_from: Callable
+## `on_fired(weapon)`: a round left the gun.
+var on_fired: Callable
+## `on_loaded(weapon, rounds)`: a round-by-round reload loaded this many more.
+var on_loaded: Callable
+## The calibre the gun fires ("" for none, the launcher), from its receiver.
+var calibre := ""
 
 var _recoil_rng := RandomNumberGenerator.new()
 ## On a client, the server's word on this gun's magazine; the rules only run on the server.
@@ -106,7 +119,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _physics_tick(delta: float) -> void:
+	var before := rules.ammo()
 	rules.tick(delta)
+	if round_by_round and on_loaded.is_valid() and rules.ammo() > before:
+		on_loaded.call(self, rules.ammo() - before)
 	if holder == null:
 		return
 	_sync_magazine()
@@ -165,8 +181,22 @@ func request_fire(origin: Vector3, direction: Vector3) -> void:
 
 
 func request_reload() -> void:
-	if multiplayer.is_server():
+	if not multiplayer.is_server():
+		return
+	if not reload_from.is_valid():
 		rules.start_reload()
+		return
+	# Asked before the source swaps anything: a reload under way takes no second magazine.
+	# A full gun keeps its magazine rather than trading it for a smaller or emptier one.
+	if rules.is_reloading() or rules.ammo() >= int(stats["magazine"]):
+		return
+	var rounds := int(reload_from.call(self))
+	if rounds == -2:
+		return
+	if rounds < 0:
+		EventBus.publish(&"weapons.no_magazine", {"holder": holder, "calibre": calibre})
+		return
+	rules.start_reload_to(rounds)
 
 
 ## Server only: applies fire rules, traces the shot and damages what it hits. A round can go
@@ -181,6 +211,8 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 		return
 	if not rules.try_fire():
 		return
+	if on_fired.is_valid():
+		on_fired.call(self)
 	# The roll is seeded in the rules; how the holder stands only scales it, so it stays a
 	# pure function of the seed and the synced intent.
 	var spread := rules.last_spread() * spread_scale(holder != null and holder.intent().aim, is_braced(), is_moving())

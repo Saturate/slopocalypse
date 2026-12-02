@@ -206,6 +206,9 @@ func _refresh() -> void:
 		_stats_grid.add_child(_label(row["after"], 14, colour))
 		_stats_grid.add_child(_label(row["delta"], 14, colour))
 	_title.text = _build_title()
+	var calibre := str(GunAssembly.receiver_of(_draft).get("calibre", ""))
+	if not calibre.is_empty():
+		_title.text += "  ·  " + calibre
 	for slot: String in _pickers:
 		var changed := str(_draft.get(slot, "")) != str(_current.get(slot, ""))
 		_slot_labels[slot].text = ("> " if changed else "") + slot.capitalize()

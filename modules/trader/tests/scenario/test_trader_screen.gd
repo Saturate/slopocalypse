@@ -260,10 +260,11 @@ func test_your_item_dropped_on_the_goods_is_sold() -> void:
 	_missions.call(&"server_set_tokens", PEER, 0)
 	var item: Dictionary = _gear().items("backpack")[0]
 	var place := {"grid": "backpack", "x": int(item["x"]), "y": int(item["y"])}
+	var offered := int(_screen.detail_of(str(item["item"]), true, int(item["uid"]))["price"])
 	assert_bool(_screen.pick_mine(place)).is_true()
 	assert_bool(_screen.drop_to_sell()).is_true()
 	assert_int(_uid_at(place)).is_not_equal(int(item["uid"]))
-	assert_int(int(_missions.call(&"server_tokens_of", PEER))).is_equal(int(_trader.call(&"sell_price", str(item["item"]))))
+	assert_int(int(_missions.call(&"server_tokens_of", PEER))).is_equal(offered)
 
 
 func test_nothing_dragged_sells_nothing() -> void:
@@ -281,6 +282,14 @@ func test_details_come_from_the_item_data() -> void:
 	var mine := _screen.detail_of("medkit", true)
 	assert_int(int(mine["price"])).is_equal(int(_trader.call(&"sell_price", "medkit")))
 	assert_bool(bool(mine["selling"])).is_true()
+
+
+func test_your_stack_of_rounds_is_priced_by_the_round() -> void:
+	_inventory.call(&"server_give", PEER, "ammo_762", {"count": 40})
+	var stack := int((_inventory.call(&"grid_of", PEER) as InventoryGear).all_items().filter(func(p: Dictionary) -> bool: return str(p["item"]) == "ammo_762")[0]["uid"])
+	var mine := _screen.detail_of("ammo_762", true, stack)
+	assert_int(int(mine["price"])).is_equal(int(_trader.call(&"sell_value", "ammo_762", 40)))
+	assert_str(str(mine["stats"][0]["value"])).is_equal("7.62x51")
 
 
 func test_a_pack_shows_what_it_holds() -> void:

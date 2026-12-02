@@ -80,7 +80,15 @@ func _labels(rows: Array[Dictionary]) -> Array:
 func test_a_gun_lists_its_damage_fire_rate_and_magazine() -> void:
 	var rows := GunModding.gun_detail_rows(GunAssembly.build("ar_standard"))
 	assert_array(_labels(rows)).contains(["Damage", "Fire rate", "Magazine"])
-	assert_str(str(rows[0]["value"])).is_equal("25")
+	var damage := rows.filter(func(r: Dictionary) -> bool: return str(r["label"]) == "Damage")
+	assert_str(str(damage[0]["value"])).is_equal("25")
+
+
+func test_a_gun_shows_the_calibre_it_fires() -> void:
+	var rows := GunModding.gun_detail_rows(GunAssembly.build("ar_standard"))
+	var calibre := rows.filter(func(r: Dictionary) -> bool: return str(r["label"]) == "Calibre")
+	assert_str(str(calibre[0]["value"])).is_equal("5.56x45")
+	assert_array(_labels(GunModding.gun_detail_rows(GunAssembly.build("launcher")))).not_contains(["Calibre"])
 
 
 func test_a_launcher_lists_its_rocket_damage() -> void:

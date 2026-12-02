@@ -97,6 +97,30 @@ impl WeaponRules {
         }
     }
 
+    /// Sets the rounds loaded now, at most a full magazine.
+    #[func]
+    fn set_ammo(&mut self, rounds: i64) {
+        if let Some(s) = self.state.as_mut() {
+            s.set_ammo(rounds_of(rounds));
+        }
+    }
+
+    /// Starts a reload with only `rounds` to load from (see WeaponState::start_reload_to).
+    #[func]
+    fn start_reload_to(&mut self, rounds: i64) -> bool {
+        self.state
+            .as_mut()
+            .is_some_and(|s| s.start_reload_to(rounds_of(rounds)))
+    }
+
+    /// Empties the magazine and reloads to `rounds` (after a parts swap).
+    #[func]
+    fn start_empty_reload_to(&mut self, rounds: i64) {
+        if let Some(s) = self.state.as_mut() {
+            s.start_empty_reload_to(rounds_of(rounds));
+        }
+    }
+
     #[func]
     fn ammo(&self) -> i64 {
         self.state.as_ref().map_or(0, |s| i64::from(s.ammo()))
@@ -248,4 +272,8 @@ fn stats_to(s: &BuildStats) -> VarDictionary {
         put(&mut d, key, value.to_variant());
     }
     d
+}
+
+fn rounds_of(n: i64) -> u32 {
+    u32::try_from(n.max(0)).unwrap_or(u32::MAX)
 }
