@@ -18,13 +18,12 @@ var _outlined: LootItem
 
 func _ready() -> void:
 	layer = UiLayers.PROMPTS
-	# Medkits and charges: how many, and their keys, just above the health bar.
+	# Medkits and charges: how many, and their keys, the first row over the health number.
 	_row = HBoxContainer.new()
-	_row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_row.position += Vector2(32, -96)
 	_row.add_theme_constant_override(&"separation", 18)
 	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_row)
+	HudLayout.place_key_row(_row, 0)
 	_meds = KeyHint.new(&"use_medkit")
 	_charges = KeyHint.new(&"charge")
 	_set_off = KeyHint.new(&"detonate", "Set off")

@@ -58,3 +58,17 @@ func test_dead_hides_the_hud() -> void:
 	EventBus.publish(&"player.respawned", {"player": _player})
 	_feedback._process_tick(0.0)
 	assert_bool((_feedback.get_child(0) as Control).visible).is_true()
+
+
+## A full gun left alone fades its readout back, but the digits keep their dark outline so
+## the count still reads over bright ground (#621).
+func test_a_quiet_full_readout_dims_its_digits_not_their_outline() -> void:
+	var step := 1.0 / 30.0
+	var t := 0.0
+	while t < ShotFeedback.QUIET_SECONDS + 2.0:
+		_feedback._process_tick(step)
+		t += step
+	var magazine := _feedback.get(&"_magazine") as Label
+	assert_float(magazine.modulate.a).is_equal(1.0)
+	assert_float(magazine.get_theme_color(&"font_color").v).is_less(UiPalette.TEXT.v * 0.85)
+	assert_float(magazine.get_theme_color(&"font_outline_color").a).is_greater(0.8)
