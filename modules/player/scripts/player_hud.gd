@@ -10,7 +10,7 @@ extends CanvasLayer
 ## nothing has hurt you for a while.
 
 const FLASH_SECONDS := 0.35
-const BAR_SIZE := Vector2(200, 6)
+const BAR_SIZE := Vector2(200, HudLayout.HEALTH_BAR_HEIGHT)
 ## Below this share of health the edges pulse red, stronger the lower it gets.
 const LOW_SHARE := 0.35
 const PULSE_HZ := 1.1
@@ -18,7 +18,7 @@ const PULSE_HZ := 1.1
 const QUIET_SECONDS := 4.0
 const FADED_ALPHA := 0.5
 const FADE_RATE := 3.0
-const MARGIN := Vector2(36, 40)
+const MARGIN := HudLayout.MARGIN
 ## Pixels between the health bar and the sea stamina bar under it.
 const STAMINA_GAP := 6
 
@@ -55,10 +55,10 @@ func _ready() -> void:
 	_number.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_number.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_number.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	# Sits on the bar.
+	# Sits on the bar; the key rows of other modules stack over it from HudLayout.
 	_number.offset_left = MARGIN.x - 2
-	_number.offset_bottom = -MARGIN.y - BAR_SIZE.y + 4
-	_number.offset_top = _number.offset_bottom - 52
+	_number.offset_bottom = -MARGIN.y - BAR_SIZE.y + HudLayout.HEALTH_NUMBER_SINK
+	_number.offset_top = -HudLayout.HEALTH_TOP
 	_canvas.add_child(_number)
 	_died = _centred(&"TitleLabel", -40)
 	_died.text = "YOU DIED"
@@ -128,8 +128,7 @@ func _process_tick(delta: float) -> void:
 	_tired.visible = not dead and player.far_out()
 	_number.visible = not dead
 	_number.text = "%d" % ceili(_health.health)
-	_number.add_theme_color_override(&"font_color", UiPalette.BAD if share < LOW_SHARE else UiPalette.TEXT)
-	_number.modulate.a = _alpha
+	HudLayout.fade(_number, UiPalette.BAD if share < LOW_SHARE else UiPalette.TEXT, _alpha)
 	_canvas.queue_redraw()
 
 

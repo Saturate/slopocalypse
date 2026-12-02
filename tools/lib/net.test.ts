@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createSocket } from "node:dgram";
-import { freeUdpPort, parseReport, parseSoloServer, SMOKE_PORTS, smokePort } from "./net.ts";
+import { ammoProblem, freeUdpPort, type NetReport, parseReport, parseSoloServer, SMOKE_PORTS, smokePort } from "./net.ts";
 
 test("reads the solo server line, Windows path and CRLF included", () => {
 	const out = "[INFO] net: solo server pid=1234 port=7800 log=C:/Users/me/AppData/Roaming/Godot/app_userdata/Slopocalypse/logs/solo-server.log\r\n[INFO] boot: loaded";
@@ -13,8 +13,24 @@ test("no solo server line means undefined", () => {
 });
 
 test("reads a net report", () => {
-	const rep = parseReport("NET-REPORT mode=SOLO peer=55 peers=1 players=1 local_players=1 moved=12.5 shots=4 driven=7.0 ammo=17 parked=1 drivers=1");
-	assert.deepEqual(rep, { mode: "SOLO", peer: 55, peers: 1, players: 1, localPlayers: 1, moved: 12.5, shots: 4, driven: 7, ammo: 17, parked: 1, drivers: 1 });
+	const rep = parseReport("NET-REPORT mode=SOLO peer=55 peers=1 players=1 local_players=1 moved=12.5 shots=4 driven=7.0 ammo=17 magazine=45 parked=1 drivers=1");
+	assert.deepEqual(rep, { mode: "SOLO", peer: 55, peers: 1, players: 1, localPlayers: 1, moved: 12.5, shots: 4, driven: 7, ammo: 17, magazine: 45, parked: 1, drivers: 1 });
+});
+
+// A client that never hears the server keeps its own full copy of the magazine; the bot
+// reloads only an empty gun, so a synced count is below full, whatever the magazine holds.
+test("the ammo check wants a count below the gun's own full magazine", () => {
+	const base = "NET-REPORT mode=CLIENT peer=2 peers=1 players=2 local_players=1 moved=5.0 shots=4 driven=7.0";
+	const rep = (ammo: number, magazine: number): NetReport => {
+		const r = parseReport(`${base} ammo=${ammo} magazine=${magazine} parked=0 drivers=0`);
+		assert.ok(r !== undefined);
+		return r;
+	};
+	assert.equal(ammoProblem(rep(31, 45)), undefined);
+	assert.equal(ammoProblem(rep(0, 30)), undefined);
+	assert.match(ammoProblem(rep(45, 45)) ?? "", /ammo=45 of 45/);
+	assert.match(ammoProblem(rep(30, 30)) ?? "", /did not follow/);
+	assert.match(ammoProblem(rep(-1, 0)) ?? "", /no gun/);
 });
 
 test("a taken UDP port is skipped for the next free one", async () => {

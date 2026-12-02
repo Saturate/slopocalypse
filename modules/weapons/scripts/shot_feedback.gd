@@ -17,7 +17,7 @@ const LOW_AMMO_SHARE := 0.3
 const QUIET_SECONDS := 4.0
 const FADED_ALPHA := 0.5
 const FADE_RATE := 3.0
-const MARGIN := Vector2(36, 40)
+const MARGIN := HudLayout.MARGIN
 ## How long "NO MAGAZINE" shows after a reload with nothing to load from.
 const NO_MAGAZINE_SECONDS := 1.5
 
@@ -112,13 +112,13 @@ func _process_tick(delta: float) -> void:
 		_size.text = "/ %d" % size
 		_no_magazine_left = maxf(_no_magazine_left - delta, 0.0)
 		_name.text = _readout_name()
-		_magazine.add_theme_color_override(&"font_color", UiPalette.WARN if is_low() else UiPalette.TEXT)
 	for l: Label in [_name, _magazine, _size]:
 		l.visible = _weapon != null
 	var target := 1.0 if not full or _since_fired < QUIET_SECONDS else FADED_ALPHA
 	_alpha = lerpf(_alpha, target, 1.0 - exp(-FADE_RATE * delta))
-	for l: Label in [_name, _magazine, _size]:
-		l.modulate.a = _alpha
+	HudLayout.fade(_magazine, UiPalette.WARN if is_low() else UiPalette.TEXT, _alpha)
+	HudLayout.fade(_name, UiPalette.TEXT, _alpha)
+	HudLayout.fade(_size, UiPalette.TEXT, _alpha)
 	_hud.queue_redraw()
 
 
