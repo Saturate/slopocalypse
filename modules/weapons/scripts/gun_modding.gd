@@ -167,6 +167,9 @@ static func gun_detail_rows(slots: Dictionary) -> Array[Dictionary]:
 	if not result["ok"]:
 		return out
 	var stats := screen_stats(slots, result["stats"])
+	var calibre := str(GunAssembly.receiver_of(slots).get("calibre", ""))
+	if not calibre.is_empty():
+		out.append({"label": "Calibre", "value": calibre})
 	for row in STAT_ROWS:
 		var key: String = row["key"]
 		if not GUN_DETAIL_KEYS.has(key):

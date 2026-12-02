@@ -67,6 +67,27 @@ func sell_price(item: String) -> int:
 	return maxi(1, int(round(price_of(item) * float(config.get("sell_share", 0.5)))))
 
 
+## What selling `held` of `item` pays: rounds by the round (the stock's box price over the
+## rounds in a box, times the sell share), anything else its sell price.
+func sell_value(item: String, held: int) -> int:
+	for entry: Dictionary in stock():
+		if str(entry["item"]) == item and entry.has("count"):
+			var per_round := float(entry["price"]) / maxf(1.0, float(entry["count"]))
+			return maxi(1, int(round(per_round * held * float(config.get("sell_share", 0.5)))))
+	return sell_price(item)
+
+
+## What the rounds loaded in a magazine or gun sell for, by the round as loose ones do.
+func rounds_value(rounds: Array) -> int:
+	var by_kind := {}
+	for round_id: Variant in rounds:
+		by_kind[str(round_id)] = int(by_kind.get(str(round_id), 0)) + 1
+	var pay := 0
+	for round_id: String in by_kind:
+		pay += sell_value(round_id, int(by_kind[round_id]))
+	return pay
+
+
 func _on_world_ready(payload: Dictionary) -> void:
 	var camp := CampLayout.of_ready(payload)
 	_stall = TraderStall.new()
@@ -176,11 +197,13 @@ func server_sell(peer: int, uid: int) -> bool:
 	if missions == null or inventory == null or not _near(_player_of(peer)):
 		EventBus.publish(&"trader.refused", {"peer": peer, "uid": uid, "reason": "not at the stall"})
 		return false
+	var held := int(inventory.call(&"count_of", uid))
+	var loaded: Array = (inventory.call(&"rounds_of", uid) as Array).duplicate()
 	var item := str(inventory.call(&"server_take_uid", peer, uid))
 	if item.is_empty():
 		EventBus.publish(&"trader.refused", {"peer": peer, "uid": uid, "reason": "cannot sell that"})
 		return false
-	var pay := sell_price(item)
+	var pay := sell_value(item, held) + rounds_value(loaded)
 	missions.call(&"server_set_tokens", peer, int(missions.call(&"server_tokens_of", peer)) + pay)
 	EventBus.publish(&"trader.sold", {"peer": peer, "item": item, "tokens": pay})
 	return true

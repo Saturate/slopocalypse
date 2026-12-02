@@ -182,6 +182,8 @@ func item_category(item: String) -> String:
 func item_stats(item: String) -> Array[Dictionary]:
 	var info := item_info(item)
 	var rows: Array[Dictionary] = []
+	if not calibre_of(item).is_empty():
+		rows.append({"label": "Calibre", "value": calibre_of(item)})
 	var use: Dictionary = info.get("use", {})
 	if use.has("heal"):
 		rows.append({"label": "Heals", "value": "%.0f over %.0f s" % [float(use["heal"]), float(use.get("seconds", 0.0))]})
@@ -191,6 +193,15 @@ func item_stats(item: String) -> Array[Dictionary]:
 	var ask := {"item": item, "stats": rows}
 	EventBus.publish(&"inventory.item_stats", ask)
 	return rows
+
+
+## The calibre `item` fires, feeds or is ("" for none): its own, or a gun's from its
+## receiver through `item_stats`.
+func calibre_shown(item: String) -> String:
+	for row: Dictionary in item_stats(item):
+		if str(row["label"]) == "Calibre":
+			return str(row["value"])
+	return ""
 
 
 func kind_colour(kind: String) -> Color:
@@ -214,7 +225,109 @@ func grid_of(peer: int) -> InventoryGear:
 
 func count(peer: int, item: String) -> int:
 	var gear := grid_of(peer)
-	return gear.count(item) if gear != null else 0
+	if gear == null:
+		return 0
+	if stack_size(item) <= 1:
+		return gear.count(item)
+	# Rounds count by the round, not by the stack.
+	var total := 0
+	for placed: Dictionary in gear.all_items():
+		if str(placed["item"]) == item:
+			total += count_of(int(placed["uid"]))
+	return total
+
+
+## `peer`'s carried items (rig, then pockets, then backpack: the gear's fill order; never
+## what is worn in a slot) that pass `keep(placed)`, in that order.
+func _carried(peer: int, keep: Callable) -> Array:
+	var gear := grid_of(peer)
+	var out := []
+	if gear == null:
+		return out
+	var order: Array = (_data.get("gear", {}) as Dictionary).get("fill_order", [])
+	for grid: Variant in order:
+		for placed: Dictionary in gear.all_items():
+			if placed.has("grid") and str(placed["grid"]) == str(grid) and keep.call(placed):
+				out.append(placed)
+	return out
+
+
+## Server: the carried magazine of any of `parts` with the most rounds (rig first, then
+## pockets, then backpack among equals), or -1 when none has any: what a reload takes.
+func fullest_magazine(peer: int, parts: Array) -> int:
+	var mags := _carried(peer, func(p: Dictionary) -> bool: return parts.has(str(p["item"])))
+	var loads := PackedInt64Array()
+	for placed: Dictionary in mags:
+		loads.append(rounds_of(int(placed["uid"])).size())
+	var best := ContentRules.fullest(loads)
+	return int(mags[best]["uid"]) if best >= 0 else -1
+
+
+## Server: takes a carried magazine of part `part` out of `peer`'s gear to fit it to a gun:
+## the fullest, so fitting one keeps what is in it. `{ok, rounds}`.
+func server_take_magazine(peer: int, part: String) -> Dictionary:
+	var mags := _carried(peer, func(p: Dictionary) -> bool: return str(p["item"]) == part)
+	if mags.is_empty():
+		return {"ok": false, "rounds": []}
+	var best := -1
+	for placed: Dictionary in mags:
+		if best < 0 or rounds_of(int(placed["uid"])).size() > rounds_of(best).size():
+			best = int(placed["uid"])
+	var rounds := rounds_of(best).duplicate()
+	if server_take_uid(peer, best).is_empty():
+		return {"ok": false, "rounds": []}
+	return {"ok": true, "rounds": rounds}
+
+
+## Server: how many loose rounds of `calibre` `peer` carries (a revolver loads from these).
+func loose_rounds(peer: int, calibre: String) -> int:
+	var total := 0
+	for placed: Dictionary in _carried(peer, func(p: Dictionary) -> bool: return stack_size(str(p["item"])) > 1 and calibre_of(str(p["item"])) == calibre):
+		total += count_of(int(placed["uid"]))
+	return total
+
+
+## Server: takes up to `n` loose rounds of `calibre` from `peer`'s stacks (rig first) and
+## returns their ids, one per round.
+func server_take_rounds(peer: int, calibre: String, n: int) -> Array:
+	var gear := grid_of(peer)
+	var taken := []
+	for placed: Dictionary in _carried(peer, func(p: Dictionary) -> bool: return stack_size(str(p["item"])) > 1 and calibre_of(str(p["item"])) == calibre):
+		var uid := int(placed["uid"])
+		while taken.size() < n and count_of(uid) > 0:
+			taken.append(str(placed["item"]))
+			var left := count_of(uid) - 1
+			if left <= 0:
+				gear.remove(uid)
+				_item_data.erase(uid)
+				break
+			_set_count(uid, left)
+	if not taken.is_empty():
+		_send(peer)
+	return taken
+
+
+## Server: replaces an item's own data (a gun's rounds as it fires, a magazine's on a swap)
+## without the slot events a build change sends; `notify` sends the owner their gear.
+func server_set_item_data(peer: int, uid: int, data: Dictionary, notify := true) -> void:
+	_item_data[uid] = data.duplicate(true)
+	if notify:
+		_send(peer)
+
+
+## Client: rounds of `calibre` I carry, loose and in magazines (not in the guns): the HUD's
+## spare count.
+func carried_rounds(calibre: String) -> int:
+	if calibre.is_empty() or _mine == null:
+		return 0
+	var total := 0
+	for placed: Dictionary in _mine.all_items():
+		var item := str(placed["item"])
+		if not placed.has("grid") or calibre_of(item) != calibre:
+			continue
+		var uid := int(placed["uid"])
+		total += count_of(uid) if stack_size(item) > 1 else rounds_of(uid).size()
+	return total
 
 
 ## Server: puts one `item` into `peer`'s gear if there is room (an empty slot of its kind
@@ -336,8 +449,8 @@ func tile_tag(placed: Dictionary) -> Array:
 	var capacity := capacity_of(str(placed.get("item", "")))
 	if capacity > 0:
 		return ["%d/%d" % [rounds_of(uid).size(), capacity], UiPalette.TEXT]
-	var count := count_of(uid)
-	return [str(count), UiPalette.TEXT] if count > 1 else []
+	var held := count_of(uid)
+	return [str(held), UiPalette.TEXT] if held > 1 else []
 
 
 ## Asks the server to combine `from` with `onto` in my gear (see `combine_kind`).
@@ -444,9 +557,9 @@ func _load_seconds() -> float:
 	return maxf(0.05, float((_data.get("ammo", {}) as Dictionary).get("load_seconds_per_round", 0.25)))
 
 
-func _set_count(uid: int, count: int) -> void:
+func _set_count(uid: int, held: int) -> void:
 	var data: Dictionary = _item_data.get(uid, {}).duplicate(true)
-	data["count"] = count
+	data["count"] = held
 	_item_data[uid] = data
 
 
@@ -456,6 +569,12 @@ func _set_rounds(uid: int, rounds: PackedStringArray) -> void:
 	_item_data[uid] = data
 
 
+## Server: the item id of `uid` in `peer`'s gear, or "".
+func item_of(peer: int, uid: int) -> String:
+	var gear := grid_of(peer)
+	return _item_of(gear, uid) if gear != null else ""
+
+
 static func _item_of(gear: InventoryGear, uid: int) -> String:
 	for placed: Dictionary in gear.all_items():
 		if int(placed["uid"]) == uid:
@@ -463,17 +582,17 @@ static func _item_of(gear: InventoryGear, uid: int) -> String:
 	return ""
 
 
-## Server: gives `count` of stackable `item`, all or nothing: what the stacks already
+## Server: gives `amount` of stackable `item`, all or nothing: what the stacks already
 ## carried have room for tops them up, the rest goes in as new stacks of at most a stack's
 ## size each. The new stacks are placed first, so when one does not fit nothing has changed
 ## and the caller (a pickup) keeps the whole stack where it was.
-func _give_stack(peer: int, gear: InventoryGear, item: String, count: int, data: Dictionary) -> bool:
+func _give_stack(peer: int, gear: InventoryGear, item: String, amount: int, data: Dictionary) -> bool:
 	var size := stack_size(item)
 	var room := 0
 	for placed: Dictionary in gear.all_items():
 		if str(placed["item"]) == item:
 			room += maxi(0, size - count_of(int(placed["uid"])))
-	var rest := maxi(0, count - room)
+	var rest := maxi(0, amount - room)
 	var placed_uids: Array[int] = []
 	while rest > 0:
 		if not gear.insert(_next_uid, item)["ok"]:
@@ -487,15 +606,15 @@ func _give_stack(peer: int, gear: InventoryGear, item: String, count: int, data:
 		placed_uids.append(_next_uid)
 		rest -= size
 		_next_uid += 1
-	_top_up(gear, item, mini(count, room))
+	_top_up(gear, item, mini(amount, room))
 	_send(peer)
 	return true
 
 
-## Server: adds `count` of stackable `item` to the stacks of it already in `gear`, in grid
+## Server: adds `amount` of stackable `item` to the stacks of it already in `gear`, in grid
 ## order; returns how many did not fit.
-func _top_up(gear: InventoryGear, item: String, count: int) -> int:
-	var left := count
+func _top_up(gear: InventoryGear, item: String, amount: int) -> int:
+	var left := amount
 	for placed: Dictionary in gear.all_items():
 		if left <= 0:
 			break
@@ -553,6 +672,17 @@ func _check_slots(peer: int) -> void:
 func server_take(peer: int, item: String) -> bool:
 	var gear: InventoryGear = _grids.get(peer)
 	if gear == null:
+		return false
+	if stack_size(item) > 1:
+		for placed: Dictionary in _carried(peer, func(p: Dictionary) -> bool: return str(p["item"]) == item):
+			var uid := int(placed["uid"])
+			if count_of(uid) <= 1:
+				gear.remove(uid)
+				_item_data.erase(uid)
+			else:
+				_set_count(uid, count_of(uid) - 1)
+			_send(peer)
+			return true
 		return false
 	# One with no data of its own first (an empty magazine rather than a loaded one), so a
 	# part fitted to a gun does not take rounds with it while another would do.
@@ -627,7 +757,8 @@ func _on_player_spawned(p: Dictionary) -> void:
 		if npc:
 			_fill(grid, _roll_loot(), [], "npc")
 		else:
-			_fill(grid, Array(_data.get("starting_kit", [])))
+			# Guns start empty (#563); the kit's spare magazines start full, so R loads one.
+			_fill(grid, Array(_data.get("starting_kit", [])), [], "start")
 		if not npc:
 			_send(peer)
 		else:

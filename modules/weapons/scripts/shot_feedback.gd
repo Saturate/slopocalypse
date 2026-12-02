@@ -18,6 +18,8 @@ const QUIET_SECONDS := 4.0
 const FADED_ALPHA := 0.5
 const FADE_RATE := 3.0
 const MARGIN := Vector2(36, 40)
+## How long "NO MAGAZINE" shows after a reload with nothing to load from.
+const NO_MAGAZINE_SECONDS := 1.5
 
 var local_player: PlayerController
 
@@ -34,6 +36,10 @@ var _dead := false
 ## {angle: radians from straight ahead, clockwise; left: seconds}
 var _arcs: Array[Dictionary] = []
 var _weapon: HitscanWeapon
+var _no_magazine_left := 0.0
+var _spare := 0
+## The calibre `_spare` counts; "" when it needs counting again.
+var _spare_calibre := ""
 
 
 func _ready() -> void:
@@ -68,12 +74,16 @@ func _ready() -> void:
 	EventBus.subscribe(&"weapon.fired", _on_fired)
 	EventBus.subscribe(&"player.died", _on_died)
 	EventBus.subscribe(&"player.respawned", _on_respawned)
+	EventBus.subscribe(&"weapons.no_magazine_shown", _on_no_magazine)
+	EventBus.subscribe(&"inventory.changed", _on_inventory_changed)
 
 
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"weapon.fired", _on_fired)
 	EventBus.unsubscribe(&"player.died", _on_died)
 	EventBus.unsubscribe(&"player.respawned", _on_respawned)
+	EventBus.unsubscribe(&"weapons.no_magazine_shown", _on_no_magazine)
+	EventBus.unsubscribe(&"inventory.changed", _on_inventory_changed)
 
 
 func _process(delta: float) -> void:
@@ -100,7 +110,8 @@ func _process_tick(delta: float) -> void:
 		_reload_for = (_reload_for + delta if _reload_for >= 0.0 else 0.0) if _weapon.is_reloading() else -1.0
 		_magazine.text = "%02d" % left
 		_size.text = "/ %d" % size
-		_name.text = _weapon.weapon_id.capitalize()
+		_no_magazine_left = maxf(_no_magazine_left - delta, 0.0)
+		_name.text = _readout_name()
 		_magazine.add_theme_color_override(&"font_color", UiPalette.WARN if is_low() else UiPalette.TEXT)
 	for l: Label in [_name, _magazine, _size]:
 		l.visible = _weapon != null
@@ -109,6 +120,30 @@ func _process_tick(delta: float) -> void:
 	for l: Label in [_name, _magazine, _size]:
 		l.modulate.a = _alpha
 	_hud.queue_redraw()
+
+
+## The line over the count: "NO MAGAZINE" just after a reload had nothing to load from,
+## else the calibre and the rounds of it carried ("5.56x45  +45"), or the gun's name for one
+## without a calibre.
+func _readout_name() -> String:
+	if _no_magazine_left > 0.0:
+		return "NO MAGAZINE"
+	if _weapon.calibre.is_empty():
+		return _weapon.weapon_id.capitalize()
+	if _spare_calibre != _weapon.calibre:
+		_spare_calibre = _weapon.calibre
+		var inventory := get_tree().get_first_node_in_group(&"inventory_api")
+		_spare = int(inventory.call(&"carried_rounds", _weapon.calibre)) if inventory != null else 0
+	return "%s  +%d" % [_weapon.calibre, _spare]
+
+
+## The carried count is worked out again only when the gear changes, not every frame.
+func _on_inventory_changed(_p: Dictionary) -> void:
+	_spare_calibre = ""
+
+
+func _on_no_magazine(_p: Dictionary) -> void:
+	_no_magazine_left = NO_MAGAZINE_SECONDS
 
 
 func magazine_size() -> int:

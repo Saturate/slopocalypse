@@ -65,6 +65,7 @@ func _ready() -> void:
 	EventBus.subscribe(&"inventory.loot_spawned", _on_loot_spawned)
 	EventBus.subscribe(&"inventory.item_model", _on_item_model)
 	EventBus.subscribe(&"inventory.item_stats", _on_item_stats)
+	EventBus.subscribe(&"weapons.no_magazine", _on_no_magazine)
 	EventBus.subscribe(&"inventory.slot_changed", _on_slot_changed)
 	EventBus.subscribe(&"weapon.fired", _on_shot_near_charge)
 	Net.peer_joined.connect(_on_peer_joined)
@@ -86,6 +87,7 @@ func _exit_tree() -> void:
 	EventBus.unsubscribe(&"inventory.loot_spawned", _on_loot_spawned)
 	EventBus.unsubscribe(&"inventory.item_model", _on_item_model)
 	EventBus.unsubscribe(&"inventory.item_stats", _on_item_stats)
+	EventBus.unsubscribe(&"weapons.no_magazine", _on_no_magazine)
 	EventBus.unsubscribe(&"inventory.slot_changed", _on_slot_changed)
 	EventBus.unsubscribe(&"weapon.fired", _on_shot_near_charge)
 	if Net.peer_joined.is_connected(_on_peer_joined):
@@ -212,13 +214,17 @@ func server_set_build(peer: int, slots: Dictionary) -> bool:
 	if inv != null and (inv.call(&"slot_item", peer, weapon_slot) as Dictionary).is_empty():
 		_refuse(peer, "no gun in your %s slot" % weapon_slot)
 		return false
-	var why := _swap_parts(peer, build_of(peer, weapon_slot), clean)
-	if not why.is_empty():
-		_refuse(peer, why)
+	var swap := _swap_parts(peer, weapon_slot, build_of(peer, weapon_slot), clean)
+	if not str(swap["why"]).is_empty():
+		_refuse(peer, str(swap["why"]))
 		return false
-	# The build lives on the gun item; that change re-arms the player.
+	# The build lives on the gun item, beside its rounds; that change re-arms the player.
 	if inv != null:
-		inv.call(&"server_set_slot_data", peer, weapon_slot, {"build": clean})
+		var data: Dictionary = ((inv.call(&"slot_item", peer, weapon_slot) as Dictionary).get("data", {}) as Dictionary).duplicate(true)
+		data["build"] = clean
+		if swap.has("rounds"):
+			data["rounds"] = swap["rounds"]
+		inv.call(&"server_set_slot_data", peer, weapon_slot, data)
 	else:
 		Net.server_broadcast(&"weapons.build_changed", {"peer": peer, "slot": weapon_slot, "build": clean})
 	return true
@@ -232,6 +238,24 @@ func _refuse(peer: int, why: String) -> void:
 		_build_refused(why)
 	elif peer in multiplayer.get_peers():
 		_build_refused.rpc_id(peer, why)
+
+
+## Server: a reload found no magazine with rounds (or loose rounds for a revolver): the
+## holder's screen says so.
+func _on_no_magazine(p: Dictionary) -> void:
+	var holder := p.get("holder") as Node
+	if holder == null or not multiplayer.is_server():
+		return
+	var peer := int(holder.get_meta(&"peer_id", 1))
+	if peer == multiplayer.get_unique_id():
+		_no_magazine_shown(str(p.get("calibre", "")))
+	elif peer in multiplayer.get_peers():
+		_no_magazine_shown.rpc_id(peer, str(p.get("calibre", "")))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _no_magazine_shown(calibre: String) -> void:
+	EventBus.publish(&"weapons.no_magazine_shown", {"calibre": calibre})
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -357,12 +381,14 @@ static func part_changes(before: Dictionary, after: Dictionary) -> Dictionary:
 
 
 ## Server: takes the parts a build change fits out of the inventory and puts the removed
-## ones back. Returns why it cannot (a part not owned, no room for what comes off), having
-## changed nothing; "" when done.
-func _swap_parts(peer: int, before: Dictionary, after: Dictionary) -> String:
+## ones back. A magazine keeps its rounds both ways (#563): one coming off goes back with
+## what the gun had in it, and the one fitted is the fullest of its kind, its rounds now the
+## gun's. Returns `{why}` ("" when done, else why not, having changed nothing) and, when the
+## magazine changed, `rounds`: what the gun holds now.
+func _swap_parts(peer: int, weapon_slot: String, before: Dictionary, after: Dictionary) -> Dictionary:
 	var inv := inventory()
 	if inv == null:
-		return ""
+		return {"why": ""}
 	var changes := part_changes(before, after)
 	var fitted: Array[String] = changes["fitted"]
 	var removed: Array[String] = changes["removed"]
@@ -371,22 +397,174 @@ func _swap_parts(peer: int, before: Dictionary, after: Dictionary) -> String:
 		needed[part] = int(needed.get(part, 0)) + 1
 	for part: String in needed:
 		if int(inv.call(&"count", peer, part)) < int(needed[part]):
-			return "%s is not in your backpack" % str((GunAssembly.catalogue().get(part, {}) as Dictionary).get("name", part))
-	var taken: Array[String] = []
+			return {"why": "%s is not in your backpack" % str((GunAssembly.catalogue().get(part, {}) as Dictionary).get("name", part))}
+	var had: Array = ((inv.call(&"slot_item", peer, weapon_slot) as Dictionary).get("data", {}) as Dictionary).get("rounds", [])
+	var out := {"why": ""}
+	var taken: Array[Array] = []
 	for part in fitted:
-		inv.call(&"server_take", peer, part)
-		taken.append(part)
-	var given: Array[String] = []
+		if _is_magazine(part):
+			var mag: Dictionary = inv.call(&"server_take_magazine", peer, part)
+			if not bool(mag["ok"]):
+				_undo_swap(peer, [], taken)
+				return {"why": "%s is not in your backpack" % part}
+			out["rounds"] = mag["rounds"]
+			taken.append([part, {"rounds": mag["rounds"]}])
+		else:
+			inv.call(&"server_take", peer, part)
+			taken.append([part, {}])
+	var given: Array[int] = []
 	for part in removed:
-		if not inv.call(&"server_give", peer, part):
-			# Undo: what came off goes back on, what was fitted goes back in the bag.
-			for g in given:
-				inv.call(&"server_take", peer, g)
-			for t in taken:
-				inv.call(&"server_give", peer, t)
-			return "no room in the inventory for %s" % part
-		given.append(part)
-	return ""
+		var data := {}
+		if _is_magazine(part):
+			data = {"rounds": had}
+			if not out.has("rounds"):
+				out["rounds"] = []
+		var had_uids := _uids_of(peer, part)
+		if not inv.call(&"server_give", peer, part, data):
+			_undo_swap(peer, given, taken)
+			return {"why": "no room in the inventory for %s" % part}
+		for uid: int in _uids_of(peer, part):
+			if not had_uids.has(uid):
+				given.append(uid)
+	return out
+
+
+## Server: puts a half-done parts swap back: the items given (by uid, so a magazine that
+## came off with rounds is the one taken back) out again, the parts taken back in the bag.
+func _undo_swap(peer: int, given: Array[int], taken: Array[Array]) -> void:
+	var inv := inventory()
+	for uid in given:
+		inv.call(&"server_take_uid", peer, uid)
+	for t in taken:
+		inv.call(&"server_give", peer, str(t[0]), t[1])
+
+
+func _uids_of(peer: int, item: String) -> Array[int]:
+	var out: Array[int] = []
+	var gear: InventoryGear = inventory().call(&"grid_of", peer)
+	if gear == null:
+		return out
+	for placed: Dictionary in gear.all_items():
+		if str(placed["item"]) == item:
+			out.append(int(placed["uid"]))
+	return out
+
+
+## Whether `part` is a magazine (the inventory knows its capacity).
+func _is_magazine(part: String) -> bool:
+	var inv := inventory()
+	return inv != null and int(inv.call(&"capacity_of", part)) > 0
+
+
+## Server: whether `player`'s gun counts its rounds (#563): a player's, with a calibre and
+## the inventory there. Soldiers' guns and the launcher fill themselves as before.
+func _counts_rounds(player: PlayerController, weapon: HitscanWeapon) -> bool:
+	return multiplayer.is_server() and inventory() != null and not weapon.calibre.is_empty() and not player.is_in_group(&"enemies") and not player.is_in_group(&"civilians")
+
+
+## Server: connects a counted gun to the rounds on its item: it holds what its magazine
+## holds (after a reload's worth of time when its parts just changed), fires them off the
+## item, reloads from the fullest magazine carried, and a revolver loads loose rounds.
+func _feed(player: PlayerController, slot: String, weapon: HitscanWeapon, rebuilt: bool) -> void:
+	var peer := int(player.get_meta(&"peer_id", 1))
+	weapon.reload_from = _reload_from.bind(peer, slot)
+	weapon.on_fired = _on_fired.bind(peer, slot)
+	weapon.on_loaded = _on_loaded.bind(peer, slot)
+	var loaded := _gun_rounds(peer, slot).size()
+	var uid := int(_gun(peer, slot).get("uid", -1))
+	# A reload under way belongs to the gun item it started on, not one swapped in since.
+	var same_item := int(weapon.get_meta(&"gun_uid", -1)) == uid
+	weapon.set_meta(&"gun_uid", uid)
+	if weapon.round_by_round:
+		# Its refill would count as loading loose rounds (`on_loaded`), so it is set at once.
+		if not same_item:
+			weapon.rules.interrupt_reload()
+		if not weapon.rules.is_reloading():
+			weapon.rules.set_ammo(loaded)
+	elif rebuilt or (weapon.rules.is_reloading() and not same_item):
+		weapon.rules.start_empty_reload_to(loaded)
+	elif not weapon.rules.is_reloading():
+		weapon.rules.set_ammo(loaded)
+
+
+func _gun(peer: int, slot: String) -> Dictionary:
+	var inv := inventory()
+	return inv.call(&"slot_item", peer, slot) if inv != null else {}
+
+
+func _gun_rounds(peer: int, slot: String) -> Array:
+	return (_gun(peer, slot).get("data", {}) as Dictionary).get("rounds", [])
+
+
+func _set_gun_rounds(peer: int, slot: String, rounds: Array, notify: bool) -> void:
+	var gun := _gun(peer, slot)
+	if gun.is_empty():
+		return
+	var data: Dictionary = (gun.get("data", {}) as Dictionary).duplicate(true)
+	data["rounds"] = rounds
+	inventory().call(&"server_set_item_data", peer, int(gun["uid"]), data, notify)
+
+
+func _reload_from(weapon: HitscanWeapon, peer: int, slot: String) -> int:
+	var inv := inventory()
+	var gun := _gun(peer, slot)
+	if inv == null or gun.is_empty():
+		return -1
+	if weapon.round_by_round:
+		var loose := int(inv.call(&"loose_rounds", peer, weapon.calibre))
+		return loose if loose > 0 else -1
+	var build: Dictionary = weapon.get_meta(&"build", {})
+	var mag_slot := ""
+	var part := ""
+	for s: Variant in build:
+		if _is_magazine(str(build[s])):
+			mag_slot = str(s)
+			part = str(build[s])
+	if part.is_empty():
+		return -1
+	# Any magazine that fits the gun's magazine slot (a 45 for a 30), the fullest.
+	var fits: Array = []
+	for id: String in GunAssembly.catalogue():
+		if str((GunAssembly.catalogue()[id] as Dictionary).get("slot", "")) == mag_slot:
+			fits.append(id)
+	var swap_in := int(inv.call(&"fullest_magazine", peer, fits))
+	if swap_in < 0:
+		return -1
+	var other := str(inv.call(&"item_of", peer, swap_in))
+	if other != part:
+		# A different part: change the build, which swaps the magazines with their rounds
+		# and rebuilds the gun with a reload's worth of time (`_feed`).
+		var changed := build.duplicate()
+		changed[mag_slot] = other
+		return -2 if server_set_build(peer, changed) else -1
+	# The two magazines trade places: the gun's goes where the fuller one was, with what was
+	# left in it, which is the same as trading their rounds.
+	var theirs: Array = (inv.call(&"rounds_of", swap_in) as Array).duplicate()
+	var mine := _gun_rounds(peer, slot).duplicate()
+	var mag_data: Dictionary = (inv.call(&"data_of", swap_in) as Dictionary).duplicate(true)
+	mag_data["rounds"] = mine
+	inv.call(&"server_set_item_data", peer, swap_in, mag_data, false)
+	_set_gun_rounds(peer, slot, theirs, true)
+	return theirs.size()
+
+
+func _on_fired(_weapon: HitscanWeapon, peer: int, slot: String) -> void:
+	var rounds := _gun_rounds(peer, slot).duplicate()
+	if not rounds.is_empty():
+		rounds.pop_back()
+	_set_gun_rounds(peer, slot, rounds, false)
+
+
+func _on_loaded(weapon: HitscanWeapon, n: int, peer: int, slot: String) -> void:
+	var taken: Array = inventory().call(&"server_take_rounds", peer, weapon.calibre, n)
+	var rounds := _gun_rounds(peer, slot).duplicate()
+	rounds.append_array(taken)
+	_set_gun_rounds(peer, slot, rounds, false)
+	# Fewer rounds than the rules loaded (taken elsewhere meanwhile): the gun holds only
+	# what came, and stops loading.
+	if taken.size() < n:
+		weapon.rules.set_ammo(rounds.size())
+		weapon.rules.interrupt_reload()
 
 
 ## Everywhere, from the server's broadcast or a late-join catch-up: remember the build and
@@ -460,8 +638,12 @@ func _equip(player: PlayerController, slots: Dictionary) -> void:
 	var camera := player.get_node("Head/Camera")
 	var node_name := "Weapon_" + slot
 	var old := camera.get_node_or_null(node_name)
-	# Already holding exactly this gun: nothing to do (and no forced reload).
+	# Already holding exactly this build: no rebuild and no forced reload, but a counted gun
+	# may be a different item of the same build (swapped in, or restored from a save), so
+	# it holds what that item holds.
 	if old != null and old.get_meta(&"build", {}) == slots:
+		if not _is_copy(player) and _counts_rounds(player, old as HitscanWeapon):
+			_feed(player, slot, old as HitscanWeapon, false)
 		return
 	if old != null:
 		camera.remove_child(old)
@@ -485,9 +667,12 @@ func _equip(player: PlayerController, slots: Dictionary) -> void:
 		if receiver.has(key):
 			weapon.stats[key] = float(receiver[key])
 	weapon.set_meta(&"build", slots)
+	weapon.calibre = str(receiver.get("calibre", ""))
 	camera.add_child(weapon)
 	if _is_copy(player):
 		_stop_ticking(weapon)
+	elif _counts_rounds(player, weapon):
+		_feed(player, slot, weapon, old != null)
 	elif old != null:
 		weapon.rules.start_empty_reload()
 	weapon.active = drawn_slot(player) == slot

@@ -48,6 +48,9 @@ pub struct WeaponState {
     reload_left: Option<f64>,
     /// Time left working the bolt; `Some` while the chamber is empty after a shot.
     cycle_left: Option<f64>,
+    /// What the reload under way fills to: a full magazine unless the rounds come from
+    /// somewhere that has fewer (#563: the magazine swapped in, the loose rounds carried).
+    fill_to: u32,
     rng: SplitMix64,
     last_spread: (f64, f64),
 }
@@ -70,6 +73,7 @@ impl WeaponState {
             cooldown: 0.0,
             reload_left: None,
             cycle_left: None,
+            fill_to: stats.magazine,
             rng: SplitMix64::new(seed),
             last_spread: (0.0, 0.0),
         }
@@ -105,17 +109,17 @@ impl WeaponState {
         match self.stats.reload {
             Reload::Magazine if left <= 0.0 => {
                 self.reload_left = None;
-                self.ammo = self.stats.magazine;
+                self.ammo = self.fill_to;
             }
             Reload::Magazine => self.reload_left = Some(left),
             Reload::RoundByRound => {
                 // A long tick can cover more than one round; the leftover carries into the
                 // next so the pace doesn't depend on the tick rate.
-                while left <= 0.0 && self.ammo < self.stats.magazine {
+                while left <= 0.0 && self.ammo < self.fill_to {
                     self.ammo += 1;
                     left += self.stats.reload_seconds.max(f64::EPSILON);
                 }
-                self.reload_left = (self.ammo < self.stats.magazine).then_some(left);
+                self.reload_left = (self.ammo < self.fill_to).then_some(left);
             }
         }
     }
@@ -148,13 +152,40 @@ impl WeaponState {
         Ok(self.last_spread)
     }
 
-    /// Starts a reload. Returns false when already reloading or the magazine is full.
+    /// Sets the rounds loaded now (a gun taken up with what its magazine holds), at most a
+    /// full magazine.
+    pub fn set_ammo(&mut self, rounds: u32) {
+        self.ammo = rounds.min(self.stats.magazine);
+    }
+
+    /// Starts a reload that fills a magazine. Returns false when already reloading or the
+    /// magazine is full.
     pub fn start_reload(&mut self) -> bool {
         if self.reload_left.is_some() || self.ammo == self.stats.magazine {
             return false;
         }
+        self.fill_to = self.stats.magazine;
         self.reload_left = Some(self.stats.reload_seconds);
         // Reloading replaces working the bolt: the reload chambers a round itself.
+        self.cycle_left = None;
+        true
+    }
+
+    /// Starts a reload with only `rounds` to load from: a magazine reload ends with that many
+    /// (the magazine swapped in), a round-by-round one loads at most that many more (the
+    /// loose rounds carried). False when already reloading or there is nothing to gain.
+    pub fn start_reload_to(&mut self, rounds: u32) -> bool {
+        let target = match self.stats.reload {
+            Reload::Magazine => rounds.min(self.stats.magazine),
+            Reload::RoundByRound => (self.ammo + rounds).min(self.stats.magazine),
+        };
+        if self.reload_left.is_some()
+            || (self.stats.reload == Reload::RoundByRound && target <= self.ammo)
+        {
+            return false;
+        }
+        self.fill_to = target;
+        self.reload_left = Some(self.stats.reload_seconds);
         self.cycle_left = None;
         true
     }
@@ -173,7 +204,14 @@ impl WeaponState {
     /// Empties the magazine and reloads, as after swapping parts: the new gun is only
     /// ready once a full reload has passed, so a swap is never a free top-up.
     pub fn start_empty_reload(&mut self) {
+        self.start_empty_reload_to(self.stats.magazine);
+    }
+
+    /// Empties the magazine and reloads to `rounds`, as after swapping parts when the new
+    /// magazine holds that many.
+    pub fn start_empty_reload_to(&mut self, rounds: u32) {
         self.ammo = 0;
+        self.fill_to = rounds.min(self.stats.magazine);
         self.reload_left = Some(self.stats.reload_seconds);
         self.cycle_left = None;
     }
@@ -447,6 +485,39 @@ mod tests {
         }
         assert_eq!(w.ammo(), 0);
         assert_eq!(w.try_fire(), Err(Blocked::Empty));
+    }
+
+    #[test]
+    fn a_magazine_reload_ends_with_what_the_new_magazine_holds() {
+        let mut w = WeaponState::new(rifle(), 1);
+        w.set_ammo(3);
+        assert!(w.start_reload_to(12));
+        w.tick(2.1);
+        assert_eq!(w.ammo(), 12);
+        w.set_ammo(99);
+        assert_eq!(w.ammo(), 30, "never more than a magazine");
+    }
+
+    #[test]
+    fn a_revolver_loads_only_the_rounds_there_are() {
+        let mut w = WeaponState::new(revolver(), 1);
+        w.set_ammo(1);
+        assert!(w.start_reload_to(2));
+        w.tick(0.51);
+        w.tick(0.51);
+        w.tick(0.51);
+        assert_eq!(w.ammo(), 3);
+        assert!(!w.is_reloading());
+        assert!(!w.start_reload_to(0), "nothing to load from");
+    }
+
+    #[test]
+    fn an_empty_reload_to_a_count_ends_there() {
+        let mut w = WeaponState::new(rifle(), 1);
+        w.start_empty_reload_to(7);
+        assert_eq!(w.ammo(), 0);
+        w.tick(2.1);
+        assert_eq!(w.ammo(), 7);
     }
 
     #[test]

@@ -32,7 +32,12 @@ func _physics_tick(_delta: float) -> void:
 	intent.move = Vector2(0.0, 1.0)
 	_yaw += 0.004
 	intent.fire = (_ticks % 90) < 10
+	# Guns fire the rounds carried (#563): reload after each burst; a full gun ignores it.
+	var reload := _ticks % 90 == 20
 	if multiplayer.is_server():
 		player.rotation.y = _yaw
+		intent.reload = intent.reload or reload
 	else:
 		intent.submit.rpc_id(1, intent.move, _yaw, 0.0, false, false, intent.fire, false)
+		if reload:
+			intent.submit_action.rpc_id(1, &"reload")

@@ -50,9 +50,9 @@ func _load_seconds() -> float:
 
 
 func test_rounds_picked_up_fill_a_stack_before_starting_another() -> void:
-	_module.call(&"server_give", PEER, "ammo_556", {"count": 40})
-	_module.call(&"server_give", PEER, "ammo_556", {"count": 30})
-	var stacks := _uids("ammo_556")
+	_module.call(&"server_give", PEER, "ammo_762", {"count": 40})
+	_module.call(&"server_give", PEER, "ammo_762", {"count": 30})
+	var stacks := _uids("ammo_762")
 	assert_int(stacks.size()).is_equal(2)
 	var counts := stacks.map(func(u: int) -> int: return _count(u))
 	counts.sort()

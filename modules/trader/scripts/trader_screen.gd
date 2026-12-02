@@ -377,24 +377,30 @@ func _end_drag() -> void:
 ## What the detail panel shows for `item`: `{item, name, about, stats: [{label, value}],
 ## price, selling}`. `selling` is for your own item (the price is the trader's offer);
 ## otherwise the price is what the stall asks.
-func detail_of(item: String, selling: bool) -> Dictionary:
+## `uid`, for one of your own, prices what it holds: a stack by its rounds, a loaded
+## magazine or gun with its rounds.
+func detail_of(item: String, selling: bool, uid := -1) -> Dictionary:
 	var inventory := _inventory()
 	var info: Dictionary = inventory.call(&"item_info", item) if inventory != null else {}
 	var stats: Array = inventory.call(&"item_stats", item) if inventory != null else []
+	var price := int(trader.call(&"sell_price" if selling else &"price_of", item))
+	if selling and uid >= 0 and inventory != null:
+		price = int(trader.call(&"sell_value", item, int(inventory.call(&"count_of", uid)))) + int(trader.call(&"rounds_value", inventory.call(&"rounds_of", uid)))
 	return {
 		"item": item,
+		"uid": uid,
 		"name": str(info.get("name", item)),
 		"about": str(info.get("about", "")),
 		"stats": stats,
-		"price": int(trader.call(&"sell_price" if selling else &"price_of", item)),
+		"price": price,
 		"selling": selling,
 	}
 
 
-func show_detail(item: String, selling: bool) -> void:
-	if str(_detail.get("item", "")) == item and bool(_detail.get("selling", false)) == selling:
+func show_detail(item: String, selling: bool, uid := -1) -> void:
+	if str(_detail.get("item", "")) == item and bool(_detail.get("selling", false)) == selling and int(_detail.get("uid", -1)) == uid:
 		return
-	_detail = detail_of(item, selling)
+	_detail = detail_of(item, selling, uid)
 	_fill_detail()
 
 
@@ -565,7 +571,7 @@ func _move_to(global: Vector2) -> void:
 	var place := _place_at(global)
 	var placed := _gear.item_at(place) if not place.is_empty() else {}
 	if not placed.is_empty():
-		show_detail(str(placed["item"]), true)
+		show_detail(str(placed["item"]), true, int(placed["uid"]))
 
 
 ## The good whose tile is under `global` (and not scrolled out of sight), or "".
