@@ -5,7 +5,7 @@ config_version=5
 [application]
 
 config/name="Slopocalypse"
-config/version="0.13.0"
+config/version="0.14.0"
 config/icon="res://icon.svg"
 config/windows_native_icon="res://assets/logo/icon.ico"
 run/main_scene="res://core/boot.tscn"

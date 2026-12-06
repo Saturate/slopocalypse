@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.14.0 - 2026-12-06
+
+### slopocalypse
+
+#### The medkit, charge and glowstick key hints sit above the health number instead of covering it, and the health and ammo readouts keep a dark edge when they fade, so they stay readable on bright ground
+
+#### The game has its own logo, an amber S built from blocks on a dark plate: it is the window and taskbar icon, the app icon on Windows and macOS, and the tab icon of the server's web page
+
+#### Rounds turn up on soldiers, in crates, as mission rewards and at the trader; found magazines are partly loaded
+
+#### Pressing F on the trader or loot screen now just closes it, instead of closing and opening it again
+
+#### Armbands are slimmer cloth strips round the upper arm instead of big blocks over the shoulder
+
+#### Ammo is no longer endless: guns fire the rounds in their magazine, R swaps in your fullest magazine, the Python loads loose rounds, and the HUD shows the calibre and how many rounds of it you carry
+
+#### Climbing onto something can no longer drop you under the map: a climb that would end below the ground is refused
+
+#### A car you get out of stops within a couple of seconds on its handbrake, stays put on hills, and settles after 10 seconds; driving off releases the handbrake
+
+#### Rounds are items that stack, and you load magazines by hand: drag rounds onto a magazine to fill it, or the magazine onto rounds to empty it
+
+#### Soldiers press the fight when they have the edge: up close, outnumbering you or catching you reloading they shoot and close in instead of running for cover, and they leave cover again once the shooting stops
+
+#### Headshots follow the head you see: crouched and leaning heads can be hit, and a shot at a raised arm or a gun beside the head no longer counts as a headshot
+
+#### Soldiers and civilians no longer fall through the ground where it is still loading: they wait on it, and anyone found under it is put back on top
+
+#### S now brakes while the car rolls forward and only reverses once it has stopped (and W brakes while rolling back)
+
+### Internal
+
+#### Tool runs on macOS open their window in the bottom-right corner instead of the middle of the screen
+
+#### Scripted playtests for car handling, headshots, squads pressing in and climbing; bots can drive cars
+
+#### Items keep their own data on the ground, in crates and in saves, ready for counted stacks and loaded magazines
+
+#### Scripted playtests on macOS tile their game windows from the bottom-right corner
+
+#### Release notes can open with the releaser's own text and end with thanks to contributors
+
+#### Models for ammo boxes, magazines, body armour and helmets in the asset library (not in the game yet)
+
+#### The net and solo smoke checks read the ammo count against the gun's own magazine, and two soldier tests no longer depend on where a soldier wandered
+
 ## 0.13.0 - 2026-11-25
 
 ### slopocalypse
