@@ -16,12 +16,11 @@ var _refresh_in := 0.0
 func _ready() -> void:
 	layer = UiLayers.PROMPTS
 	_row = HBoxContainer.new()
-	_row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	# The inventory's medkit and charge counts sit at -96; this row goes just over them.
-	_row.position += Vector2(32, -132)
 	_row.add_theme_constant_override(&"separation", 18)
 	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_row)
+	# Over the inventory's medkit and charge row.
+	HudLayout.place_key_row(_row, 1)
 	_main = KeyHint.new(&"glowstick")
 	_drop = KeyHint.new(&"glowstick_drop", "Drop")
 	_row.add_child(_main)

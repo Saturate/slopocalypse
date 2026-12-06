@@ -16,12 +16,14 @@ export interface NetReport {
 	shots: number;
 	driven: number;
 	ammo: number;
+	// What the local player's gun holds when full (its magazine part), 0 without a gun.
+	magazine: number;
 	parked: number;
 	drivers: number;
 }
 
 export function parseReport(output: string): NetReport | undefined {
-	const m = /NET-REPORT mode=(\w+) peer=(\d+) peers=(\d+) players=(\d+) local_players=(\d+) moved=([\d.]+) shots=(\d+) driven=([\d.]+) ammo=(-?\d+) parked=(\d+) drivers=(\d+)/.exec(output);
+	const m = /NET-REPORT mode=(\w+) peer=(\d+) peers=(\d+) players=(\d+) local_players=(\d+) moved=([\d.]+) shots=(\d+) driven=([\d.]+) ammo=(-?\d+) magazine=(\d+) parked=(\d+) drivers=(\d+)/.exec(output);
 	if (m === null) return undefined;
 	return {
 		mode: m[1] ?? "",
@@ -33,9 +35,19 @@ export function parseReport(output: string): NetReport | undefined {
 		shots: Number(m[7]),
 		driven: Number(m[8]),
 		ammo: Number(m[9]),
-		parked: Number(m[10]),
-		drivers: Number(m[11]),
+		magazine: Number(m[10]),
+		parked: Number(m[11]),
+		drivers: Number(m[12]),
 	};
+}
+
+// The walk bot reloads only an empty gun, so a count synced from the server is below full
+// nearly all the time; a client that never hears it keeps its own copy, which starts full.
+// Against the gun's own magazine, not a fixed size: the kit's spare may be a bigger one.
+export function ammoProblem(rep: NetReport): string | undefined {
+	if (rep.ammo < 0 || rep.magazine <= 0) return `no gun to read the ammo count from (ammo=${rep.ammo})`;
+	if (rep.ammo >= rep.magazine) return `the ammo count did not follow the server (ammo=${rep.ammo} of ${rep.magazine})`;
+	return undefined;
 }
 
 export interface SoloServerLine {
@@ -166,8 +178,8 @@ export async function soloSmoke(godot: string, root: string): Promise<StepResult
 		if (rep.mode !== "SOLO" || rep.peers !== 1 || rep.players !== 1 || rep.localPlayers !== 1) problems.push(`solo: wrong session shape: ${JSON.stringify(rep)}`);
 		if (rep.moved < 3.0) problems.push(`solo: player did not move through the server (moved=${rep.moved})`);
 		if (rep.shots < 1) problems.push("solo: saw no shots");
-		// The bot fires and never reloads, so a working magazine sync shows fewer than full.
-		if (rep.ammo < 0 || rep.ammo >= 30) problems.push(`solo: the game's ammo count did not follow the server (ammo=${rep.ammo})`);
+		const ammo = ammoProblem(rep);
+		if (ammo !== undefined) problems.push(`solo: ${ammo}`);
 	}
 	const child = parseSoloServer(r.output);
 	if (child === undefined) {
@@ -231,7 +243,8 @@ export async function netSmoke(godot: string, root: string, preferredPort = smok
 		if (rep.moved < 3.0) problems.push(`${name}: no player moved more than 3 m (moved=${rep.moved})`);
 		if (rep.shots < 1) problems.push(`${name}: saw no shots`);
 		if (rep.driven < 5.0) problems.push(`${name}: the car was not driven 5 m (driven=${rep.driven})`);
-		if (name === "client 1 (bot)" && (rep.ammo < 0 || rep.ammo >= 30)) problems.push(`${name}: the ammo count did not follow the server (ammo=${rep.ammo})`);
+		const ammo = name === "client 1 (bot)" ? ammoProblem(rep) : undefined;
+		if (ammo !== undefined) problems.push(`${name}: ${ammo}`);
 	}
 	return problems.length > 0
 		? { ok: false, detail: problems.slice(0, 40).join("\n") }

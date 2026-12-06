@@ -29,9 +29,21 @@ func _run(seconds: float) -> void:
 func test_full_health_fades_after_a_quiet_while_and_returns_on_a_hit() -> void:
 	_run(PlayerHud.QUIET_SECONDS + 2.0)
 	assert_bool(_hud.is_faded()).is_true()
+	# Faded digits keep their outline (#621): the fill dims, the label itself does not.
+	var number := _hud.get_child(0).get_child(0) as Label
+	assert_float(number.modulate.a).is_equal(1.0)
+	assert_float(number.get_theme_color(&"font_color").v).is_less(UiPalette.TEXT.v * 0.85)
 	_health.server_apply_damage(10.0, null)
 	_run(0.5)
 	assert_bool(_hud.is_faded()).is_false()
+
+
+## Key rows from other modules stack on HudLayout.HEALTH_TOP (#620), so the number must stay
+## under it.
+func test_the_health_number_stays_under_the_key_rows() -> void:
+	_run(0.1)
+	var number := _hud.get_child(0).get_child(0) as Label
+	assert_float(-number.offset_top).is_less_equal(HudLayout.HEALTH_TOP)
 
 
 func test_low_health_glows_at_the_edges_and_full_does_not() -> void:

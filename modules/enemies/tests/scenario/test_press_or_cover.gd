@@ -49,12 +49,20 @@ func _squad(count: int, at: Vector3, spacing := 1.0) -> Array[PlayerController]:
 	var out: Array[PlayerController] = []
 	for enemy in _enemies.call(&"server_spawn_squad", count, at):
 		out.append(enemy as PlayerController)
+	# Spawned with random offsets; side by side here, `spacing` apart, facing -Z. Placed and
+	# seeded before any physics step and again after the frame: a loaded machine runs several
+	# steps in it, and a brain thinking unseeded then goes somewhere else each run.
+	_line_up(out, at, spacing, true)
 	await get_tree().process_frame
-	for i in out.size():
-		# Spawned with random offsets; side by side here, `spacing` apart, facing -Z.
-		out[i].global_position = at + Vector3((float(i) - (out.size() - 1) / 2.0) * spacing, 0.1, 0.0)
-		(out[i].get_node("Brain").get(&"_rng") as RandomNumberGenerator).seed = 11 + i
+	_line_up(out, at, spacing, false)
 	return out
+
+
+func _line_up(squad: Array[PlayerController], at: Vector3, spacing: float, and_seed: bool) -> void:
+	for i in squad.size():
+		squad[i].global_position = at + Vector3((float(i) - (squad.size() - 1) / 2.0) * spacing, 0.1, 0.0)
+		if and_seed:
+			(squad[i].get_node("Brain").get(&"_rng") as RandomNumberGenerator).seed = 11 + i
 
 
 func _brain(enemy: PlayerController) -> EnemyBrain:
