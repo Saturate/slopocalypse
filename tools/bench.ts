@@ -81,7 +81,8 @@ async function windowed(name: string, userArgs: readonly string[], logs: Logs, e
 const SCENARIOS: Record<string, Scenario> = {
 	"solo-walk": {
 		what: "windowed solo game, a bot walks the road and shoots (client rendering)",
-		run: (logs, extra) => windowed("solo-walk", ["--bot=walk", "--no-save"], logs, extra),
+		// --supplied (#622): the bot's magazines are refilled, so it fires from start to end.
+		run: (logs, extra) => windowed("solo-walk", ["--bot=walk", "--no-save", "--supplied"], logs, extra),
 	},
 	"solo-drive": {
 		what: "windowed solo game, a bot drives the car down the road (terrain and scenery streaming, car physics)",
@@ -106,7 +107,9 @@ const SCENARIOS: Record<string, Scenario> = {
 	},
 	"range-destroy": {
 		what: "windowed solo game on the test range, the range bot shoots and blasts each building in turn (destruction cost: remeshing, debris, collapse)",
-		run: (logs, extra) => windowed("range-destroy", [...rangeArgs(root), "--bot=range"], logs, extra),
+		// --supplied (#622): the bot's magazines are refilled, so it works through the whole
+		// row instead of running dry after the first buildings.
+		run: (logs, extra) => windowed("range-destroy", [...rangeArgs(root), "--bot=range", "--supplied"], logs, extra),
 	},
 	"server-bots": {
 		what: `headless dedicated server with ${BOT_CLIENTS} bot clients (server cost)`,
@@ -115,7 +118,9 @@ const SCENARIOS: Record<string, Scenario> = {
 			const base = ["--headless", "--path", root, "--"];
 			// --server-flags car:off,enemies:off narrows down what costs what.
 			const extra = opts.serverFlags === undefined ? [] : [`--flags=${opts.serverFlags}`];
-			const server = run(godot, [...base, `--server=${port}`, "--no-save", "--uncapped", "--perf-spike-ms=20", ...extra, `--net-report-after=${RUN_FRAMES + 600}`, `--perf-log=${logs.perf}`], { cwd: root, timeoutMs: 300_000 });
+			// --supplied (#622) on the server: the bot clients' magazines are refilled, so
+			// they fire from start to end and the run matches its baseline.
+			const server = run(godot, [...base, `--server=${port}`, "--no-save", "--supplied", "--uncapped", "--perf-spike-ms=20", ...extra, `--net-report-after=${RUN_FRAMES + 600}`, `--perf-log=${logs.perf}`], { cwd: root, timeoutMs: 300_000 });
 			await delay(4000);
 			const clients = Array.from({ length: BOT_CLIENTS }, (_, i) =>
 				run(godot, [...base, `--connect=127.0.0.1:${port}`, i === 0 ? "--bot=drive" : "--bot=walk", `--net-report-after=${RUN_FRAMES}`, `--name=bench${i}`], { cwd: root, timeoutMs: 300_000 }),
@@ -131,7 +136,9 @@ const SCENARIOS: Record<string, Scenario> = {
 			const base = ["--headless", "--path", root, "--"];
 			// Not --uncapped: synchronizers send once a frame, so an uncapped server would send many
 			// times what a real one does. Server CPU comes from the per-tick physics and zones.
-			const server = run(godot, [...base, `--server=${port}`, "--no-save", "--perf-spike-ms=20", `--crowd=${opts.crowd}`, `--net-report-after=${RUN_FRAMES + 600}`, `--perf-log=${logs.perf}`], { cwd: root, timeoutMs: 400_000 });
+			// --supplied (#622) on the server: the bot clients' magazines are refilled, so
+			// they fire from start to end and the run matches its baseline.
+			const server = run(godot, [...base, `--server=${port}`, "--no-save", "--supplied", "--perf-spike-ms=20", `--crowd=${opts.crowd}`, `--net-report-after=${RUN_FRAMES + 600}`, `--perf-log=${logs.perf}`], { cwd: root, timeoutMs: 400_000 });
 			await delay(4000);
 			const clients = Array.from({ length: CROWD_CLIENTS }, (_, i) =>
 				run(godot, [...base, `--connect=127.0.0.1:${port}`, i === 0 ? "--bot=drive" : "--bot=walk", `--net-report-after=${RUN_FRAMES}`, `--name=crowd${i}`], { cwd: root, timeoutMs: 400_000 }),

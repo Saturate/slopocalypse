@@ -62,6 +62,9 @@ var _theirs_data: Dictionary = {}
 ## Server: peer -> {from, onto, unload, left} while a magazine loads or unloads by hand
 ## (`server_combine`), one round every `load_seconds_per_round`.
 var _loading: Dictionary[int, Dictionary] = {}
+## Server: peer -> true when this run supplies it (#622): a bench or bot run passes
+## --supplied, where every player is a bot that must keep firing for the whole run.
+var _supplied: Dictionary[int, bool] = {}
 ## Server: peer -> slot -> uid last reported in a weapon slot (to report changes once).
 var _last_slots: Dictionary = {}
 ## Client: rendered item pictures for the tiles.
@@ -402,6 +405,41 @@ func rolled_data(item: String, source: String) -> Dictionary:
 ## Everywhere: the round a found magazine of `calibre` is filled with (`contents.plain`), or "".
 func plain_round(calibre: String) -> String:
 	return str(((_data.get("contents", {}) as Dictionary).get("plain", {}) as Dictionary).get(calibre, ""))
+
+
+## The bench's flag (#622), from the command line or a menu choice: bench and bot runs pass
+## it, where every player is a bot that must keep firing for the whole run.
+func _session_supplied() -> bool:
+	return Net.session_args().has("--supplied")
+
+
+## Server: one supply pass for a supplied peer (#622): every loose magazine it carries holds
+## its capacity of its calibre's plain rounds, so the bot's next reload always finds a full
+## one and it fires from start to end. Only what changed, one send.
+func _supply(peer: int) -> void:
+	var gear: InventoryGear = _grids.get(peer)
+	if gear == null:
+		return
+	var changed := false
+	for placed: Dictionary in _carried(peer, func(p: Dictionary) -> bool: return capacity_of(str(p["item"])) > 0):
+		var full := _full_rounds(str(placed["item"]))
+		if full.is_empty() or (rounds_of(int(placed["uid"])) as Array).size() == full.size():
+			continue
+		_set_rounds(int(placed["uid"]), PackedStringArray(full))
+		changed = true
+	if changed:
+		_send(peer)
+
+
+## Its capacity of its calibre's plain rounds, or empty for a calibre with none.
+func _full_rounds(item: String) -> Array:
+	var plain := plain_round(calibre_of(item))
+	if plain.is_empty():
+		return []
+	var out: Array = []
+	out.resize(capacity_of(item))
+	out.fill(plain)
+	return out
 
 
 ## Server: gives `peer` a roll on `reward_loot` (a mission paid out), with found contents;
@@ -752,6 +790,7 @@ func _on_player_spawned(p: Dictionary) -> void:
 		# Players start with a rig, a pack and a kit; enemies wear their gear and carry a few
 		# random things worth killing them for.
 		var npc: bool = p.get("npc", false)
+		_supplied[peer] = not npc and _session_supplied()
 		# A soldier's faction may say what it wears (#343).
 		_wear(grid, p.get("gear", _data.get("npc_gear", {})) if npc else _data.get("starting_gear", {}))
 		if npc:
@@ -1545,6 +1584,9 @@ func _physics_tick(delta: float) -> void:
 			job["left"] = float(job["left"]) + _load_seconds()
 			if not _load_step(peer, job):
 				_loading.erase(peer)
+	for peer: int in _supplied.keys():
+		if bool(_supplied[peer]):
+			_supply(peer)
 	for player: Node in _healing.keys():
 		var h: Dictionary = _healing[player]
 		var health := player.get_node_or_null("Health") as HealthComponent if is_instance_valid(player) else null
@@ -1634,6 +1676,7 @@ func _on_ground(at: Vector3) -> Vector3:
 
 func _on_peer_left(peer: int) -> void:
 	_loading.erase(peer)
+	_supplied.erase(peer)
 	_forget(_grids.get(peer))
 	_grids.erase(peer)
 	_viewers.erase(peer)

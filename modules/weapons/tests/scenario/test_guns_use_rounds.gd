@@ -16,6 +16,7 @@ var _player: PlayerController
 
 
 func before_test() -> void:
+	Net.extra_args = PackedStringArray()
 	_inventory = auto_free((load(INVENTORY) as GDScript).new())
 	add_child(_inventory)
 	_weapons = auto_free((load(WEAPONS) as GDScript).new())
@@ -181,3 +182,46 @@ func test_rebuilding_a_loaded_revolver_takes_no_loose_rounds() -> void:
 	assert_int(gun.rules.ammo()).is_equal(6)
 	assert_int(_gun_rounds("secondary").size()).is_equal(6)
 	assert_int(int(_inventory.call(&"count", PEER, "ammo_357"))).is_equal(6)
+
+
+## The bench bot (#622): a supplied player's spare magazines are refilled, so a bot that
+## fires its magazine dry and reloads keeps firing through the run instead of going dry.
+func test_a_supplied_player_keeps_reloading_full_magazines() -> void:
+	Net.extra_args = PackedStringArray(["--supplied"])
+	var peer := 94
+	var player: PlayerController = auto_free((load(PLAYER) as PackedScene).instantiate())
+	player.set_meta(&"peer_id", peer)
+	player.add_to_group(&"players")
+	add_child(player)
+	player.set_physics_process(false)
+	EventBus.publish(&"player.spawned", {"player": player, "local": false})
+	await get_tree().process_frame
+	var gun := player.get_node("Head/Camera").get_node_or_null("Weapon_primary") as HitscanWeapon
+	# The first reload fits the kit's full 45 (a different part, so the gun is rebuilt).
+	gun.request_reload()
+	await get_tree().process_frame
+	gun = player.get_node("Head/Camera").get_node_or_null("Weapon_primary") as HitscanWeapon
+	_tick(gun, float(gun.stats["reload_seconds"]) + 0.1)
+	assert_int(gun.rules.ammo()).is_equal(45)
+	# The bot fires it dry; the 30 that came off goes back to the rig.
+	while gun.rules.ammo() > 0:
+		_fire(gun)
+	# physics_frame fires before the tick, so one more frame for the supply pass to have run.
+	for i in 2:
+		await get_tree().physics_frame
+	# The next reload finds the returned magazine refilled.
+	gun.request_reload()
+	await get_tree().process_frame
+	gun = player.get_node("Head/Camera").get_node_or_null("Weapon_primary") as HitscanWeapon
+	_tick(gun, float(gun.stats["reload_seconds"]) + 0.1)
+	assert_int(gun.rules.ammo()).is_equal(30)
+	# And again: the 45 comes back full.
+	while gun.rules.ammo() > 0:
+		_fire(gun)
+	for i in 2:
+		await get_tree().physics_frame
+	gun.request_reload()
+	await get_tree().process_frame
+	gun = player.get_node("Head/Camera").get_node_or_null("Weapon_primary") as HitscanWeapon
+	_tick(gun, float(gun.stats["reload_seconds"]) + 0.1)
+	assert_int(gun.rules.ammo()).is_equal(45)
