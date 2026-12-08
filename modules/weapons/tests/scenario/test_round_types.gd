@@ -150,3 +150,14 @@ func test_a_round_stops_where_its_penetration_does_not_beat_the_wall() -> void:
 	# The AP goes on: a second stretch, from the wall's far side, marked `through`.
 	assert_int(_shots.size()).override_failure_message("the AP goes on through").is_equal(2)
 	assert_bool(bool(_shots[1]["through"])).is_true()
+
+
+func test_only_tracer_rounds_carry_the_tracer_flag() -> void:
+	# The flag is on the round's data, decided by the server and replayed with the shot.
+	_load(["ammo_556"])
+	_fire_away()
+	assert_bool(bool(_shots[0].get("tracer", false))).override_failure_message("the FMJ is not a tracer").is_false()
+	_load(["ammo_556_tracer"])
+	_shots.clear()
+	_fire_away()
+	assert_bool(bool(_shots[0].get("tracer", false))).override_failure_message("the tracer round is a tracer").is_true()
