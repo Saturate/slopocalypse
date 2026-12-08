@@ -355,6 +355,14 @@ static func plain_round_of(calibre: String) -> String:
 	return ""
 
 
+## The premium rounds of `calibre` (items.json `contents.premium`), the non-plain ones.
+static func premium_rounds_of(calibre: String) -> Array:
+	var data: Variant = Data.load_json("res://modules/inventory/data/items.json")
+	if data is Dictionary:
+		return (((data as Dictionary).get("contents", {}) as Dictionary).get("premium", {}) as Dictionary).get(calibre, [])
+	return []
+
+
 ## What a fragmenting flesh hit multiplies the round's damage by (rounds.json).
 static func fragment_multiplier() -> float:
 	var data: Variant = Data.load_json(ROUNDS)

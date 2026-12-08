@@ -1121,7 +1121,7 @@
     "load_seconds_per_round": 0.25
   },
   "contents": {
-    "_comment": "What looted ammo comes with (#563): a stack of rounds holds a count from its range; a magazine is filled with its calibre's plain rounds to a share of its capacity from the range for where it was found. Soldiers' magazines (npc) are partly spent; ones in crates and on the ground (loot) can be anything from empty to full. Starting gear and anything bought start empty. plain: the round a found magazine of each calibre is filled with. start: magazines in the starting kit come full, so a new player's first reload (R) swaps one into the empty gun.",
+    "_comment": "What looted ammo comes with (#563): a stack of rounds holds a count from its range; a magazine is filled with its calibre's plain rounds to a share of its capacity from the range for where it was found. Soldiers' magazines (npc) are partly spent; ones in crates and on the ground (loot) can be anything from empty to full. Starting gear and anything bought start empty. plain: the round a found magazine of each calibre is filled with. premium: the non-plain rounds of each calibre, the ones a soldier's loadout mixes in the deeper it is from the camp (#564). start: magazines in the starting kit come full, so a new player's first reload (R) swaps one into the empty gun.",
     "rounds": {
       "ammo_556": [
         15,
@@ -1205,6 +1205,28 @@
       "5.7x28": "ammo_57",
       ".50 AE": "ammo_50ae",
       ".357 Magnum": "ammo_357"
+    },
+    "premium": {
+      "5.56x45": [
+        "ammo_556_ap",
+        "ammo_556_tracer",
+        "ammo_556_sp"
+      ],
+      "7.62x51": [
+        "ammo_762_ap",
+        "ammo_762_tracer"
+      ],
+      "9x19": [
+        "ammo_9mm_ap",
+        "ammo_9mm_hp"
+      ],
+      "5.7x28": [
+        "ammo_57_ap"
+      ],
+      ".50 AE": [],
+      ".357 Magnum": [
+        "ammo_357_jsp"
+      ]
     }
   },
   "reward_loot": {

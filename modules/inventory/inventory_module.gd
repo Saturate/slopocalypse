@@ -759,6 +759,14 @@ func _on_player_spawned(p: Dictionary) -> void:
 		var npc: bool = p.get("npc", false)
 		# A soldier's faction may say what it wears (#343).
 		_wear(grid, p.get("gear", _data.get("npc_gear", {})) if npc else _data.get("starting_gear", {}))
+		# A soldier's gun carries its loadout (#564): the mix its spawn rolled, on the item so
+		# a picked-up gun holds it. Set before `_check_slots` arms the gun with it.
+		if npc and p.has("rounds"):
+			var gun := slot_item(peer, "primary")
+			if not gun.is_empty():
+				var data: Dictionary = (gun.get("data", {}) as Dictionary).duplicate(true)
+				data["rounds"] = p["rounds"]
+				_item_data[int(gun["uid"])] = data
 		if npc:
 			_fill(grid, _roll_loot(), [], "npc")
 		else:

@@ -227,6 +227,7 @@ func _plan_squad(size: int, centre: Variant = null) -> Array[Dictionary]:
 			info["gear"] = marksman
 		elif i == size - 1 and not gunner.is_empty():
 			info["gear"] = gunner
+		info["rounds"] = _roll_rounds(_gun_item(info_of, info), faction, info["position"])
 		out.append(info)
 	return out
 
@@ -257,6 +258,57 @@ static func _worn_by(faction: Dictionary, role: String) -> Dictionary:
 	return gear
 
 
+## The rounds a soldier at `at` of `faction` carrying `gun_item` loads (#564): one entry per
+## magazine slot, each the calibre's plain round or, the deeper from the camp and the more
+## regular the faction, a random premium one at the data's odds.
+func _roll_rounds(gun_item: String, faction: String, at: Vector3) -> Array:
+	var out: Array = []
+	var loadout := _gun_loadout(gun_item)
+	var calibre := str(loadout["calibre"])
+	var magazine := int(loadout["magazine"])
+	if calibre.is_empty() or magazine <= 0:
+		return out
+	var plain := HitscanWeapon.plain_round_of(calibre)
+	if plain.is_empty():
+		return out
+	var premium: Array = HitscanWeapon.premium_rounds_of(calibre)
+	var chance := _premium_chance(faction, at)
+	for i in magazine:
+		if not premium.is_empty() and _rng.randf() < chance:
+			out.append(str(premium[_rng.randi() % premium.size()]))
+		else:
+			out.append(plain)
+	return out
+
+
+## The odds a soldier's round is a premium one: the band for its distance from the players'
+## camp plus its faction's offset, clamped to 0..1.
+func _premium_chance(faction: String, at: Vector3) -> float:
+	var mix: Dictionary = config.get("round_mix", {})
+	var distance := 0.0 if _camp == null else _camp.distance(at)
+	var share := 0.0
+	for band: Array in mix.get("bands", []):
+		if distance <= float(band[0]):
+			share = float(band[1])
+			break
+	var offset := float((mix.get("faction_offset", {}) as Dictionary).get(faction, 0.0))
+	return clampf(share + offset, 0.0, 1.0)
+
+
+## The gun a soldier in `info` (of `faction_info`) carries, from its gear's primary slot.
+static func _gun_item(faction_info: Dictionary, info: Dictionary) -> String:
+	var gear: Dictionary = info.get("gear", faction_info.get("gear", {}))
+	return str(gear.get("primary", ""))
+
+
+## The gun `gun_item` as carried: its calibre and magazine capacity, from the weapons module.
+func _gun_loadout(gun_item: String) -> Dictionary:
+	var api := get_tree().get_first_node_in_group(&"weapons_api")
+	if api == null or gun_item.is_empty():
+		return {"calibre": "", "magazine": 0}
+	return api.call(&"gun_loadout", gun_item)
+
+
 func _spawn_one(info: Dictionary) -> Node:
 	_spawned += 1
 	info["index"] = _spawned
@@ -272,12 +324,15 @@ func _factions() -> Node:
 ## back to its post or route.
 func server_spawn_guard(at: Vector3, yaw: float, route: Array = [], faction := "") -> Node:
 	_spawned += 1
+	var api := _factions()
 	if faction.is_empty():
-		var api := _factions()
 		faction = str(api.call(&"guard_faction")) if api != null else ""
+	var info := {"index": _spawned, "position": at + Vector3.UP * 0.3, "home": at, "post_yaw": yaw, "route": route, "faction": faction}
+	var faction_info: Dictionary = api.call(&"info", faction) if api != null else {}
+	info["rounds"] = _roll_rounds(_gun_item(faction_info, info), faction, at)
 	# Exactly there: posts are on floors the caller knows, and a probe from above would put a
 	# guard meant to stand inside a building on its roof.
-	return _spawner.spawn({"index": _spawned, "position": at + Vector3.UP * 0.3, "home": at, "post_yaw": yaw, "route": route, "faction": faction})
+	return _spawner.spawn(info)
 
 
 ## Server: an unarmed civilian at `at` (#342), strolling near there and running to the
@@ -357,6 +412,9 @@ func _set_up(enemy: PlayerController, home: Vector3, info: Dictionary = {}) -> v
 	# A squad's marksman or gunner wears their own.
 	if info.has("gear"):
 		spawned["gear"] = info["gear"]
+	# The loadout the server rolled for this soldier (#564), on its gun when it is looted.
+	if info.has("rounds"):
+		spawned["rounds"] = info["rounds"]
 	EventBus.publish(&"player.spawned", spawned)
 	if multiplayer.is_server():
 		health.died.connect(_server_died.bind(enemy))
