@@ -297,7 +297,7 @@ func test_rounds_go_through_planks_and_glass_but_not_brick_or_concrete() -> void
 		var local: Vector3 = case[1]
 		var point := b.global_transform * Vector3(w / 2.0, local.y, 0.0)
 		var inward := -b.global_transform.basis.x
-		var exit := b.bullet_exit(point, inward, 25.0)
+		var exit := b.bullet_exit(point, inward, 25.0, 20.0)
 		var label := "%s at %.2f m" % [case[0], local.y]
 		if float(case[2]) == 0.0:
 			assert_bool(exit.is_empty()).override_failure_message(label + " should stop it").is_true()
@@ -314,11 +314,11 @@ func test_a_round_into_a_hole_carries_on_whole() -> void:
 	var w := float(b.spec["width"])
 	var point := b.global_transform * Vector3(w / 2.0, 0.6, 0.0)
 	var inward := -b.global_transform.basis.x
-	assert_bool(b.bullet_exit(point, inward, 25.0).is_empty()).is_true()
+	assert_bool(b.bullet_exit(point, inward, 25.0, 20.0).is_empty()).is_true()
 	var model: VoxelModel = b.get(&"_model")
 	var local := b.global_transform.affine_inverse() * point
 	model.carve_box(local - Vector3(0.6, 0.3, 0.3), local + Vector3(0.1, 0.3, 0.3))
-	assert_float(float(b.bullet_exit(point, inward, 25.0).get("scale", 0.0))).is_equal(1.0)
+	assert_float(float(b.bullet_exit(point, inward, 25.0, 20.0).get("scale", 0.0))).is_equal(1.0)
 
 
 ## A building whose right-hand window has `glass` panes, and that pane's centre with the way in.
@@ -346,7 +346,7 @@ func test_a_window_pane_goes_on_the_first_round_and_leaves_its_frame() -> void:
 	b.break_panes([pane], false)
 	assert_bool(b.is_pane_broken(pane)).is_true()
 	# The glass is gone, so the next round flies on through the opening.
-	assert_float(float(b.bullet_exit(c[1], c[2], 25.0).get("scale", 0.0))).is_equal(1.0)
+	assert_float(float(b.bullet_exit(c[1], c[2], 25.0, 20.0).get("scale", 0.0))).is_equal(1.0)
 	var frame := b.global_transform * Vector3(float(b.spec["width"]) / 2.0, MissionBuilding.SLAB + VoxShed.WINDOW_SILL - 0.07, 0.0)
 	assert_str(str(b.struck_rules(frame, c[2])["name"])).is_equal("wood")
 
@@ -374,7 +374,7 @@ func test_a_broken_pane_leaves_shards_that_lie_on_the_ground_but_stop_nothing() 
 func test_security_glass_stops_rounds_cracks_and_gives_out_after_twelve() -> void:
 	var c := _pane("security_glass")
 	var b: MissionBuilding = c[0]
-	assert_bool(b.bullet_exit(c[1], c[2], 25.0).is_empty()).is_true()
+	assert_bool(b.bullet_exit(c[1], c[2], 25.0, 20.0).is_empty()).is_true()
 	var model: VoxelModel = b.get(&"_model")
 	var v := b.struck_voxel(c[1], c[2])
 	var before := model.colour_at(v)

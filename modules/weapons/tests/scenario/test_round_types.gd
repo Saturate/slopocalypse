@@ -8,6 +8,7 @@ extends GdUnitTestSuite
 const PLAYER := "res://modules/player/scenes/player.tscn"
 const INVENTORY := "res://modules/inventory/inventory_module.gd"
 const WEAPONS := "res://modules/weapons/weapons_module.gd"
+const WALL := "res://modules/weapons/tests/scenario/pass_through_wall.gd"
 const PEER := 93
 
 var _inventory: Node
@@ -70,6 +71,28 @@ func _fire_away() -> void:
 	gun.server_fire(Vector3(0.0, 100.0, 0.0), Vector3.UP)
 
 
+## A stand-in wall across the line of fire at z=-5, with the given `resistance`.
+func _wall(resistance: float) -> StaticBody3D:
+	var wall: StaticBody3D = auto_free(StaticBody3D.new())
+	wall.set_script(load(WALL))
+	wall.set("resistance", resistance)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(4.0, 4.0, 0.2)
+	shape.shape = box
+	wall.add_child(shape)
+	add_child(wall)
+	wall.global_position = Vector3(0.0, 1.5, -5.0)
+	return wall
+
+
+## One shot straight ahead, at the wall.
+func _fire_at_wall() -> void:
+	var gun := _gun()
+	gun.rules.tick(1.0)
+	gun.server_fire(Vector3(0.0, 1.65, 0.0), Vector3.FORWARD)
+
+
 func test_the_damage_comes_from_the_round_fired() -> void:
 	_load(["ammo_556"])
 	_fire_away()
@@ -110,3 +133,20 @@ func test_the_barrel_factor_scales_the_round() -> void:
 	_load(["ammo_556", "ammo_556", "ammo_556"])
 	_fire_away()
 	assert_float(_shots[0]["round_damage"]).is_equal(float(HitscanWeapon.round_data("ammo_556")["damage"]) * float(gun.stats["damage"]))
+
+
+func test_a_round_stops_where_its_penetration_does_not_beat_the_wall() -> void:
+	# A wall of resistance 30: the 5.56 FMJ (penetration 20) stops at it, the 5.56 AP
+	# (45) goes on through. The same wall, decided by the round's penetration.
+	_wall(30.0)
+	await get_tree().physics_frame  # let the wall register in the physics space
+	_load(["ammo_556"])
+	_shots.clear()
+	_fire_at_wall()
+	assert_int(_shots.size()).override_failure_message("the FMJ stops at the wall").is_equal(1)
+	_load(["ammo_556_ap"])
+	_shots.clear()
+	_fire_at_wall()
+	# The AP goes on: a second stretch, from the wall's far side, marked `through`.
+	assert_int(_shots.size()).override_failure_message("the AP goes on through").is_equal(2)
+	assert_bool(bool(_shots[1]["through"])).is_true()

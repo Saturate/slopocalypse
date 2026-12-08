@@ -206,10 +206,11 @@ func request_reload() -> void:
 
 
 ## Server only: applies fire rules, traces the shot and damages what it hits. A round can go
-## on through what it hit: anything with `bullet_exit(point, direction, damage)` (a
-## building's plank wall) answers `{exit, scale}` to let it carry on from `exit` with its
-## damage times `scale`, or `{}` to stop it; at most `max_pass_throughs` times
-## (weapons.json). Each stretch of the round's path is replayed as its own `weapon.fired`,
+## on through what it hit: anything with `bullet_exit(point, direction, damage,
+## penetration)` (a building's plank wall) answers `{exit, scale}` to let it carry on from
+## `exit` with its damage times `scale`, or `{}` to stop it; it goes on while its
+## penetration beats each layer it meets, and stops at the first it cannot beat, at a target,
+## or out of range. Each stretch of the round's path is replayed as its own `weapon.fired`,
 ## the ones after the first marked `through`.
 func server_fire(origin: Vector3, direction: Vector3) -> void:
 	# Swimming keeps the weapon out of the water (and out of use); climbing a ladder takes both hands.
@@ -245,13 +246,16 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 		exclude.append(holder.get_rid())
 	var from := origin
 	var damage_scale := 1.0
+	# Marks the stretches after the first as `through` in the replay; not a cap (the round
+	# goes on while its penetration beats each layer).
 	var passes := 0
-	var max_passes := max_pass_throughs()
 	# What the round deals before the pass-through decay: its own damage times the gun's
 	# barrel-length factor, or the gun's own number when it fires no round (the launcher).
 	var base_damage := float(stats["damage"])
+	var penetration := 0.0
 	if not round.is_empty():
 		base_damage = float(round["damage"]) * float(stats["damage"])
+		penetration = float(round.get("penetration", 0.0))
 	while true:
 		# Bullets go through leaves (they only block sight) and stop at anything solid.
 		var query := PhysicsRayQueryParameters3D.create(from, to, PhysicsLayers.BULLETS, exclude)
@@ -291,9 +295,9 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 		for peer in peers:
 			_replay_shot.rpc_id(peer, from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot)
 		NetStats.add(&"rpc/shot", NetStats.size_of([from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot]) * peers.size())
-		if target != null or collider == null or passes >= max_passes or not collider.has_method(&"bullet_exit"):
+		if target != null or collider == null or not collider.has_method(&"bullet_exit"):
 			return
-		var exit: Variant = collider.call(&"bullet_exit", hit_point, dir, carried * damage_scale)
+		var exit: Variant = collider.call(&"bullet_exit", hit_point, dir, carried * damage_scale, penetration)
 		if not exit is Dictionary or (exit as Dictionary).is_empty():
 			return
 		from = exit["exit"]
@@ -331,12 +335,6 @@ func is_moving() -> bool:
 	if holder == null:
 		return false
 	return not holder.grounded() or holder.horizontal_speed() > float(stats["moving_spread_speed"])
-
-
-## How many times one round may go on through something (weapons.json).
-static func max_pass_throughs() -> int:
-	var data: Variant = Data.load_json(CONFIG)
-	return int((data as Dictionary).get("max_pass_throughs", 0)) if data is Dictionary else 0
 
 
 ## The round's numbers (rounds.json), or {} for an id that has none.
