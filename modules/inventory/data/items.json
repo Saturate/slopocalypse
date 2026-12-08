@@ -74,7 +74,15 @@
       "ammo_9mm": 5,
       "ammo_57": 1,
       "ammo_50ae": 1,
-      "ammo_357": 1
+      "ammo_357": 1,
+      "ammo_556_ap": 1,
+      "ammo_556_tracer": 1,
+      "ammo_556_sp": 2,
+      "ammo_762_ap": 1,
+      "ammo_9mm_ap": 1,
+      "ammo_9mm_hp": 1,
+      "ammo_57_ap": 1,
+      "ammo_357_jsp": 1
     }
   },
   "loot": [
@@ -183,7 +191,16 @@
       "ammo_9mm": 5,
       "ammo_57": 2,
       "ammo_50ae": 2,
-      "ammo_357": 2
+      "ammo_357": 2,
+      "ammo_556_ap": 2,
+      "ammo_556_tracer": 2,
+      "ammo_556_sp": 2,
+      "ammo_762_ap": 1,
+      "ammo_762_tracer": 1,
+      "ammo_9mm_ap": 2,
+      "ammo_9mm_hp": 2,
+      "ammo_57_ap": 1,
+      "ammo_357_jsp": 1
     }
   },
   "starting_kit": [
@@ -899,7 +916,8 @@
       "model": "ammo_556",
       "calibre": "5.56x45",
       "stack": 60,
-      "about": "Rifle rounds for the assault rifles. Drag onto a 5.56x45 magazine to load it."
+      "about": "Rifle rounds for the assault rifles. Drag onto a 5.56x45 magazine to load it.",
+      "price": 6
     },
     "ammo_762": {
       "name": "7.62x51 rounds",
@@ -912,7 +930,8 @@
       "model": "ammo_762",
       "calibre": "7.62x51",
       "stack": 60,
-      "about": "Full-power rifle rounds for the bolt rifle and the machine gun's belt."
+      "about": "Full-power rifle rounds for the bolt rifle and the machine gun's belt.",
+      "price": 8
     },
     "ammo_9mm": {
       "name": "9x19 rounds",
@@ -925,7 +944,8 @@
       "model": "ammo_9mm",
       "calibre": "9x19",
       "stack": 50,
-      "about": "Pistol rounds. Drag onto a pistol magazine to load it."
+      "about": "Pistol rounds. Drag onto a pistol magazine to load it.",
+      "price": 4
     },
     "ammo_57": {
       "name": "5.7x28 rounds",
@@ -938,11 +958,12 @@
       "model": "ammo_57",
       "calibre": "5.7x28",
       "stack": 50,
-      "about": "Small, fast rounds for the Five-seveN."
+      "about": "Small, fast rounds for the Five-seveN.",
+      "price": 5
     },
     "ammo_50ae": {
-      "name": ".50 AE rounds",
-      "short": ".50 AE",
+      "name": ".50 AE JHP",
+      "short": ".50 JHP",
       "size": [
         1,
         1
@@ -951,7 +972,8 @@
       "model": "ammo_50ae",
       "calibre": ".50 AE",
       "stack": 50,
-      "about": "Heavy pistol rounds for the Desert Eagle."
+      "about": "Heavy pistol round for the Desert Eagle. Expanding tip: high damage, less penetration than a full metal jacket.",
+      "price": 6
     },
     "ammo_357": {
       "name": ".357 Magnum rounds",
@@ -964,7 +986,134 @@
       "model": "ammo_357",
       "calibre": ".357 Magnum",
       "stack": 50,
-      "about": "Revolver rounds for the Python, loaded one at a time."
+      "about": "Revolver rounds for the Python, loaded one at a time.",
+      "price": 5
+    },
+    "ammo_556_ap": {
+      "name": "5.56x45 AP",
+      "short": "5.56 AP",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "ammo",
+      "model": "ammo_556_ap",
+      "calibre": "5.56x45",
+      "stack": 60,
+      "price": 10,
+      "about": "Armour-piercing rifle round: goes on through what FMJ cannot, for less damage."
+    },
+    "ammo_556_tracer": {
+      "name": "5.56x45 tracer",
+      "short": "5.56 trc",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "ammo",
+      "model": "ammo_556_tracer",
+      "calibre": "5.56x45",
+      "stack": 60,
+      "price": 8,
+      "about": "Rifle round with a burning core: the streak it leaves gives the shooter away."
+    },
+    "ammo_556_sp": {
+      "name": "5.56x45 soft point",
+      "short": "5.56 SP",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "ammo",
+      "model": "ammo_556_sp",
+      "calibre": "5.56x45",
+      "stack": 60,
+      "price": 8,
+      "about": "Expanding rifle round: more damage on flesh, less penetration."
+    },
+    "ammo_762_ap": {
+      "name": "7.62x51 AP",
+      "short": "7.62 AP",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "ammo",
+      "model": "ammo_762_ap",
+      "calibre": "7.62x51",
+      "stack": 60,
+      "price": 14,
+      "about": "Armour-piercing full-power round: punches through sheet metal and brick."
+    },
+    "ammo_762_tracer": {
+      "name": "7.62x51 tracer",
+      "short": "7.62 trc",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "ammo",
+      "model": "ammo_762_tracer",
+      "calibre": "7.62x51",
+      "stack": 60,
+      "price": 12,
+      "about": "Full-power tracer: the streak it leaves gives the shooter away."
+    },
+    "ammo_9mm_ap": {
+      "name": "9x19 AP",
+      "short": "9 AP",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "ammo",
+      "model": "ammo_9mm_ap",
+      "calibre": "9x19",
+      "stack": 50,
+      "price": 7,
+      "about": "Armour-piercing pistol round: goes on through what FMJ cannot, for less damage."
+    },
+    "ammo_9mm_hp": {
+      "name": "9x19 hollow point",
+      "short": "9 HP",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "ammo",
+      "model": "ammo_9mm_hp",
+      "calibre": "9x19",
+      "stack": 50,
+      "price": 7,
+      "about": "Expanding pistol round: more damage on flesh, less penetration."
+    },
+    "ammo_57_ap": {
+      "name": "5.7x28 AP",
+      "short": "5.7 AP",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "ammo",
+      "model": "ammo_57_ap",
+      "calibre": "5.7x28",
+      "stack": 50,
+      "price": 9,
+      "about": "Armour-piercing 5.7 round: high penetration for a pistol."
+    },
+    "ammo_357_jsp": {
+      "name": ".357 Magnum JSP",
+      "short": ".357 JSP",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "ammo",
+      "model": "ammo_357_jsp",
+      "calibre": ".357 Magnum",
+      "stack": 50,
+      "price": 7,
+      "about": "Jacketed soft point revolver round: more damage on flesh, less penetration."
     }
   },
   "ammo": {
@@ -997,6 +1146,42 @@
       "ammo_357": [
         6,
         18
+      ],
+      "ammo_556_ap": [
+        10,
+        30
+      ],
+      "ammo_556_tracer": [
+        10,
+        30
+      ],
+      "ammo_556_sp": [
+        10,
+        30
+      ],
+      "ammo_762_ap": [
+        5,
+        15
+      ],
+      "ammo_762_tracer": [
+        5,
+        15
+      ],
+      "ammo_9mm_ap": [
+        8,
+        24
+      ],
+      "ammo_9mm_hp": [
+        8,
+        24
+      ],
+      "ammo_57_ap": [
+        5,
+        20
+      ],
+      "ammo_357_jsp": [
+        4,
+        12
       ]
     },
     "magazine_fill": {

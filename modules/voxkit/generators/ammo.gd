@@ -59,10 +59,30 @@ func params() -> Array[Dictionary]:
 	]
 
 
-## The calibre index for an ammo item's `model` (`ammo_556`, `ammo_762`, `ammo_9mm`,
-## `ammo_57`, `ammo_50ae`, `ammo_357`, `ammo_12g`), or -1.
-static func calibre_of(model: String) -> int:
-	return ["ammo_556", "ammo_762", "ammo_9mm", "ammo_57", "ammo_50ae", "ammo_357", "ammo_12g"].find(model)
+## The (calibre, round type) an ammo item's `model` names (#564), or (-1, -1). The plain
+## round of a calibre is the bare name (`ammo_556`); the others carry the type
+## (`ammo_556_ap`, `ammo_556_tracer`, `ammo_556_sp`, `ammo_9mm_hp`, `ammo_357_jsp`, ...).
+## The .50 AE's only round is the JHP, so its bare name is one.
+static func round_of(model: String) -> Vector2i:
+	var known := {
+		"ammo_556": Vector2i(0, 0),
+		"ammo_556_ap": Vector2i(0, 1),
+		"ammo_556_tracer": Vector2i(0, 2),
+		"ammo_556_sp": Vector2i(0, 3),
+		"ammo_762": Vector2i(1, 0),
+		"ammo_762_ap": Vector2i(1, 1),
+		"ammo_762_tracer": Vector2i(1, 2),
+		"ammo_9mm": Vector2i(2, 0),
+		"ammo_9mm_ap": Vector2i(2, 1),
+		"ammo_9mm_hp": Vector2i(2, 4),
+		"ammo_57": Vector2i(3, 0),
+		"ammo_57_ap": Vector2i(3, 1),
+		"ammo_50ae": Vector2i(4, 6),
+		"ammo_357": Vector2i(5, 0),
+		"ammo_357_jsp": Vector2i(5, 5),
+		"ammo_12g": Vector2i(6, 0),
+	}
+	return known.get(model, Vector2i(-1, -1))
 
 
 func build(values: Dictionary) -> VoxelModel:
