@@ -548,11 +548,13 @@ func _reload_from(weapon: HitscanWeapon, peer: int, slot: String) -> int:
 	return theirs.size()
 
 
-func _on_fired(_weapon: HitscanWeapon, peer: int, slot: String) -> void:
+## The round that just left the gun (its item id, for the shot's damage and pen), after
+## taking it off the gun item.
+func _on_fired(_weapon: HitscanWeapon, peer: int, slot: String) -> String:
 	var rounds := _gun_rounds(peer, slot).duplicate()
-	if not rounds.is_empty():
-		rounds.pop_back()
+	var fired := str(rounds.pop_back()) if not rounds.is_empty() else ""
 	_set_gun_rounds(peer, slot, rounds, false)
+	return fired
 
 
 func _on_loaded(weapon: HitscanWeapon, n: int, peer: int, slot: String) -> void:

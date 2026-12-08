@@ -72,7 +72,10 @@ func test_hits_a_dummy_straight_ahead() -> void:
 	_player.intent().fire = false
 	await _frames(2)
 	assert_int(_shots.size()).is_equal(1)
-	var damage: float = _rifle.stats["damage"]
+	# The damage comes from the round fired (its calibre's plain one: no inventory here),
+	# times the gun's barrel-length factor.
+	var round: Dictionary = HitscanWeapon.round_data(HitscanWeapon.plain_round_of("5.56x45"))
+	var damage: float = float(round["damage"]) * float(_rifle.stats["damage"])
 	assert_float(_shots[0]["damage"]).is_equal(damage)
 	# What the round carried, beside what it dealt.
 	assert_float(_shots[0]["round_damage"]).is_equal(damage)
@@ -175,7 +178,8 @@ func _one_shot() -> void:
 func test_a_round_goes_through_a_wall_that_lets_it_and_hits_behind_for_less() -> void:
 	_wall(-5.0)
 	await _one_shot()
-	var damage: float = _rifle.stats["damage"]
+	var round: Dictionary = HitscanWeapon.round_data(HitscanWeapon.plain_round_of("5.56x45"))
+	var damage: float = float(round["damage"]) * float(_rifle.stats["damage"])
 	assert_float(_dummy.health().health).is_equal_approx(_dummy.health().max_health - damage * 0.6, 0.001)
 	# Two stretches: up to the wall (the shot), then on from it (the same round, through).
 	assert_int(_shots.size()).is_equal(2)

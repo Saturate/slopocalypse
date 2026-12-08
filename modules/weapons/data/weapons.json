@@ -15,7 +15,7 @@
     "multiplier": 2.0
   },
   "rifle": {
-    "damage": 25.0,
+    "damage": 1.0,
     "rounds_per_minute": 600.0,
     "magazine": 30.0,
     "reload_seconds": 2.2,
