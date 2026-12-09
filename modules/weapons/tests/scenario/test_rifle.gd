@@ -72,7 +72,10 @@ func test_hits_a_dummy_straight_ahead() -> void:
 	_player.intent().fire = false
 	await _frames(2)
 	assert_int(_shots.size()).is_equal(1)
-	var damage: float = _rifle.stats["damage"]
+	# The damage comes from the round fired (its calibre's plain one: no inventory here),
+	# times the gun's barrel-length factor.
+	var round: Dictionary = HitscanWeapon.round_data(HitscanWeapon.plain_round_of("5.56x45"))
+	var damage: float = float(round["damage"]) * float(_rifle.stats["damage"])
 	assert_float(_shots[0]["damage"]).is_equal(damage)
 	# What the round carried, beside what it dealt.
 	assert_float(_shots[0]["round_damage"]).is_equal(damage)
@@ -150,10 +153,12 @@ func test_the_dead_do_not_shoot() -> void:
 	assert_int(_shots.size()).is_equal(0)
 
 
-## A stand-in wall across the line of fire at `z`, between the player and the dummy.
-func _wall(z: float) -> StaticBody3D:
+## A stand-in wall across the line of fire at `z`, between the player and the dummy, with
+## the given `resistance` (a round goes on through when its penetration beats it).
+func _wall(z: float, resistance := 10.0) -> StaticBody3D:
 	var wall: StaticBody3D = auto_free(StaticBody3D.new())
 	wall.set_script(load("res://modules/weapons/tests/scenario/pass_through_wall.gd"))
+	wall.set("resistance", resistance)
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(4.0, 4.0, 0.2)
@@ -172,10 +177,12 @@ func _one_shot() -> void:
 	await _frames(2)
 
 
-func test_a_round_goes_through_a_wall_that_lets_it_and_hits_behind_for_less() -> void:
+func test_a_round_goes_through_a_wall_it_can_penetrate_and_hits_behind_for_less() -> void:
+	# The wall's resistance (10) is below the 5.56 FMJ's penetration (20), so it goes on.
 	_wall(-5.0)
 	await _one_shot()
-	var damage: float = _rifle.stats["damage"]
+	var round: Dictionary = HitscanWeapon.round_data(HitscanWeapon.plain_round_of("5.56x45"))
+	var damage: float = float(round["damage"]) * float(_rifle.stats["damage"])
 	assert_float(_dummy.health().health).is_equal_approx(_dummy.health().max_health - damage * 0.6, 0.001)
 	# Two stretches: up to the wall (the shot), then on from it (the same round, through).
 	assert_int(_shots.size()).is_equal(2)
@@ -183,19 +190,24 @@ func test_a_round_goes_through_a_wall_that_lets_it_and_hits_behind_for_less() ->
 	assert_bool(bool(_shots[1]["through"])).is_true()
 
 
-func test_a_wall_that_stops_rounds_keeps_the_dummy_safe() -> void:
-	var wall := _wall(-5.0)
-	wall.set(&"stops", true)
+func test_a_round_stops_at_a_wall_it_cannot_penetrate() -> void:
+	# The wall's resistance (60) is above the FMJ's penetration (20), so it stops there.
+	_wall(-5.0, 60.0)
 	await _one_shot()
 	assert_float(_dummy.health().health).is_equal(_dummy.health().max_health)
 	assert_int(_shots.size()).is_equal(1)
 
 
-func test_a_round_goes_through_two_walls_at_most() -> void:
-	_wall(-3.0)
-	_wall(-5.0)
-	var third := _wall(-7.0)
+func test_a_round_goes_through_walls_it_beats_and_stops_at_the_first_it_cannot() -> void:
+	# The FMJ (penetration 20) beats the first two walls (resistance 10) and stops at the
+	# third (resistance 60): no fixed cap, just its penetration against each layer.
+	_wall(-3.0, 10.0)
+	_wall(-5.0, 10.0)
+	_wall(-7.0, 60.0)
 	await _one_shot()
-	assert_float(_dummy.health().health).is_equal(_dummy.health().max_health)
-	assert_int(int(third.get(&"asked"))).is_equal(0)
+	# Three stretches: to the first wall, through to the second, through to the third.
 	assert_int(_shots.size()).is_equal(3)
+	assert_bool(bool(_shots[1]["through"])).is_true()
+	assert_bool(bool(_shots[2]["through"])).is_true()
+	# The dummy behind the third wall is safe.
+	assert_float(_dummy.health().health).is_equal(_dummy.health().max_health)

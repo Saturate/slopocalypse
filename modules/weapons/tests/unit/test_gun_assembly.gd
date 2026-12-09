@@ -113,7 +113,11 @@ func test_the_bolt_action_is_a_manual_action_with_a_magnified_scope() -> void:
 	assert_float(stats["magazine"]).is_equal(5.0)
 	assert_float(GunAssembly.cycle_seconds_of(slots, stats)).is_greater(0.0)
 	assert_float(GunAssembly.cycle_seconds_of(GunAssembly.build("ar_standard"), rifle)).is_equal(0.0)
-	assert_float(stats["damage"]).is_greater(float(rifle["damage"]) * 2.0)
+	# Hits harder than the rifle: its round (7.62 FMJ) is more than twice the 5.56's, the
+	# barrels' factors being the same.
+	var bolt_damage := float(stats["damage"]) * float(HitscanWeapon.round_data("ammo_762")["damage"])
+	var rifle_damage := float(rifle["damage"]) * float(HitscanWeapon.round_data("ammo_556")["damage"])
+	assert_float(bolt_damage).is_greater(rifle_damage * 2.0)
 	# Accurate only aimed: its hip spread is wide, its receiver makes aiming tighten it.
 	assert_float(float(GunAssembly.receiver_of(slots).get("ads_spread_multiplier", 1.0))).is_less(0.05)
 	# The long scope magnifies more than any other optic.
@@ -173,8 +177,9 @@ func test_the_machine_gun_is_a_heavy_belt_fed_automatic() -> void:
 	assert_float(GunAssembly.cycle_seconds_of(slots, stats)).is_equal(0.0)
 	assert_float(stats["rounds_per_minute"]).is_between(850.0, 950.0)
 	assert_float(stats["magazine"]).is_equal(100.0)
-	# Hits harder than the rifle, reloads, draws and aims far slower.
-	assert_float(stats["damage"]).is_between(30.0, 35.0)
+	# Hits harder than the rifle (a higher barrel factor, on a round that is already more
+	# powerful than the 5.56), reloads, draws and aims far slower.
+	assert_float(stats["damage"]).is_between(1.2, 1.4)
 	assert_float(stats["damage"]).is_greater(float(rifle["damage"]))
 	assert_float(stats["reload_seconds"]).is_between(5.0, 7.0)
 	assert_float(stats["ads_seconds"]).is_greater(float(rifle["ads_seconds"]) * 2.0)
@@ -246,12 +251,17 @@ func test_the_pistols_play_their_roles() -> void:
 	var python := _stats("python_standard")
 	var feel: Dictionary = Data.load_json(HitscanWeapon.CONFIG)["rifle"]
 	var parts := GunAssembly.catalogue()
+	# What a body shot deals: the round's damage times the barrel's factor.
+	var eagle_damage := float(eagle["damage"]) * float(HitscanWeapon.round_data("ammo_50ae")["damage"])
+	var python_damage := float(python["damage"]) * float(HitscanWeapon.round_data("ammo_357")["damage"])
+	var fn_damage := float(fn["damage"]) * float(HitscanWeapon.round_data("ammo_57")["damage"])
+	var pistol_damage := float(pistol["damage"]) * float(HitscanWeapon.round_data("ammo_9mm")["damage"])
 	# Soldiers have 100 health: the .50 drops one in two body shots, the .357 in three.
-	assert_float(eagle["damage"]).is_greater_equal(50.0)
-	assert_float(python["damage"] * 2.0).is_less(100.0)
-	assert_float(python["damage"] * 3.0).is_greater_equal(100.0)
+	assert_float(eagle_damage).is_greater_equal(50.0)
+	assert_float(python_damage * 2.0).is_less(100.0)
+	assert_float(python_damage * 3.0).is_greater_equal(100.0)
 	# The 5.7 hits light, fires fast and holds the most; quick to draw and to recover.
-	assert_float(fn["damage"]).is_less(pistol["damage"])
+	assert_float(fn_damage).is_less(pistol_damage)
 	assert_float(fn["rounds_per_minute"]).is_greater(pistol["rounds_per_minute"])
 	assert_float(fn["magazine"]).is_greater(pistol["magazine"])
 	assert_float(float(parts["rcv_fn57"]["draw_seconds"])).is_less(float(feel["draw_seconds"]))

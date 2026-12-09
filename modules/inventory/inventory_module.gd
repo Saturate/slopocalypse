@@ -145,10 +145,10 @@ func item_model(item: String) -> Node3D:
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = VoxGenerator.to_mesh(VoxGear.new().build({"kind": kind, "seed": 1}))
 		return mesh
-	var calibre := VoxAmmo.calibre_of(own)
-	if calibre >= 0:
+	var round := VoxAmmo.round_of(own)
+	if round.x >= 0:
 		var box := MeshInstance3D.new()
-		box.mesh = VoxGenerator.to_mesh(VoxAmmo.new().build({"calibre": calibre, "type": 0, "seed": 1}))
+		box.mesh = VoxGenerator.to_mesh(VoxAmmo.new().build({"calibre": round.x, "type": round.y, "seed": 1}))
 		return box
 	var ask := {"item": item, "model": null}
 	EventBus.publish(&"inventory.item_model", ask)
@@ -373,6 +373,11 @@ func calibre_of(item: String) -> String:
 ## Everywhere: how many rounds a magazine holds, or 0 for anything that is not one.
 func capacity_of(item: String) -> int:
 	return int(item_info(item).get("capacity", 0))
+
+
+## Everywhere: the item's own price (the trader's box price for rounds), 0 for none.
+func price_of(item: String) -> int:
+	return int(item_info(item).get("price", 0))
 
 
 ## Server: what a freshly found `item` comes with, by where it was found (`source`: "loot"
@@ -754,6 +759,14 @@ func _on_player_spawned(p: Dictionary) -> void:
 		var npc: bool = p.get("npc", false)
 		# A soldier's faction may say what it wears (#343).
 		_wear(grid, p.get("gear", _data.get("npc_gear", {})) if npc else _data.get("starting_gear", {}))
+		# A soldier's gun carries its loadout (#564): the mix its spawn rolled, on the item so
+		# a picked-up gun holds it. Set before `_check_slots` arms the gun with it.
+		if npc and p.has("rounds"):
+			var gun := slot_item(peer, "primary")
+			if not gun.is_empty():
+				var data: Dictionary = (gun.get("data", {}) as Dictionary).duplicate(true)
+				data["rounds"] = p["rounds"]
+				_item_data[int(gun["uid"])] = data
 		if npc:
 			_fill(grid, _roll_loot(), [], "npc")
 		else:
@@ -807,7 +820,7 @@ func _make_loot(data: Variant) -> Node:
 	loot.rotation.y = float(int(info["index"]) * 37 % 360) * PI / 180.0
 	# Gear with its own model lies on the ground as that model.
 	var own_model := str(def.get("model", ""))
-	if DisplayServer.get_name() != "headless" and (VoxGear.kind_of(own_model) >= 0 or VoxAmmo.calibre_of(own_model) >= 0):
+	if DisplayServer.get_name() != "headless" and (VoxGear.kind_of(own_model) >= 0 or VoxAmmo.round_of(own_model).x >= 0):
 		var model := item_model(item)
 		if model != null:
 			loot.set_visual(model)

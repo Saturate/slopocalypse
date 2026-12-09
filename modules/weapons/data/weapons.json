@@ -15,7 +15,7 @@
     "multiplier": 2.0
   },
   "rifle": {
-    "damage": 25.0,
+    "damage": 1.0,
     "rounds_per_minute": 600.0,
     "magazine": 30.0,
     "reload_seconds": 2.2,
@@ -36,7 +36,6 @@
     "ads_zoom": 1.25,
     "draw_seconds": 0.35
   },
-  "max_pass_throughs": 2,
   "charge": {
     "fuse_seconds": 1.5,
     "radius": 3.0,

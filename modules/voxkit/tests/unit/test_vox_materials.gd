@@ -57,6 +57,22 @@ func test_wall_choice_and_panes_follow_the_parameters() -> void:
 	assert_str(_name_at(_shed(0, 1), Vector3(-W / 2 + 0.1, 1.5, 0))).is_equal("security_glass")
 
 
+func test_every_material_has_a_resistance_in_range() -> void:
+	for m in VoxMaterials.all():
+		assert_float(float(m["resistance"])).override_failure_message(str(m["name"])).is_between(0.0, 60.0)
+
+
+func test_the_resistance_orders_the_materials_by_how_tough_they_are() -> void:
+	# A round goes on through a material when its penetration beats its resistance. Window
+	# glass gives way to every round, concrete to none, and security glass sits between a
+	# 5.56 FMJ (penetration 20) and a 5.56 AP (45): the FMJ stops, the AP goes on.
+	assert_float(float(VoxMaterials.named("window_glass")["resistance"])).is_less(8.0)
+	assert_float(float(VoxMaterials.named("concrete")["resistance"])).is_greater(50.0)
+	var security := float(VoxMaterials.named("security_glass")["resistance"])
+	assert_bool(20.0 > security).override_failure_message("the FMJ should stop at security glass").is_false()
+	assert_bool(45.0 > security).override_failure_message("the AP should go on through security glass").is_true()
+
+
 func test_an_entry_missing_a_field_is_rejected() -> void:
 	var entry := (VoxMaterials.named("wood") as Dictionary).duplicate()
 	entry.erase("pass")

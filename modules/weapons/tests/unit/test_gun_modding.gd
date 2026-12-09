@@ -81,7 +81,8 @@ func test_a_gun_lists_its_damage_fire_rate_and_magazine() -> void:
 	var rows := GunModding.gun_detail_rows(GunAssembly.build("ar_standard"))
 	assert_array(_labels(rows)).contains(["Damage", "Fire rate", "Magazine"])
 	var damage := rows.filter(func(r: Dictionary) -> bool: return str(r["label"]) == "Damage")
-	assert_str(str(damage[0]["value"])).is_equal("25")
+	# The barrel-length factor: the round's own damage (rounds.json) times this.
+	assert_str(str(damage[0]["value"])).is_equal("%.2fx" % 1.0)
 
 
 func test_a_gun_shows_the_calibre_it_fires() -> void:

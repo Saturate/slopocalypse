@@ -4,3 +4,4 @@
 
 [node name="Rifle" type="Node3D" unique_id=235285879]
 script = ExtResource("1_07qtp")
+calibre = "5.56x45"

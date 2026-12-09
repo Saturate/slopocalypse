@@ -13,6 +13,7 @@ const FIELDS := {
 	"min_bullet_damage": TYPE_FLOAT,
 	"hole": TYPE_FLOAT,
 	"pass": TYPE_FLOAT,
+	"resistance": TYPE_FLOAT,
 	"thickness_max": TYPE_FLOAT,
 	"breaks_whole": TYPE_BOOL,
 	"hits_to_break": TYPE_FLOAT,

@@ -15,8 +15,8 @@ func _ready() -> void:
 	set_meta(&"surface_sounds", true)
 
 
-func bullet_exit(point: Vector3, direction: Vector3, damage: float) -> Dictionary:
-	return building.bullet_exit(point, direction, damage) if is_instance_valid(building) else {}
+func bullet_exit(point: Vector3, direction: Vector3, damage: float, penetration: float) -> Dictionary:
+	return building.bullet_exit(point, direction, damage, penetration) if is_instance_valid(building) else {}
 
 
 ## The chance (0..1) this pane stops one look through it: its cracks.

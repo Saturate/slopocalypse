@@ -7,6 +7,7 @@ extends Node3D
 ## (`WeaponRules`).
 
 const CONFIG := "res://modules/weapons/data/weapons.json"
+const ROUNDS := "res://modules/weapons/data/rounds.json"
 const REQUIRED := {
 	"damage": TYPE_FLOAT,
 	"rounds_per_minute": TYPE_FLOAT,
@@ -57,10 +58,15 @@ var reload_from: Callable
 var on_fired: Callable
 ## `on_loaded(weapon, rounds)`: a round-by-round reload loaded this many more.
 var on_loaded: Callable
-## The calibre the gun fires ("" for none, the launcher), from its receiver.
-var calibre := ""
+## The calibre the gun fires ("" for none, the launcher), from its receiver; the bare rifle
+## scene is a 5.56 gun, so it carries that default for tests that skip the weapons module.
+@export var calibre := ""
+## Round item ids an uncounted gun cycles through as it fires (a soldier's load, last first);
+## empty when the gun's rounds are counted on its item or it fires nothing (the launcher).
+var round_mix: Array = []
 
 var _recoil_rng := RandomNumberGenerator.new()
+var _mix_i := -1
 ## On a client, the server's word on this gun's magazine; the rules only run on the server.
 var _synced_ammo := -1
 var _synced_reloading := false
@@ -200,10 +206,11 @@ func request_reload() -> void:
 
 
 ## Server only: applies fire rules, traces the shot and damages what it hits. A round can go
-## on through what it hit: anything with `bullet_exit(point, direction, damage)` (a
-## building's plank wall) answers `{exit, scale}` to let it carry on from `exit` with its
-## damage times `scale`, or `{}` to stop it; at most `max_pass_throughs` times
-## (weapons.json). Each stretch of the round's path is replayed as its own `weapon.fired`,
+## on through what it hit: anything with `bullet_exit(point, direction, damage,
+## penetration)` (a building's plank wall) answers `{exit, scale}` to let it carry on from
+## `exit` with its damage times `scale`, or `{}` to stop it; it goes on while its
+## penetration beats each layer it meets, and stops at the first it cannot beat, at a target,
+## or out of range. Each stretch of the round's path is replayed as its own `weapon.fired`,
 ## the ones after the first marked `through`.
 func server_fire(origin: Vector3, direction: Vector3) -> void:
 	# Swimming keeps the weapon out of the water (and out of use); climbing a ladder takes both hands.
@@ -211,8 +218,21 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 		return
 	if not rules.try_fire():
 		return
+	var round_id := ""
 	if on_fired.is_valid():
-		on_fired.call(self)
+		round_id = str(on_fired.call(self))
+	elif not round_mix.is_empty():
+		# The mix is a magazine: the last one fires first, and it cycles (the gun is
+		# uncounted, so it never runs dry).
+		_mix_i -= 1
+		if _mix_i < 0:
+			_mix_i = round_mix.size() - 1
+		round_id = str(round_mix[_mix_i])
+	var round := round_data(round_id)
+	if round.is_empty() and not calibre.is_empty():
+		# A gun that fires without a counted magazine (a soldier's, until it carries its own
+		# load) shoots its calibre's plain round.
+		round = round_data(plain_round_of(calibre))
 	# The roll is seeded in the rules; how the holder stands only scales it, so it stays a
 	# pure function of the seed and the synced intent.
 	var spread := rules.last_spread() * spread_scale(holder != null and holder.intent().aim, is_braced(), is_moving())
@@ -226,8 +246,18 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 		exclude.append(holder.get_rid())
 	var from := origin
 	var damage_scale := 1.0
+	# Marks the stretches after the first as `through` in the replay; not a cap (the round
+	# goes on while its penetration beats each layer).
 	var passes := 0
-	var max_passes := max_pass_throughs()
+	# What the round deals before the pass-through decay: its own damage times the gun's
+	# barrel-length factor, or the gun's own number when it fires no round (the launcher).
+	var base_damage := float(stats["damage"])
+	var penetration := 0.0
+	var tracer := false
+	if not round.is_empty():
+		base_damage = float(round["damage"]) * float(stats["damage"])
+		penetration = float(round.get("penetration", 0.0))
+		tracer = bool(round.get("tracer", false))
 	while true:
 		# Bullets go through leaves (they only block sight) and stop at anything solid.
 		var query := PhysicsRayQueryParameters3D.create(from, to, PhysicsLayers.BULLETS, exclude)
@@ -238,6 +268,7 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 		var headshot := false
 		var target: Node = null
 		var collider: Object = null
+		var carried := base_damage
 		if not hit.is_empty():
 			hit_point = hit["position"]
 			collider = hit["collider"]
@@ -248,7 +279,10 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 			if health != null:
 				target = health.get_parent()
 				headshot = is_headshot(target, hit_point)
-				damage = health.server_apply_damage(_damage_for(target, headshot, health) * damage_scale, holder)
+				if not round.is_empty() and _recoil_rng.randf() < float(round.get("fragment_chance", 0.0)):
+					# A fragmenting round on flesh: the data's multiplier on top.
+					carried *= fragment_multiplier()
+				damage = health.server_apply_damage(_damage_for(target, headshot, health, carried) * damage_scale, holder)
 				if damage > 0.0 and health.is_dead() and headshot:
 					# Server-local: a kill through the head, for kill stats.
 					EventBus.publish(&"weapon.headshot_kill", {"holder": holder, "target": target})
@@ -257,15 +291,15 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 		# Decided here; replayed here and on every client that has the shooter, for effects and
 		# craters. A client the shooter isn't sent to (too far away) hasn't got this node.
 		# What the round carried here, before what was left of the target's health cut it short.
-		var round_damage := float(stats["damage"]) * damage_scale
-		_replay_shot(from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot)
+		var round_damage := carried * damage_scale
+		_replay_shot(from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot, tracer)
 		var peers := replay_peers(holder)
 		for peer in peers:
-			_replay_shot.rpc_id(peer, from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot)
-		NetStats.add(&"rpc/shot", NetStats.size_of([from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot]) * peers.size())
-		if target != null or collider == null or passes >= max_passes or not collider.has_method(&"bullet_exit"):
+			_replay_shot.rpc_id(peer, from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot, tracer)
+		NetStats.add(&"rpc/shot", NetStats.size_of([from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot, tracer]) * peers.size())
+		if target != null or collider == null or not collider.has_method(&"bullet_exit"):
 			return
-		var exit: Variant = collider.call(&"bullet_exit", hit_point, dir, float(stats["damage"]) * damage_scale)
+		var exit: Variant = collider.call(&"bullet_exit", hit_point, dir, carried * damage_scale, penetration)
 		if not exit is Dictionary or (exit as Dictionary).is_empty():
 			return
 		from = exit["exit"]
@@ -305,10 +339,34 @@ func is_moving() -> bool:
 	return not holder.grounded() or holder.horizontal_speed() > float(stats["moving_spread_speed"])
 
 
-## How many times one round may go on through something (weapons.json).
-static func max_pass_throughs() -> int:
-	var data: Variant = Data.load_json(CONFIG)
-	return int((data as Dictionary).get("max_pass_throughs", 0)) if data is Dictionary else 0
+## The round's numbers (rounds.json), or {} for an id that has none.
+static func round_data(round_id: String) -> Dictionary:
+	var data: Variant = Data.load_json(ROUNDS)
+	if data is Dictionary:
+		return ((data as Dictionary).get("rounds", {}) as Dictionary).get(round_id, {})
+	return {}
+
+
+## The plain round of `calibre` (items.json `contents.plain`), or "".
+static func plain_round_of(calibre: String) -> String:
+	var data: Variant = Data.load_json("res://modules/inventory/data/items.json")
+	if data is Dictionary:
+		return str((((data as Dictionary).get("contents", {}) as Dictionary).get("plain", {}) as Dictionary).get(calibre, ""))
+	return ""
+
+
+## The premium rounds of `calibre` (items.json `contents.premium`), the non-plain ones.
+static func premium_rounds_of(calibre: String) -> Array:
+	var data: Variant = Data.load_json("res://modules/inventory/data/items.json")
+	if data is Dictionary:
+		return (((data as Dictionary).get("contents", {}) as Dictionary).get("premium", {}) as Dictionary).get(calibre, [])
+	return []
+
+
+## What a fragmenting flesh hit multiplies the round's damage by (rounds.json).
+static func fragment_multiplier() -> float:
+	var data: Variant = Data.load_json(ROUNDS)
+	return float((data as Dictionary).get("fragment_multiplier", 1.5)) if data is Dictionary else 1.5
 
 
 ## Runs on the server and every client: publishes `weapon.fired` locally (tracers, hit
@@ -317,8 +375,9 @@ static func max_pass_throughs() -> int:
 ## there's no new shot to hear, flash or kick. `cycles`: the bolt is worked after this shot
 ## (a manual action with rounds left). `headshot`: the server judged it a hit on the head, so
 ## clients show it as one without judging it again from their own copy of the body.
+## `tracer`: the round is a tracer, so the stretch draws its streak.
 @rpc("authority", "call_local", "reliable")
-func _replay_shot(origin: Vector3, hit_point: Vector3, damage: float, target_path: String, collider_path: String, through: bool = false, round_damage: float = -1.0, cycles: bool = false, headshot: bool = false) -> void:
+func _replay_shot(origin: Vector3, hit_point: Vector3, damage: float, target_path: String, collider_path: String, through: bool = false, round_damage: float = -1.0, cycles: bool = false, headshot: bool = false, tracer: bool = false) -> void:
 	var target: Node = get_node_or_null(target_path) if not target_path.is_empty() else null
 	var collider: Node = get_node_or_null(collider_path) if not collider_path.is_empty() else null
 	if not through:
@@ -326,21 +385,21 @@ func _replay_shot(origin: Vector3, hit_point: Vector3, damage: float, target_pat
 	# `collider` lets other modules react to what was hit (the world digs into terrain).
 	# `damage` is what the hit dealt; `round_damage` what the round carried (gore judges a
 	# killing shot by it, not by the health that happened to be left), -1 when not sent.
-	EventBus.publish(&"weapon.fired", {"weapon": self, "holder": holder, "from": origin, "to": hit_point, "target": target, "collider": collider, "damage": damage, "through": through, "round_damage": round_damage, "cycles": cycles, "headshot": headshot})
+	EventBus.publish(&"weapon.fired", {"weapon": self, "holder": holder, "from": origin, "to": hit_point, "target": target, "collider": collider, "damage": damage, "through": through, "round_damage": round_damage, "cycles": cycles, "headshot": headshot, "tracer": tracer})
 
 
-## A shot's damage: the gun's, unless it hit the head. Headshots kill the teams listed in
-## weapons.json `headshot.kills` outright (guards, for now: no helmets yet) and multiply
-## the damage for everyone else.
-func _damage_for(target: Node, headshot: bool, health: HealthComponent) -> float:
-	var damage: float = stats["damage"]
+## A shot's damage: `base` (the round's damage times the gun's factor, the fragmenting roll
+## already in), unless it hit the head. Headshots kill the teams listed in weapons.json
+## `headshot.kills` outright (guards, for now: no helmets yet) and multiply the damage for
+## everyone else.
+func _damage_for(target: Node, headshot: bool, health: HealthComponent, base: float) -> float:
 	if not headshot:
-		return damage
+		return base
 	var data: Variant = Data.load_json(CONFIG)
 	var rules_cfg: Dictionary = (data as Dictionary).get("headshot", {}) if data is Dictionary else {}
 	if team_of(target) in (rules_cfg.get("kills", []) as Array):
-		return maxf(health.health, damage)
-	return damage * float(rules_cfg.get("multiplier", 1.0))
+		return maxf(health.health, base)
+	return base * float(rules_cfg.get("multiplier", 1.0))
 
 
 ## True when `point` is on the body's head as it is drawn (HeadHitbox), not on an arm or a

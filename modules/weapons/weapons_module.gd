@@ -167,6 +167,25 @@ static func build_of_item(item: String, data: Dictionary) -> Dictionary:
 	return default_build(str(GUN_ITEMS.get(item, "primary")))
 
 
+## The gun `item` as carried: its receiver's calibre and the capacity of the magazine in its
+## build ({calibre, magazine}, magazine 0 when it has none: a launcher, or a revolver that
+## loads loose rounds).
+func gun_loadout(item: String) -> Dictionary:
+	var build := build_of_item(item, {})
+	if build.is_empty():
+		return {"calibre": "", "magazine": 0}
+	var calibre := str(GunAssembly.receiver_of(build).get("calibre", ""))
+	var magazine := 0
+	var inv := inventory()
+	if inv != null:
+		for slot in build:
+			var part := str(build[slot])
+			if _is_magazine(part):
+				magazine = int(inv.call(&"capacity_of", part))
+				break
+	return {"calibre": calibre, "magazine": magazine}
+
+
 ## Server: the gun in a player's gear slot changed: arm them with it (its own build) or, for
 ## an empty slot, take that gun away. Everyone hears it.
 func _on_slot_changed(p: Dictionary) -> void:
@@ -548,11 +567,13 @@ func _reload_from(weapon: HitscanWeapon, peer: int, slot: String) -> int:
 	return theirs.size()
 
 
-func _on_fired(_weapon: HitscanWeapon, peer: int, slot: String) -> void:
+## The round that just left the gun (its item id, for the shot's damage and pen), after
+## taking it off the gun item.
+func _on_fired(_weapon: HitscanWeapon, peer: int, slot: String) -> String:
 	var rounds := _gun_rounds(peer, slot).duplicate()
-	if not rounds.is_empty():
-		rounds.pop_back()
+	var fired := str(rounds.pop_back()) if not rounds.is_empty() else ""
 	_set_gun_rounds(peer, slot, rounds, false)
+	return fired
 
 
 func _on_loaded(weapon: HitscanWeapon, n: int, peer: int, slot: String) -> void:
@@ -673,8 +694,11 @@ func _equip(player: PlayerController, slots: Dictionary) -> void:
 		_stop_ticking(weapon)
 	elif _counts_rounds(player, weapon):
 		_feed(player, slot, weapon, old != null)
-	elif old != null:
-		weapon.rules.start_empty_reload()
+	else:
+		# A soldier's gun cycles the loadout on its item (#564); a swap starts an empty reload.
+		weapon.round_mix = _gun_rounds(int(player.get_meta(&"peer_id", 1)), slot)
+		if old != null:
+			weapon.rules.start_empty_reload()
 	weapon.active = drawn_slot(player) == slot
 	if weapon.active:
 		_hold(player, slot)
