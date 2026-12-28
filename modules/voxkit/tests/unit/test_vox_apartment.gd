@@ -394,6 +394,25 @@ func test_windows_a_neighbour_stands_against_are_left_out_up_to_its_height() -> 
 		assert_bool(_has_glass(after, Vector3(x - 0.3, y, -z), glass)).is_true()
 
 
+func test_a_neighbour_at_the_right_end_covers_stairs_and_balcony_doors_too() -> void:
+	var open := {"elevators": 0.0, "stairwells": 1.0, "floors": 4.0, "balconies": 3.0}
+	var plan := _gen.layout(open)
+	var glass := VoxMaterials.index_of("window_glass")
+	# Wide enough to reach past the stairwell in the middle, not to the left flat's window.
+	var after := _gen.build(open.merged({"covered_width": float(plan["length"]) / 2.0 + 1.0, "covered_right": 2.0}))
+	var z := float(plan["depth"]) / 2.0 - float(plan["wall"]) / 2.0
+	var flats: Array = plan["flats"]
+	var levels: Array = plan["levels"]
+	var door := VoxApartment.window_x(flats[1], 2, VoxApartment.balcony_window(1, 2))
+	for storey in 4:
+		var level := float(levels[storey])
+		assert_bool(_has_glass(after, Vector3(door - 0.3, level + 1.5, z), glass)).is_equal(storey >= 2)
+		assert_bool(_has_glass(after, Vector3(VoxApartment.window_x(flats[1], 2, 1) - 0.3, level + 1.2, z), glass)).is_equal(storey >= 2)
+		assert_bool(_has_glass(after, Vector3(VoxApartment.window_x(flats[0], 2, 0) - 0.3, level + 1.2, z), glass)).is_true()
+		if storey < 3:
+			assert_bool(_has_glass(after, Vector3(0.0, level + VoxApartment.STAIR_WINDOW_SILL + 0.6, z), glass)).is_equal(storey >= 2)
+
+
 func _has_glass(model: VoxelModel, at: Vector3, glass: int) -> bool:
 	for step: float in [-0.15, 0.0, 0.15]:
 		if model.material_at(at + Vector3(0.0, 0.0, step)) == glass:
