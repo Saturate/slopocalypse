@@ -79,9 +79,8 @@ func light_basis() -> Basis:
 
 
 ## How the world looks at this hour: colours and numbers blended between the two nearest
-## keys, wrapping past midnight.
-func look() -> Dictionary:
-	var keys: Array = config["keys"]
+## keys, wrapping past midnight. `keys`: other keys than the clock's own (a lighting look's).
+func look(keys: Array = config["keys"]) -> Dictionary:
 	var after := 0
 	while after < keys.size() and float((keys[after] as Dictionary)["hour"]) <= hour:
 		after += 1
