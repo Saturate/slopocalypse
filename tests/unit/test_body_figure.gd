@@ -63,3 +63,35 @@ func test_every_condition_has_a_sign_of_its_own_inside_its_square() -> void:
 			assert_array(Geometry2D.triangulate_polygon(shape)).override_failure_message("%s has an outline that cannot be filled" % condition).is_not_empty()
 			for point in shape:
 				assert_float(maxf(absf(point.x), absf(point.y))).override_failure_message("%s leaves its square" % condition).is_less_equal(1.0)
+
+
+func test_signs_stand_on_their_parts_side_and_clear_of_its_cross() -> void:
+	for part in BodyFigure.PARTS:
+		var cross := Rect2(BodyFigure.cross_at(part), Vector2.ZERO).grow(BodyFigure.CROSS)
+		for place in BodyFigure.sign_places(part, 3):
+			assert_bool(Rect2(place, Vector2.ZERO).grow(BodyFigure.SIGN_SIZE * 0.5).intersects(cross)).override_failure_message("a sign covers the cross on %s" % part).is_false()
+			var side := signf(_middle(part).x) if absf(_middle(part).x) > 1.0 else 0.0
+			if side != 0.0:
+				assert_float(signf(place.x)).override_failure_message("a sign for %s is on the other side" % part).is_equal(side)
+
+
+func test_every_state_draws_at_any_size_without_an_engine_error() -> void:
+	# The gate fails on an engine error in the log, which is how a shape that can't be filled shows.
+	_figure.custom_minimum_size = Vector2.ZERO
+	for left: float in [1.0, 0.5, 0.000001, 0.0]:
+		for part in BodyFigure.PARTS:
+			_figure.set_part(part, left, false, [ConditionIcons.PAIN, ConditionIcons.FRACTURE])
+		_figure.set_part(BodyFigure.LEFT_LEG, 0.0, true, [ConditionIcons.HEAVY_BLEEDING])
+		for size: Vector2 in [Vector2(300, 420), Vector2(12, 200), Vector2(3, 3), Vector2.ZERO]:
+			_figure.size = size
+			_figure.queue_redraw()
+			await get_tree().process_frame
+			await get_tree().process_frame
+	assert_str(str(_figure.part_at(Vector2.ZERO))).is_empty()
+
+
+func test_setting_a_part_keeps_the_others() -> void:
+	_figure.set_part(BodyFigure.HEAD, 0.5)
+	_figure.set_part(BodyFigure.CHEST, 0.2, false, [ConditionIcons.LIGHT_BLEEDING])
+	assert_float(float((_figure.state[BodyFigure.HEAD] as Dictionary)["left"])).is_equal(0.5)
+	assert_array((_figure.state[BodyFigure.CHEST] as Dictionary)["conditions"]).contains_exactly([ConditionIcons.LIGHT_BLEEDING])

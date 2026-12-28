@@ -6,6 +6,9 @@ extends VoxGenerator
 
 const KINDS: Array[String] = ["Lower arm", "Lower leg"]
 const MODELS: Array[String] = ["limb_arm", "limb_leg"]
+## Whose clothes: a player's, or a soldier's with the default uniform tint (enemies.json).
+const CLOTHS: Array[String] = ["Player", "Soldier"]
+const SOLDIER_TINT := Color(0.75, 0.55, 0.5)
 const SLEEVE := Color(0.3, 0.32, 0.25)
 const TROUSER := Color(0.31, 0.33, 0.27)
 const GLOVE := Color(0.14, 0.13, 0.12)
@@ -25,7 +28,8 @@ func params() -> Array[Dictionary]:
 	return [
 		seed_param(),
 		choice("kind", "Kind", KINDS, 0),
-		voxel_param(0.004, 0.02, 0.008),
+		choice("cloth", "Cloth", CLOTHS, 0),
+		voxel_param(0.004, 0.016, 0.008),
 	]
 
 
@@ -34,26 +38,26 @@ static func kind_of(model: String) -> int:
 	return MODELS.find(model)
 
 
-## `tint` in `values` (a Color, white when left out) multiplies the cloth, as a soldier's
-## uniform tint does on the living body.
+## `tint` in `values` (a Color, instead of the `cloth` choice) multiplies the cloth, glove and
+## boot, as a faction's uniform tint does on the living body; skin and the cut keep theirs.
 func build(values: Dictionary) -> VoxelModel:
 	var p := with_defaults(values)
 	var seed := int(p["seed"])
 	var v: float = p["voxel"]
-	var tint: Color = p.get("tint", Color.WHITE)
+	var tint: Color = p.get("tint", SOLDIER_TINT if int(p["cloth"]) == 1 else Color.WHITE)
 	var m := new_model()
 	if int(p["kind"]) == 0:
 		m.setup(Vector3(0.16, 0.44, 0.16) + Vector3.ONE * v * 4.0, v)
-		_arm(m, seed, SLEEVE * tint)
+		_arm(m, seed, SLEEVE * tint, GLOVE * tint)
 	else:
 		m.setup(Vector3(0.18, 0.5, 0.34) + Vector3.ONE * v * 4.0, v)
-		_leg(m, seed, TROUSER * tint)
+		_leg(m, seed, TROUSER * tint, BOOT * tint)
 	return m
 
 
-func _arm(m: VoxelModel, seed: int, cloth: Color) -> void:
+func _arm(m: VoxelModel, seed: int, cloth: Color, glove: Color) -> void:
 	# A slack hand in a fingerless glove: bare fingers a little apart, and a thumb.
-	m.fill_box(Vector3(-0.044, 0.06, -0.024), Vector3(0.044, 0.11, 0.024), GLOVE.lightened(0.1), 0.05, seed)
+	m.fill_box(Vector3(-0.044, 0.06, -0.024), Vector3(0.044, 0.11, 0.024), glove.lightened(0.1), 0.05, seed)
 	for i in 4:
 		var x := -0.044 + i * 0.024
 		var reach := [0.014, 0.0, 0.004, 0.02][i] as float
@@ -64,10 +68,10 @@ func _arm(m: VoxelModel, seed: int, cloth: Color) -> void:
 	_stump(m, 0.31, 0.046, seed)
 
 
-func _leg(m: VoxelModel, seed: int, cloth: Color) -> void:
+func _leg(m: VoxelModel, seed: int, cloth: Color, boot: Color) -> void:
 	m.fill_box(Vector3(-0.047, 0.0, -0.165), Vector3(0.047, 0.022, 0.08), SOLE, 0.02, seed)
-	m.fill_box(Vector3(-0.044, 0.022, -0.16), Vector3(0.044, 0.085, 0.07), BOOT, 0.06, seed)
-	m.fill_box(Vector3(-0.045, 0.085, -0.055), Vector3(0.045, 0.16, 0.07), BOOT, 0.06, seed)
+	m.fill_box(Vector3(-0.044, 0.022, -0.16), Vector3(0.044, 0.085, 0.07), boot, 0.06, seed)
+	m.fill_box(Vector3(-0.045, 0.085, -0.055), Vector3(0.045, 0.16, 0.07), boot, 0.06, seed)
 	for y: float in [0.075, 0.1, 0.125]:
 		m.fill_box(Vector3(-0.02, y, -0.062), Vector3(0.02, y + 0.008, -0.05), SOLE, 0.0, seed)
 	m.fill_capsule(Vector3(0.0, 0.17, 0.005), Vector3(0.0, 0.36, 0.005), 0.05, 0.066, cloth, 0.07, seed)

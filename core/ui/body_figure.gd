@@ -1,8 +1,8 @@
 class_name BodyFigure
 extends Control
 ## A body seen from the front in seven parts (#572), each showing how it is: sound, hurt,
-## destroyed or gone, with small signs for its conditions beside it. As in a mirror turned
-## round: the body's right arm is on the left of the picture. State is shown by pattern as well as
+## destroyed or gone, with small signs for its conditions beside it. Seen as
+## someone facing you: the body's right arm is on the left of the picture. State is shown by pattern as well as
 ## colour: hurt fills from the bottom up to what is left, destroyed is crossed out, gone is a
 ## dashed outline.
 
@@ -17,9 +17,11 @@ const PARTS: Array[StringName] = [HEAD, CHEST, STOMACH, LEFT_ARM, RIGHT_ARM, LEF
 
 ## The figure's own space: x from -50 to 50 across, y from 0 (crown) to 200 (soles).
 const SPACE := Vector2(100.0, 200.0)
-## Left out of the middle on both sides of the figure for signs, as a share of its width.
+## Extra width for the signs beside the figure, both sides together, as a share of SPACE.
 const SIGN_ROOM := 0.32
 const SIGN_SIZE := 15.0
+## Half the size of the cross over a destroyed part.
+const CROSS := 6.5
 
 const SOUND := Color("7f9a68")
 const HURT := Color("e8b23a")
@@ -31,8 +33,8 @@ const LIT := Color("ece6d6")
 ## Below this share of its health a hurt part turns from yellow to orange.
 const NEARLY_BELOW := 0.4
 
-## Part -> {left: 0 to 1, gone: bool, conditions: Array of ConditionIcons ids}. Parts left out
-## are sound.
+## Part -> {left, gone, conditions}, see `set_part`. Parts left out are sound. Assign a whole new
+## one or use `set_part`: a change made inside it is not drawn.
 var state: Dictionary = {}:
 	set(value):
 		state = value
@@ -49,8 +51,17 @@ func _init() -> void:
 	custom_minimum_size = Vector2(150.0, 200.0)
 
 
+## How `part` is: `left` is its health as a share (0 to 1) of what a sound part has, not of what
+## surgery has left it able to hold; `gone` is a severed limb; `conditions` are ConditionIcons ids.
+func set_part(part: StringName, left: float, gone := false, conditions: Array[StringName] = []) -> void:
+	state[part] = {"left": left, "gone": gone, "conditions": conditions}
+	queue_redraw()
+
+
 ## The part at `point` in this control, or empty.
 func part_at(point: Vector2) -> StringName:
+	if _scale() <= 0.0:
+		return &""
 	var local := _to_figure().affine_inverse() * point
 	for part in PARTS:
 		if Geometry2D.is_point_in_polygon(local, outline(part)):
@@ -105,12 +116,47 @@ static func _signs_at(part: StringName) -> Array[Vector2]:
 	return [Vector2(32, 132), Vector2.DOWN]
 
 
+## The middles of `count` signs for `part`, in the figure's space.
+static func sign_places(part: StringName, count: int) -> Array[Vector2]:
+	var place := _signs_at(part)
+	var out: Array[Vector2] = []
+	for i in count:
+		if place[1] == Vector2.ZERO:
+			# On the trunk they stand in a row across it.
+			out.append(place[0] + Vector2.RIGHT * (i - (count - 1) * 0.5) * (SIGN_SIZE + 1.0))
+		else:
+			out.append(place[0] + place[1] * i * (SIGN_SIZE + 1.0))
+	return out
+
+
+## The middle of the cross over a destroyed part, in the figure's space.
+static func cross_at(part: StringName) -> Vector2:
+	var box := _box(outline(part))
+	if part == CHEST or part == STOMACH:
+		# High up, clear of the signs that stand low on the trunk.
+		return Vector2(box.get_center().x, box.position.y + CROSS + 1.5)
+	return box.get_center()
+
+
+static func _box(points: PackedVector2Array) -> Rect2:
+	var box := Rect2(points[0], Vector2.ZERO)
+	for point in points:
+		box = box.expand(point)
+	return box
+
+
+func _scale() -> float:
+	return minf(size.x / (SPACE.x * (1.0 + SIGN_ROOM)), size.y / (SPACE.y + 4.0))
+
+
 func _to_figure() -> Transform2D:
-	var scale_by := minf(size.x / (SPACE.x * (1.0 + SIGN_ROOM)), size.y / (SPACE.y + 4.0))
+	var scale_by := _scale()
 	return Transform2D(0.0, Vector2.ONE * scale_by, 0.0, Vector2(size.x * 0.5, (size.y - SPACE.y * scale_by) * 0.5))
 
 
 func _draw() -> void:
+	if _scale() <= 0.0:
+		return
 	var to := _to_figure()
 	var pixel := to.get_scale().x
 	for part in PARTS:
@@ -122,41 +168,29 @@ func _draw() -> void:
 			for i in points.size():
 				draw_dashed_line(points[i], closed[i + 1], UiPalette.DIM, maxf(1.0, pixel), 4.0 * pixel)
 		else:
-			_draw_part(part, points, closed, clampf(float(how.get("left", 1.0)), 0.0, 1.0), pixel)
+			_draw_part(points, to * cross_at(part), clampf(float(how.get("left", 1.0)), 0.0, 1.0), pixel)
+			draw_polyline(closed, EDGE, maxf(1.0, 1.4 * pixel), true)
 		if part == lit:
 			draw_polyline(closed, LIT, maxf(2.0, 2.0 * pixel), true)
 	for part in PARTS:
-		_draw_signs(part, (state.get(part, {}) as Dictionary).get("conditions", []), to, pixel)
+		var signs: Variant = (state.get(part, {}) as Dictionary).get("conditions")
+		if signs is Array:
+			var places := sign_places(part, (signs as Array).size())
+			for i in places.size():
+				ConditionIcons.draw(self, StringName(str(signs[i])), to * places[i], SIGN_SIZE * pixel)
 
 
-func _draw_part(part: StringName, points: PackedVector2Array, closed: PackedVector2Array, left: float, pixel: float) -> void:
-	var box := Rect2(points[0], Vector2.ZERO)
-	for point in points:
-		box = box.expand(point)
+func _draw_part(points: PackedVector2Array, cross: Vector2, left: float, pixel: float) -> void:
 	draw_colored_polygon(points, DESTROYED if left <= 0.0 else EMPTY)
-	if left > 0.0:
-		var level := box.end.y - box.size.y * left
-		var filled := PackedVector2Array([Vector2(box.position.x - 1.0, level), Vector2(box.end.x + 1.0, level), box.end + Vector2.ONE, Vector2(box.position.x - 1.0, box.end.y + 1.0)])
-		for piece in Geometry2D.intersect_polygons(points, filled):
-			draw_colored_polygon(piece, colour_for(left))
-	else:
-		var reach := maxf(minf(box.size.x, box.size.y) * 0.26, 7.0 * pixel)
-		var middle := box.get_center()
-		if part == CHEST or part == STOMACH:
-			# High up, clear of the signs that stand low on the trunk.
-			middle.y = box.position.y + reach + 4.0 * pixel
+	if left <= 0.0:
 		for way: Vector2 in [Vector2(1, 1), Vector2(1, -1)]:
-			draw_line(middle - way * reach, middle + way * reach, UiPalette.BAD.lightened(0.25), 3.0 * pixel, true)
-	draw_polyline(closed, EDGE, maxf(1.0, 1.4 * pixel), true)
-
-
-func _draw_signs(part: StringName, conditions: Array, to: Transform2D, pixel: float) -> void:
-	var place := _signs_at(part)
-	for i in conditions.size():
-		var at := place[0]
-		if place[1] == Vector2.ZERO:
-			# On the trunk they stand in a row across it.
-			at.x += (i - (conditions.size() - 1) * 0.5) * (SIGN_SIZE + 1.0)
-		else:
-			at += place[1] * i * (SIGN_SIZE + 1.0)
-		ConditionIcons.draw(self, StringName(str(conditions[i])), to * at, SIGN_SIZE * pixel)
+			var reach := way * CROSS * pixel
+			for stroke in Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([cross - reach, cross + reach]), points):
+				draw_polyline(stroke, UiPalette.BAD.lightened(0.25), 3.0 * pixel, true)
+		return
+	# At least a pixel high: a sliver of health still shows, and a thinner shape can't be filled.
+	var box := _box(points)
+	var level := box.end.y - maxf(box.size.y * left, 1.0)
+	var filled := PackedVector2Array([Vector2(box.position.x - 1.0, level), Vector2(box.end.x + 1.0, level), box.end + Vector2.ONE, Vector2(box.position.x - 1.0, box.end.y + 1.0)])
+	for piece in Geometry2D.intersect_polygons(points, filled):
+		draw_colored_polygon(piece, colour_for(left))

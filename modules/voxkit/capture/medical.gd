@@ -8,7 +8,9 @@ extends Node3D
 ## `-- --view=N` holds view N (from 1) for a full-size picture.
 
 const STEP := 30
-const SOLDIER := Color(0.75, 0.55, 0.5)
+## The inventory draws the icons; without it that row is left out.
+const ICONS := "res://modules/inventory/scripts/item_icons.gd"
+const CELL := 64
 
 var _camera := Camera3D.new()
 var _views: Array[Array] = []
@@ -38,7 +40,7 @@ func _ready() -> void:
 	_views.append([Vector3(0.0, 0.75, 2.0), Vector3(0.0, 0.09, 0.0)])
 	var limbs := Vector3(6.0, 0.0, 0.0)
 	for i in 4:
-		var limb := _place(VoxLimb.new().build({"kind": i % 2, "tint": Color.WHITE if i < 2 else SOLDIER}), limbs + Vector3((i - 1.5) * 0.5 - 0.1, 0.06, -0.15))
+		var limb := _place(VoxLimb.new().build({"kind": i % 2, "cloth": i / 2}), limbs + Vector3((i - 1.5) * 0.5 - 0.1, 0.06, -0.15))
 		limb.basis = Basis(Vector3.UP, -0.5) * Basis(Vector3.RIGHT, PI / 2.0) * Basis(Vector3.UP, PI / 2.0)
 	_views.append([limbs + Vector3(0.0, 1.9, 1.9), limbs + Vector3(0.0, 0.0, 0.0)])
 	_views.append(_views[1])
@@ -64,31 +66,8 @@ func _draw_panel() -> void:
 	back.color = UiPalette.STEEL_SUNK
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_panel.add_child(back)
-	var icons := ItemIcons.new()
-	add_child(icons)
-	var cells: Dictionary[String, Vector2i] = {"splint": Vector2i(1, 2), "surgery_kit": Vector2i(2, 2), "first_aid": Vector2i(2, 2), "limb_arm": Vector2i(1, 2), "limb_leg": Vector2i(2, 2)}
-	icons.model_for = func(item: String) -> Node3D:
-		var mesh := MeshInstance3D.new()
-		var limb := VoxLimb.kind_of(item)
-		mesh.mesh = VoxGenerator.to_mesh(VoxLimb.new().build({"kind": limb}) if limb >= 0 else VoxMedical.new().build({"kind": VoxMedical.kind_of(item)}))
-		return mesh
-	icons.cells_for = func(item: String) -> Vector2i: return cells.get(item, Vector2i.ONE)
-	var x := 40.0
-	for item: String in VoxMedical.MODELS + VoxLimb.MODELS:
-		var size := Vector2(cells.get(item, Vector2i.ONE)) * ItemIcons.CELL_PIXELS
-		var tile := ColorRect.new()
-		tile.color = UiPalette.STEEL
-		tile.position = Vector2(x, 40.0)
-		tile.size = size
-		_panel.add_child(tile)
-		var picture := TextureRect.new()
-		picture.position = tile.position
-		_panel.add_child(picture)
-		icons.icon_ready.connect(func(ready_item: String) -> void:
-			if ready_item == item:
-				picture.texture = icons.icon(item))
-		icons.icon(item)
-		x += size.x + 16.0
+	if ResourceLoader.exists(ICONS):
+		_draw_icons()
 	var states: Array[Dictionary] = [
 		{},
 		{&"left_arm": {"left": 0.6, "conditions": [ConditionIcons.LIGHT_BLEEDING]}, &"chest": {"left": 0.8}, &"right_leg": {"left": 0.3, "conditions": [ConditionIcons.FRACTURE, ConditionIcons.PAIN]}},
@@ -105,6 +84,34 @@ func _draw_panel() -> void:
 	var signs := Signs.new()
 	signs.position = Vector2(840.0, 260.0)
 	_panel.add_child(signs)
+
+
+func _draw_icons() -> void:
+	var icons := (load(ICONS) as GDScript).new() as Node
+	add_child(icons)
+	var cells: Dictionary[String, Vector2i] = {"splint": Vector2i(1, 2), "surgery_kit": Vector2i(2, 2), "first_aid": Vector2i(2, 2), "limb_arm": Vector2i(1, 2), "limb_leg": Vector2i(2, 2)}
+	icons.set(&"model_for", func(item: String) -> Node3D:
+		var mesh := MeshInstance3D.new()
+		var limb := VoxLimb.kind_of(item)
+		mesh.mesh = VoxGenerator.to_mesh(VoxLimb.new().build({"kind": limb}) if limb >= 0 else VoxMedical.new().build({"kind": VoxMedical.kind_of(item)}))
+		return mesh)
+	icons.set(&"cells_for", func(item: String) -> Vector2i: return cells.get(item, Vector2i.ONE))
+	var x := 40.0
+	for item: String in VoxMedical.MODELS + VoxLimb.MODELS:
+		var size := Vector2(cells.get(item, Vector2i.ONE)) * CELL
+		var tile := ColorRect.new()
+		tile.color = UiPalette.STEEL
+		tile.position = Vector2(x, 40.0)
+		tile.size = size
+		_panel.add_child(tile)
+		var picture := TextureRect.new()
+		picture.position = tile.position
+		_panel.add_child(picture)
+		icons.connect(&"icon_ready", func(ready_item: String) -> void:
+			if ready_item == item:
+				picture.texture = icons.call(&"icon", item))
+		icons.call(&"icon", item)
+		x += size.x + 16.0
 
 
 ## A model standing at `at`, its front turned to the camera with one side showing.

@@ -43,10 +43,10 @@ static func draw(canvas: CanvasItem, condition: StringName, centre: Vector2, siz
 	colour.a *= alpha
 	var plate := PLATE
 	plate.a *= alpha
-	# Heavy bleeding is the one to act on now: its plate is lit and the drops are pale.
+	# Heavy bleeding is the one to act on now: its plate is lit.
 	if condition == HEAVY_BLEEDING:
-		plate = Color(BLOOD.darkened(0.25), alpha)
-		colour = Color(1.0, 0.95, 0.9, alpha)
+		plate = Color(BONE, alpha)
+		colour = Color(BLOOD.darkened(0.25), alpha)
 	var half := size * 0.5
 	_rounded(canvas, centre, half, plate)
 	for shape in shapes(condition):
