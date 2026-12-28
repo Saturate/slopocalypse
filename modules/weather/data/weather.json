@@ -1,0 +1,63 @@
+{
+  "_comment": "Weather (#631). start_kind: the weather when the server starts. start_wetness: how wet the ground is then, 0 (dry) to 1 (soaked, most puddles). kinds: cloud, rain and storm (wind, dark cloud, lightning), all 0 to 1, how many real minutes it lasts [least, most], and what may follow with each one's weight. pace: seconds for the cloud to close, for rain to go from none to the hardest, for the hardest rain to soak dry ground, and for soaked ground to dry, and for a storm to build; rain_cloud is how closed the sky is before rain falls; soak_per_rain times the rain is the wettest it makes the ground. sync_seconds: how often clients are told. rain: how many drops at the hardest, the box round the camera they fall in (metres), speed, wind and a storm's wind (metres a second), a drop's length and width (metres), and splashes at once. sky: the cloud layer's height, the side of its square cells, its wind (metres a second) how much more a storm adds, how grey it is (0 to 1, the rest is the horizon's colour) and the least light it has at night (red, green, blue). lightning: seconds between flashes [least, most] (never under 3), how far from a player [nearest, farthest] in metres, the share that are bolts to the ground instead of flashes in the cloud, a bolt's thickness (metres), how strong a flash is from the farthest, and the flash itself: how strong, and seconds to rise and fade; `soft` is for players who ask for softer flashes. cover: the map of what has a roof over it, kept round each player's camera: its side and cell in metres, the most rays cast per physics tick to fill it (a quarter of them once it is full and you stand still), how far over and under the camera they reach, and how many times a second it is sent to the graphics card. reflections: Godot's screen-space reflections: steps along each ray, fades at its start and end, and how far behind a surface still counts as hitting it (metres).",
+  "start_kind": "dry",
+  "start_wetness": 0.0,
+  "sync_seconds": 10.0,
+  "kinds": {
+    "dry": {"cloud": 0.0, "rain": 0.0, "storm": 0.0, "minutes": [12.0, 25.0], "next": {"overcast": 1.0}},
+    "overcast": {"cloud": 0.85, "rain": 0.0, "storm": 0.0, "minutes": [3.0, 8.0], "next": {"dry": 1.0, "light_rain": 1.5, "heavy_rain": 0.7}},
+    "light_rain": {"cloud": 0.95, "rain": 0.35, "storm": 0.0, "minutes": [4.0, 9.0], "next": {"overcast": 1.0, "heavy_rain": 0.8, "dry": 0.5}},
+    "heavy_rain": {"cloud": 1.0, "rain": 1.0, "storm": 0.0, "minutes": [3.0, 7.0], "next": {"light_rain": 1.0, "overcast": 0.7, "storm": 0.8}},
+    "storm": {"cloud": 1.0, "rain": 1.0, "storm": 1.0, "minutes": [3.0, 6.0], "next": {"heavy_rain": 1.0, "light_rain": 1.0}}
+  },
+  "pace": {
+    "cloud_seconds": 75.0,
+    "rain_seconds": 40.0,
+    "soak_seconds": 90.0,
+    "dry_seconds": 480.0,
+    "storm_seconds": 45.0,
+    "rain_cloud": 0.7,
+    "soak_per_rain": 1.6
+  },
+  "rain": {
+    "drops": 11000.0,
+    "box": [26.0, 16.0, 26.0],
+    "speed": 11.0,
+    "wind": [1.6, 0.7],
+    "storm_wind": [5.5, 2.6],
+    "length": 0.34,
+    "width": 0.008,
+    "splashes": 1600.0
+  },
+  "sky": {
+    "height": 420.0,
+    "cell": 20.0,
+    "wind": [7.0, 3.0],
+    "storm_wind": 1.5,
+    "grey": 0.75,
+    "least": [0.12, 0.13, 0.17]
+  },
+  "lightning": {
+    "seconds": [7.0, 20.0],
+    "distance": [150.0, 2600.0],
+    "bolts": 0.6,
+    "thickness": 1.6,
+    "far_share": 0.3,
+    "flash": {"level": 1.0, "rise": 0.03, "fade": 0.6},
+    "soft": {"level": 0.2, "rise": 0.2, "fade": 1.0}
+  },
+  "cover": {
+    "size": 64.0,
+    "cell": 0.5,
+    "rays_per_tick": 224.0,
+    "above": 60.0,
+    "below": 40.0,
+    "uploads_per_second": 6.0
+  },
+  "reflections": {
+    "max_steps": 64,
+    "fade_in": 0.1,
+    "fade_out": 2.0,
+    "depth_tolerance": 0.4
+  }
+}

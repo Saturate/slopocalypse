@@ -1,0 +1,163 @@
+{
+  "_comment": "Lighting looks (#624): named sets of overrides on the world's environment and the day's keys, picked per run with `-- --look=<name>`. `extends`: looks applied first, in order. environment / sun / sky: properties of Godot's Environment, DirectionalLight3D and ProceduralSkyMaterial (colours as [r, g, b]). keys: colours and numbers that replace daytime.json's at the hour named. day / night: factors on the hour's own numbers in daytime.json (light_energy, ambient, sky_light, fog_density, exposure), blended over sunrise and sunset. grade: colour stops [brightness, r, g, b] the finished picture is mapped through, each channel on its own; [] for none. shadow_map: the sun's shadow texture size in pixels. shadow_filter: 0 (hard) to 5 (softest, dearest). msaa: 0 off, 1 is 2x, 2 is 4x.",
+  "default": "clean",
+  "looks": {
+    "current": {},
+    "graded": {
+      "environment": {
+        "tonemap_mode": 4,
+        "adjustment_contrast": 1.12,
+        "adjustment_saturation": 1.08
+      },
+      "day": {
+        "exposure": 1.25
+      },
+      "night": {
+        "exposure": 1.0
+      },
+      "grade": [
+        [0.0, 0.0, 0.01, 0.025],
+        [0.25, 0.22, 0.235, 0.26],
+        [0.7, 0.72, 0.705, 0.67],
+        [1.0, 1.0, 0.985, 0.94]
+      ]
+    },
+    "air": {
+      "environment": {
+        "volumetric_fog_density": 0.003,
+        "volumetric_fog_sky_affect": 0.1,
+        "fog_sky_affect": 0.1
+      },
+      "sun": {
+        "light_volumetric_fog_energy": 0.8
+      },
+      "sky": {
+        "sun_angle_max": 9.0
+      },
+      "keys": {
+        "6.6": {
+          "sky_top": [0.2, 0.3, 0.56],
+          "ambient_color": [0.5, 0.54, 0.75],
+          "fog_color": [0.7, 0.58, 0.56],
+          "sky_light": 0.4
+        },
+        "9.0": {
+          "sky_top": [0.18, 0.38, 0.72],
+          "sky_horizon": [0.68, 0.76, 0.84],
+          "fog_color": [0.64, 0.7, 0.76],
+          "sky_light": 0.4,
+          "ambient_color": [0.68, 0.71, 0.76]
+        },
+        "13.0": {
+          "sky_top": [0.13, 0.34, 0.74],
+          "sky_horizon": [0.58, 0.72, 0.86],
+          "fog_color": [0.6, 0.69, 0.78],
+          "sky_light": 0.4,
+          "ambient_color": [0.68, 0.71, 0.76]
+        },
+        "17.0": {
+          "sky_top": [0.2, 0.36, 0.68],
+          "sky_horizon": [0.88, 0.78, 0.64],
+          "ambient_color": [0.66, 0.68, 0.76],
+          "fog_color": [0.74, 0.69, 0.64],
+          "sky_light": 0.4
+        },
+        "18.0": {
+          "sky_top": [0.2, 0.3, 0.58],
+          "sky_horizon": [1.0, 0.74, 0.44],
+          "light_color": [1.0, 0.74, 0.44],
+          "light_energy": 2.1,
+          "ambient_color": [0.54, 0.57, 0.72],
+          "sky_light": 0.4,
+          "fog_color": [0.82, 0.67, 0.5],
+          "exposure": 1.3
+        },
+        "18.9": {
+          "sky_top": [0.12, 0.16, 0.4],
+          "sky_horizon": [0.92, 0.5, 0.32],
+          "ambient_color": [0.44, 0.44, 0.64],
+          "sky_light": 0.4,
+          "fog_color": [0.5, 0.36, 0.4]
+        },
+        "19.5": {
+          "sky_horizon": [0.5, 0.27, 0.24]
+        }
+      }
+    },
+    "sdfgi": {
+      "environment": {
+        "sdfgi_enabled": true,
+        "sdfgi_use_occlusion": true,
+        "sdfgi_cascades": 4,
+        "sdfgi_min_cell_size": 0.2,
+        "sdfgi_bounce_feedback": 0.4,
+        "sdfgi_energy": 1.0,
+        "ssil_enabled": false
+      },
+      "day": {
+        "ambient": 0.8
+      }
+    },
+    "shadows": {
+      "sun": {
+        "shadow_blur": 1.0
+      },
+      "shadow_map": 8192,
+      "shadow_filter": 4
+    },
+    "night": {
+      "night": {
+        "light_energy": 0.35,
+        "ambient": 0.4,
+        "exposure": 0.8
+      }
+    },
+    "moody": {
+      "extends": ["graded", "air", "shadows", "night"],
+      "environment": {
+        "adjustment_saturation": 0.95,
+        "adjustment_contrast": 1.2,
+        "volumetric_fog_density": 0.005
+      },
+      "day": {
+        "ambient": 0.6,
+        "exposure": 1.15,
+        "fog_density": 1.3
+      }
+    },
+    "painterly": {
+      "extends": ["graded", "air", "shadows", "night"],
+      "environment": {
+        "adjustment_saturation": 1.2,
+        "glow_intensity": 0.45
+      },
+      "day": {
+        "light_energy": 1.25,
+        "ambient": 0.75
+      },
+      "grade": [
+        [0.0, 0.015, 0.01, 0.04],
+        [0.25, 0.22, 0.22, 0.28],
+        [0.7, 0.75, 0.7, 0.62],
+        [1.0, 1.0, 0.98, 0.9]
+      ]
+    },
+    "clean": {
+      "extends": ["graded", "air", "night"],
+      "environment": {
+        "ssao_radius": 1.6,
+        "ssao_intensity": 2.6,
+        "ssao_light_affect": 0.15
+      },
+      "day": {
+        "light_energy": 1.35,
+        "ambient": 0.85,
+        "fog_density": 0.7
+      },
+      "night": {
+        "ambient": 0.75,
+        "exposure": 0.9
+      }
+    }
+  }
+}

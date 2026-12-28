@@ -2,9 +2,9 @@ class_name VoxRock
 extends VoxGenerator
 ## A boulder: a lumpy ellipsoid sunk into the ground, with moss on top.
 
-const GREY := Color(0.4, 0.4, 0.39)
-const SANDSTONE := Color(0.58, 0.48, 0.35)
-const MOSS := Color(0.3, 0.42, 0.18)
+const GREY := Color(0.66, 0.64, 0.61)
+const SANDSTONE := Color(0.7, 0.6, 0.46)
+const MOSS := Color(0.54, 0.6, 0.38)
 
 
 func title() -> String:

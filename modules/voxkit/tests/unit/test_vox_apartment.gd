@@ -374,3 +374,121 @@ func _blocked(model: VoxelModel, r: Rect2, level: float, v: float) -> PackedByte
 					if a >= 0 and b >= 0 and a < nx and b < nz:
 						out[b * nx + a] = 1
 	return out
+
+
+func test_windows_a_neighbour_stands_against_are_left_out_up_to_its_height() -> void:
+	var open := {"elevators": 0.0, "stairwells": 1.0, "floors": 4.0, "balconies": 3.0}
+	var covered := open.merged({"covered_width": 6.0, "covered_left": 2.0})
+	var plan := _gen.layout(open)
+	var glass := VoxMaterials.index_of("window_glass")
+	var before := _gen.build(open)
+	var after := _gen.build(covered)
+	var z := float(plan["depth"]) / 2.0 - float(plan["wall"]) / 2.0
+	var x := VoxApartment.window_x((plan["flats"] as Array)[0], 2, 0)
+	var right := VoxApartment.window_x((plan["flats"] as Array)[1], 2, 1)
+	for storey in 4:
+		var y := float((plan["levels"] as Array)[storey]) + 1.2
+		assert_bool(_has_glass(before, Vector3(x - 0.3, y, z), glass)).is_true()
+		assert_bool(_has_glass(after, Vector3(x - 0.3, y, z), glass)).is_equal(storey >= 2)
+		assert_bool(_has_glass(after, Vector3(right + 0.3, y, z), glass)).is_true()
+		assert_bool(_has_glass(after, Vector3(x - 0.3, y, -z), glass)).is_true()
+
+
+func test_a_neighbour_at_the_right_end_covers_stairs_and_balcony_doors_too() -> void:
+	var open := {"elevators": 0.0, "stairwells": 1.0, "floors": 4.0, "balconies": 3.0}
+	var plan := _gen.layout(open)
+	var glass := VoxMaterials.index_of("window_glass")
+	# Wide enough to reach past the stairwell in the middle, not to the left flat's window.
+	var after := _gen.build(open.merged({"covered_width": float(plan["length"]) / 2.0 + 1.0, "covered_right": 2.0}))
+	var z := float(plan["depth"]) / 2.0 - float(plan["wall"]) / 2.0
+	var flats: Array = plan["flats"]
+	var levels: Array = plan["levels"]
+	var door := VoxApartment.window_x(flats[1], 2, VoxApartment.balcony_window(1, 2))
+	for storey in 4:
+		var level := float(levels[storey])
+		assert_bool(_has_glass(after, Vector3(door - 0.3, level + 1.5, z), glass)).is_equal(storey >= 2)
+		assert_bool(_has_glass(after, Vector3(VoxApartment.window_x(flats[1], 2, 1) - 0.3, level + 1.2, z), glass)).is_equal(storey >= 2)
+		assert_bool(_has_glass(after, Vector3(VoxApartment.window_x(flats[0], 2, 0) - 0.3, level + 1.2, z), glass)).is_true()
+		if storey < 3:
+			assert_bool(_has_glass(after, Vector3(0.0, level + VoxApartment.STAIR_WINDOW_SILL + 0.6, z), glass)).is_equal(storey >= 2)
+
+
+func _has_glass(model: VoxelModel, at: Vector3, glass: int) -> bool:
+	for step: float in [-0.15, 0.0, 0.15]:
+		if model.material_at(at + Vector3(0.0, 0.0, step)) == glass:
+			return true
+	return false
+
+
+## The colours you see on the filled voxels inside the box, looking at it along x from `side`:
+## only the outermost faces, not the plaster behind them.
+func _face_colours(model: VoxelModel, box: AABB, side: float) -> PackedColorArray:
+	var copy: Dictionary = model.copy_box(box.position, box.end)
+	var arrays := (copy["model"] as VoxelModel).mesh_arrays()
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var colours: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var outermost := -INF
+	for p in points:
+		outermost = maxf(outermost, p.x * side)
+	var out := PackedColorArray()
+	for i in points.size():
+		if normals[i].x * side > 0.9 and points[i].x * side > outermost - 0.001:
+			out.append(colours[i])
+	return out
+
+
+func _saturation(model: VoxelModel, box: AABB, side: float) -> float:
+	var colours := _face_colours(model, box, side)
+	var sum := 0.0
+	for colour in colours:
+		sum += colour.s
+	return sum / float(maxi(colours.size(), 1))
+
+
+func test_windowless_end_walls_have_framed_blind_windows_and_are_never_cut() -> void:
+	for voxel: float in [0.12, 0.15, 0.2, 0.25]:
+		var values := {"walls": 1.0, "floors": 2.0, "interior": 1.0, "voxel": voxel}
+		var plan := _gen.layout(values)
+		var model := _gen.build(values)
+		var v := float(plan["voxel"])
+		var thick := float(plan["wall"])
+		var x := float(plan["length"]) / 2.0
+		var cz := float(plan["depth"]) / 4.0
+		var middle := float((plan["levels"] as Array)[1]) + VoxApartment.WINDOW_SILL + VoxApartment.WINDOW.y / 2.0
+		var half := VoxApartment.WINDOW.x / 2.0
+		for side: float in [-1.0, 1.0]:
+			var at := "voxel %s, side %s" % [voxel, side]
+			var proud := minf(side * (x + v * 0.6), side * (x + v * 1.4))
+			assert_int(_solid(model, AABB(Vector3(proud - v, middle, cz - half - v * 1.5), Vector3(v * 2.0, v * 2.0, v * 2.0)))).override_failure_message("no frame at " + at).is_greater(0)
+			var inner := minf(side * x, side * (x - thick))
+			var size := Vector3(thick, v * 2.0, v * 3.0)
+			var infill := _solid(model, AABB(Vector3(inner, middle, cz - v * 1.5), size))
+			var beside := _solid(model, AABB(Vector3(inner, middle, cz - half - v * 7.0), size))
+			assert_int(infill).override_failure_message("wall cut at " + at).is_greater_equal(beside)
+			var skin := AABB(Vector3(minf(side * (x - v), side * (x + v)), middle, cz - v), Vector3(v * 2.0, v, v * 2.0))
+			var plain := AABB(skin.position + Vector3(0.0, 0.0, -half - v * 5.0), skin.size)
+			assert_float(_saturation(model, skin, side)).override_failure_message("infill is not brick at " + at).is_equal_approx(_saturation(model, plain, side), 0.05)
+
+
+func test_brick_walls_have_burnt_bricks_and_rendered_ones_do_not() -> void:
+	for walls: int in [1, VoxApartment.FIRST_RENDER]:
+		var values := {"walls": float(walls), "floors": 2.0, "interior": 0.0}
+		var plan := _gen.layout(values)
+		var x := float(plan["length"]) / 2.0
+		var level := float((plan["levels"] as Array)[1])
+		# Between the blind windows, on the end wall's face.
+		var face := AABB(Vector3(x - 0.15, level, -1.0), Vector3(0.3, 2.0, 2.0))
+		var base: Color = VoxApartment.WALL_COLOURS[walls]
+		var dark := 0
+		for colour in _face_colours(_gen.build(values), face, 1.0):
+			dark += 1 if colour.v < base.v * 0.8 else 0
+		if walls < VoxApartment.FIRST_RENDER:
+			assert_int(dark).is_greater(0)
+		else:
+			assert_int(dark).is_equal(0)
+
+
+func test_wall_colours_are_fired_clay_and_render_not_paint() -> void:
+	for colour: Color in VoxApartment.WALL_COLOURS:
+		assert_float(colour.s).override_failure_message("%s is too strong a colour for a wall" % colour).is_less(0.53)

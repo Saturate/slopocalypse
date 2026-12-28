@@ -15,7 +15,7 @@ var _mesh: VoxelChunkedMesh
 var _bulb_box := AABB()
 var _bulb_shape: CollisionShape3D
 var _glow: MeshInstance3D
-var _light: OmniLight3D
+var _light: SpotLight3D
 var _visual := DisplayServer.get_name() != "headless"
 
 
@@ -60,11 +60,19 @@ func _ready() -> void:
 	_glow.position = _bulb_box.get_center()
 	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_glow)
-	_light = OmniLight3D.new()
+	_add_light(colour)
+
+
+func _add_light(colour: Color) -> void:
+	_light = SpotLight3D.new()
 	_light.name = "Light"
 	_light.light_color = colour
 	_light.light_energy = float(config.get("light_energy", 2.5))
-	_light.omni_range = float(config.get("light_range", 16.0))
+	_light.spot_range = float(config.get("light_range", 16.0))
+	# Down in a cone, as a lamp's hood throws it, so upper floors stay dark.
+	_light.spot_angle = float(config.get("light_angle", 68.0))
+	_light.spot_angle_attenuation = float(config.get("light_edge", 0.8))
+	_light.rotation = Vector3(-PI / 2.0, 0.0, 0.0)
 	_light.shadow_enabled = true
 	# Just under the bulb, so the lamp's own head doesn't shadow the street.
 	_light.position = _bulb_box.get_center() + Vector3.DOWN * (_bulb_box.size.y + 0.05)

@@ -3,6 +3,8 @@ shader_type spatial;
 // variation so large plain areas don't look flat. The variation is computed here rather
 // than baked into vertex colours, so equal neighbours still merge into big faces.
 
+#include "res://core/shaders/wet_ground.gdshaderinc"
+
 // The tile's voxel size, so the variation matches the blocks at every level of detail.
 instance uniform float voxel = 0.25;
 uniform float variation : hint_range(0.0, 0.5) = 0.07;
@@ -21,6 +23,8 @@ uniform float wall_light : hint_range(0.0, 1.0) = 0.3;
 uniform vec3 daylight = vec3(1.4);
 // Toward the sun (or the moon by night), in world space.
 uniform vec3 to_sun = vec3(0.0, 1.0, 0.0);
+// Grass, sand and rock hide the wet better than a road does.
+uniform float ground_soak : hint_range(0.0, 1.0) = 0.45;
 
 varying vec3 world_pos;
 varying vec3 world_normal;
@@ -62,6 +66,17 @@ void fragment() {
 		ROUGHNESS = 0.92;
 		SPECULAR = 0.5;
 	}
+	vec3 albedo = ALBEDO;
+	float roughness = ROUGHNESS;
+	float specular = SPECULAR;
+	vec3 surface;
+	if (wet_ground(world_pos, world_normal, painted ? 1.0 : ground_soak, painted && !sloping, albedo, roughness, specular, surface) > 0.5) {
+		NORMAL = normalize((VIEW_MATRIX * vec4(surface, 0.0)).xyz);
+		EMISSION = puddle_flash(world_pos, surface, CAMERA_POSITION_WORLD);
+	}
+	ALBEDO = albedo;
+	SPECULAR = specular;
+	ROUGHNESS = roughness;
 	// Walls facing away from the sun get the bounce; those facing it are lit already.
 	if (abs(world_normal.y) < 0.1) {
 		float away = 1.0 - clamp(dot(world_normal, to_sun), 0.0, 1.0);

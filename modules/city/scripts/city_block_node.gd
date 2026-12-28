@@ -7,6 +7,8 @@ extends Node3D
 var block: CityBlock
 var variation_seed := 0
 var builds_per_frame := 2
+## city.json `lit_windows`, for its apartment blocks.
+var lit_windows: Dictionary = {}
 
 var _queue: Array[Dictionary] = []
 var pieces: Array[VoxPiece] = []
@@ -64,3 +66,5 @@ func _put_up(p: Dictionary) -> void:
 	piece.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(float(p["yaw"]))), p["at"])
 	add_child(piece)
 	pieces.append(piece)
+	if piece.generator == "VoxApartment":
+		WindowLights.add_to(piece, piece.params, lit_windows)

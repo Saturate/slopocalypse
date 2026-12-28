@@ -54,11 +54,17 @@ func _bought_data(item: String) -> Dictionary:
 	return {}
 
 
-## What an item costs at the stall (its stock price, or `unlisted_price`).
+## What an item costs at the stall: its stock price, else the item's own price (rounds
+## price by the box in items.json), else `unlisted_price`.
 func price_of(item: String) -> int:
 	for entry: Dictionary in stock():
-		if str(entry["item"]) == item:
+		if str(entry["item"]) == item and entry.has("price"):
 			return int(entry["price"])
+	var inventory := get_tree().get_first_node_in_group(&"inventory_api")
+	if inventory != null:
+		var own := int(inventory.call(&"price_of", item))
+		if own > 0:
+			return own
 	return int(config.get("unlisted_price", 10))
 
 
@@ -67,12 +73,12 @@ func sell_price(item: String) -> int:
 	return maxi(1, int(round(price_of(item) * float(config.get("sell_share", 0.5)))))
 
 
-## What selling `held` of `item` pays: rounds by the round (the stock's box price over the
-## rounds in a box, times the sell share), anything else its sell price.
+## What selling `held` of `item` pays: rounds by the round (the box price over the rounds
+## in a box, times the sell share), anything else its sell price.
 func sell_value(item: String, held: int) -> int:
 	for entry: Dictionary in stock():
 		if str(entry["item"]) == item and entry.has("count"):
-			var per_round := float(entry["price"]) / maxf(1.0, float(entry["count"]))
+			var per_round := float(price_of(item)) / maxf(1.0, float(entry["count"]))
 			return maxi(1, int(round(per_round * held * float(config.get("sell_share", 0.5)))))
 	return sell_price(item)
 

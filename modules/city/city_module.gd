@@ -41,15 +41,26 @@ func _ready() -> void:
 	if not (data is Dictionary and Data.require(CONFIG, data, REQUIRED)):
 		return
 	config = data
+	var lit: Dictionary = config.get("lit_windows", {})
+	if not lit.is_empty() and not WindowLights.valid(CONFIG + " lit_windows", lit):
+		config.erase("lit_windows")
+	elif not lit.is_empty() and DisplayServer.get_name() != "headless":
+		WindowLights.configure(lit)
+		EventBus.subscribe(&"daytime.hour", _on_hour)
 	EventBus.subscribe(&"world.ready", _on_world_ready)
 	EventBus.subscribe(&"player.spawned", _on_player_spawned)
 	EventBus.subscribe(&"player.respawned", _on_player_respawned)
 
 
 func _exit_tree() -> void:
+	EventBus.unsubscribe(&"daytime.hour", _on_hour)
 	EventBus.unsubscribe(&"world.ready", _on_world_ready)
 	EventBus.unsubscribe(&"player.spawned", _on_player_spawned)
 	EventBus.unsubscribe(&"player.respawned", _on_player_respawned)
+
+
+func _on_hour(p: Dictionary) -> void:
+	WindowLights.set_hour(float(p["hour"]))
 
 
 func _on_player_spawned(p: Dictionary) -> void:

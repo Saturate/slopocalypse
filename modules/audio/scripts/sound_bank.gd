@@ -9,9 +9,10 @@ const RATE := 44100
 ## Recorded sounds; see its README for naming and licences.
 const SOUNDS_DIR := "res://modules/audio/sounds"
 ## Sounds that play as loops; a recording of one is set to loop as well.
-const LOOPED: Array[String] = ["wind", "rotor", "crickets"]
+const LOOPED: Array[String] = ["wind", "rotor", "crickets", "rain"]
 ## The wind loop is long so nobody hears it repeat.
 const WIND_SECONDS := 24.0
+const RAIN_SECONDS := 7.0
 ## Different bird songs, asked for as "bird0", "bird1", ...
 const BIRD_VARIANTS := 4
 ## Surface sounds by material family (see `audio.json` `surface_families`): a hit is
@@ -166,6 +167,8 @@ static func generated(sound: String) -> AudioStreamWAV:
 		"break_brick": samples = _crumble(900.0, 0.8, 31)
 		"break_concrete": samples = _crumble(520.0, 1.0, 32)
 		"collapse": samples = _collapse()
+		"thunder_near": samples = _thunder(5.5, 1.0, 71)
+		"thunder_far": samples = _thunder(8.0, 0.0, 72)
 		"launch": samples = _launch()
 		"dive": samples = _dive()
 		"crack": samples = _crack()
@@ -174,6 +177,9 @@ static func generated(sound: String) -> AudioStreamWAV:
 			looped = true
 		"rotor":
 			samples = _rotor()
+			looped = true
+		"rain":
+			samples = _rain()
 			looped = true
 		"crickets":
 			samples = _crickets()
@@ -613,6 +619,60 @@ static func _note(out: PackedFloat32Array, seconds: float, from_hz: float, to_hz
 static func _rest(out: PackedFloat32Array, seconds: float) -> void:
 	for i in int(seconds * RATE):
 		out.append(0.0)
+
+
+## Thunder: rolls of low noise that swell and die at random. `crack` (0 to 1) puts the tearing
+## crack of a close strike in front.
+static func _thunder(seconds: float, crack: float, seed_value: int) -> PackedFloat32Array:
+	var rng := _rng(seed_value)
+	var n := int(seconds * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var low := 0.0
+	var lower := 0.0
+	var sharp := 0.0
+	var swell := 0.0
+	var aim := 0.0
+	var a := _one_pole(lerpf(170.0, 420.0, crack))
+	var b := _one_pole(90.0)
+	var c := _one_pole(7000.0)
+	for i in n:
+		var t := float(i) / RATE
+		var white := rng.randf_range(-1.0, 1.0)
+		low += (white - low) * a
+		lower += (low - lower) * b
+		if i % (RATE / 5) == 0:
+			aim = rng.randf_range(0.25, 1.0)
+		swell += (aim - swell) * 0.00022
+		var body := (low * 2.6 + lower * 9.0) * swell * minf(1.0, t / lerpf(0.9, 0.05, crack)) * pow(1.0 - t / seconds, 1.4)
+		sharp += (white - sharp) * c
+		var tear := sharp * crack * (exp(-t * 9.0) + 0.7 * exp(-absf(t - 0.16) * 26.0) + 0.5 * exp(-absf(t - 0.34) * 20.0))
+		out[i] = clampf(body + tear * 0.9, -1.0, 1.0)
+	return out
+
+
+## Rain on hard ground: a bright hiss with single drops ticking in it.
+static func _rain() -> PackedFloat32Array:
+	var rng := _rng(63)
+	var n := int(RAIN_SECONDS * RATE)
+	var raw := PackedFloat32Array()
+	raw.resize(n)
+	var low := 0.0
+	var high := 0.0
+	var tick := 0.0
+	var tick_hz := 0.0
+	var smooth := _one_pole(5200.0)
+	var rumble := _one_pole(420.0)
+	for i in n:
+		var white := rng.randf_range(-1.0, 1.0)
+		high += (white - high) * smooth
+		low += (high - low) * rumble
+		if rng.randf() < 60.0 / RATE:
+			tick = rng.randf_range(0.15, 0.6)
+			tick_hz = rng.randf_range(1400.0, 4200.0)
+		tick *= 0.9965
+		raw[i] = (high - low) * 0.42 + low * 0.5 + sin(TAU * tick_hz * i / RATE) * tick * 0.22
+	return _seamless(raw, int(0.4 * RATE))
 
 
 ## Night crickets that loop: a high tone pulsed in quick bursts, two insects slightly out of

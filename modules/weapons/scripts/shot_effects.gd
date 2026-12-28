@@ -4,7 +4,7 @@ extends Node
 ## hands is the only rifle, so the flash, the tracer and the gun's kick all come from its
 ## muzzle. Where the bullet lands was decided by the server along the shooter's aim.
 
-## Matches the rifle's 600 rpm interval, so sustained fire always shows a tracer.
+## How long a tracer streak and a muzzle flash stay up.
 const TRACER_SECONDS := 0.1
 const IMPACT_SECONDS := 0.25
 ## No impact puff closer than this to the camera (metres): a round hitting the player whose
@@ -63,9 +63,11 @@ func _on_fired(p: Dictionary) -> void:
 	var holder := p.get("holder") as Node
 	var to: Vector3 = p["to"]
 	var from: Vector3 = p["from"]
+	var tracer := bool(p.get("tracer", false))
 	# A round carrying on through a wall: its tracer starts at the wall, no new flash or kick.
 	if bool(p.get("through", false)):
-		_spawn_tracer(from, to)
+		if tracer:
+			_spawn_tracer(from, to)
 		_spawn_impact(to)
 		return
 	var held := held_rifle(holder)
@@ -80,7 +82,8 @@ func _on_fired(p: Dictionary) -> void:
 		var weapon := p.get("weapon") as HitscanWeapon
 		if weapon != null and weapon.cycle_seconds > 0.0 and bool(p.get("cycles", false)):
 			BoltCycle.start(held, weapon.cycle_seconds, weapon)
-	_spawn_tracer(from, to)
+	if tracer:
+		_spawn_tracer(from, to)
 	_spawn_muzzle_flash(from)
 	_spawn_impact(to)
 

@@ -74,6 +74,7 @@ func _ready() -> void:
 		node.block = CityBlock.load_named(str(h["name"]))
 		node.variation_seed = int(h["variation"])
 		node.builds_per_frame = maxi(int(config.get("builds_per_frame", 2)), 1)
+		node.lit_windows = config.get("lit_windows", {})
 		var centre: Vector2 = h["centre"]
 		node.transform = Transform3D(Basis(Vector3.UP, float(h["yaw"])), Vector3(centre.x, KERB, centre.y))
 		add_child(node)
@@ -124,6 +125,7 @@ func _put_up(b: Dictionary) -> void:
 	var building := CityBuilding.new()
 	building.name = "Building%d" % buildings.size()
 	building.params = b["params"]
+	building.lit_windows = config.get("lit_windows", {})
 	# On the pavement's top, so the front steps meet it.
 	building.transform = Transform3D(Basis(Vector3.UP, float(b["yaw"])), Vector3(foot.get_center().x, KERB, foot.get_center().y))
 	add_child(building)
@@ -216,7 +218,7 @@ func _paving(block: Rect2) -> void:
 			m.paint_box(Vector3(p.x - GRATE_SIZE.y / 2.0, 0.0, p.y - GRATE_SIZE.y / 2.0), Vector3(p.x + GRATE_SIZE.y / 2.0, KERB, p.y + GRATE_SIZE.y / 2.0), SOIL, 0.15, seed)
 	var mesh := MeshInstance3D.new()
 	mesh.name = "Paving"
-	mesh.mesh = VoxGenerator.to_mesh(m)
+	mesh.mesh = WetGround.lay(VoxGenerator.to_mesh(m))
 	mesh.position = Vector3(c.x, 0.0, c.y)
 	add_child(mesh)
 
@@ -269,7 +271,7 @@ func _road(rect: Rect2, along_x: bool, marked: bool, piece: int) -> void:
 			_zebra(model, where, crossing, asphalt)
 	var part := MeshInstance3D.new()
 	part.name = "Street%d" % piece
-	part.mesh = VoxGenerator.to_mesh(model)
+	part.mesh = WetGround.lay(VoxGenerator.to_mesh(model))
 	part.transform = where
 	add_child(part)
 

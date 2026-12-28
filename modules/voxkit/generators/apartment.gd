@@ -17,9 +17,14 @@ extends VoxGenerator
 ## many rooms depends on the flat. `layout()` gives the plan in metres for tests and collision.
 
 const WALLS: Array[String] = ["Yellow brick", "Red brick", "Concrete panels", "White render", "Pale grey render", "Ochre render"]
-const WALL_COLOURS := [Color(0.84, 0.71, 0.45), Color(0.6, 0.25, 0.17), Color(0.68, 0.67, 0.63), Color(0.9, 0.89, 0.85), Color(0.73, 0.73, 0.71), Color(0.8, 0.6, 0.3)]
+const WALL_COLOURS := [Color(0.84, 0.71, 0.45), Color(0.61, 0.4, 0.295), Color(0.68, 0.67, 0.63), Color(0.9, 0.89, 0.85), Color(0.73, 0.73, 0.71), Color(0.78, 0.62, 0.38)]
 ## Walls from this index on are rendered: smooth plaster over the brick, no courses.
 const FIRST_RENDER := 3
+## The share of bricks fired harder than the rest, and how much darker those are at most.
+const BURNT_BRICKS := 0.14
+const BURNT_DARKER := 0.24
+## A bricked-up window: its infill against the wall round it.
+const NICHE_DARKER := 0.14
 const ROOFS: Array[String] = ["Red tile gable", "Black tile gable", "Flat"]
 const ROOF_COLOURS := [Color(0.62, 0.27, 0.18), Color(0.17, 0.17, 0.19), Color(0.2, 0.2, 0.21)]
 const BALCONIES: Array[String] = ["None", "Cantilevered", "Recessed", "French"]
@@ -106,6 +111,9 @@ func params() -> Array[Dictionary]:
 		param("depth", "Depth (m)", 8.0, 13.0, 0.25, 10.0),
 		param("windows", "Windows per flat", 1.0, 3.0, 1.0, 2.0),
 		choice("interior", "Inside", INTERIORS, 2),
+		param("covered_width", "Neighbour's width at the courtyard ends (m)", 0.0, 13.0, 0.25, 0.0),
+		param("covered_left", "Storeys covered at the left end", 0.0, 8.0, 1.0, 0.0),
+		param("covered_right", "Storeys covered at the right end", 0.0, 8.0, 1.0, 0.0),
 		voxel_param(0.1, 0.25, 0.15),
 	]
 
@@ -338,10 +346,54 @@ func _walls(m: VoxelModel, p: Dictionary, plan: Dictionary, colour: Color, rng: 
 			m.fill_box(Vector3(-x, y, -z), Vector3(x, minf(y + v, eaves), z), colour * shade, 0.1, seed + row)
 			y += v
 			row += 1
+		_burnt_bricks(m, Vector3(x, eaves, z), colour, v, seed)
+	if not panels:
+		_niches(m, plan, colour, v, seed)
 	var ground: float = plan["ground"]
 	m.paint_box(Vector3(-x - v, 0.0, -z - v), Vector3(x + v, maxf(ground, PLINTH_HEIGHT), z + v), PLINTH, 0.05, seed)
 	# Cornice: a band standing a voxel proud of the wall just under the eaves.
 	m.fill_box(Vector3(-x - v, eaves - 0.35, -z - v), Vector3(x + v, eaves, z + v), colour.darkened(0.18), 0.05, seed)
+
+
+## Single bricks darker than their neighbours, scattered over the four faces of a wall that
+## reaches `size` (half its length, its height, half its depth).
+func _burnt_bricks(m: VoxelModel, size: Vector3, colour: Color, v: float, seed: int) -> void:
+	# Its own numbers, so the walls don't change which doors and balconies a seed gives.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed + 628
+	var brick := v * 2.0
+	var y := 0.0
+	while y < size.y - 0.001:
+		for along_x: bool in [true, false]:
+			var half := size.x if along_x else size.z
+			var face := size.z if along_x else size.x
+			for side: float in [-1.0, 1.0]:
+				for k in roundi(half * 2.0 / brick * BURNT_BRICKS):
+					var at := rng.randf_range(-half, half - brick)
+					var near := minf(side * face, side * (face - v))
+					var from := Vector3(at, y, near) if along_x else Vector3(near, y, at)
+					var span := Vector3(brick, v, v) if along_x else Vector3(v, v, brick)
+					m.paint_box(from, from + span, colour.darkened(rng.randf_range(0.1, BURNT_DARKER)), 0.0, 0)
+		y += v
+
+
+## Two bricked-up windows a storey in each windowless end wall: darker infill in a frame that
+## stands a voxel proud, since the wall is too thin to cut into.
+func _niches(m: VoxelModel, plan: Dictionary, colour: Color, v: float, seed: int) -> void:
+	var x := float(plan["length"]) / 2.0
+	var quarter := float(plan["depth"]) / 4.0
+	for level: float in plan["levels"]:
+		for side: float in [-1.0, 1.0]:
+			for cz: float in [-quarter, quarter]:
+				var low := Vector3(minf(side * x, side * (x + v)), level + WINDOW_SILL, cz - WINDOW.x / 2.0)
+				var high := low + Vector3(v, WINDOW.y, WINDOW.x)
+				var frame := colour.darkened(0.05)
+				for z: float in [low.z - v, high.z]:
+					m.fill_box(Vector3(low.x, low.y - v, z), Vector3(high.x, high.y + v, z + v), frame, 0.08, seed)
+				for y: float in [low.y - v, high.y]:
+					m.fill_box(Vector3(low.x, y, low.z - v), Vector3(high.x, y + v, high.z + v), frame, 0.08, seed)
+				var inward := Vector3(-side * v, 0.0, 0.0)
+				m.paint_box(low + inward, high + inward, colour.darkened(NICHE_DARKER), 0.08, seed)
 
 
 ## Each storey hollowed out: one room per flat, the stairwell bay open from floor to floor
@@ -409,23 +461,51 @@ func _stairs(m: VoxelModel, plan: Dictionary, seed: int) -> void:
 ## White frames with a mullion and a transom on every flat window, front and back; the
 ## stairwell's own windows half a storey up; small windows into the basement.
 func _windows(m: VoxelModel, p: Dictionary, plan: Dictionary, v: float) -> void:
+	var wall: float = plan["wall"]
+	for window: Dictionary in _openings(p, plan):
+		_window(m, window["at"], window["size"], window["side"], wall, v, not bool(window["stairs"]))
+	if int(p["basement"]) == 1:
+		var count := int(p["windows"])
+		for flat: Vector2 in plan["flats"]:
+			for k in count:
+				_window(m, Vector3(window_x(flat, count, k), 0.25, -float(plan["depth"]) / 2.0), BASEMENT_WINDOW, -1.0, wall, v, false)
+
+
+## The windows above the basement, for lighting them: `at` (bottom middle, on the wall's
+## outer face), `size`, `side` (-1 street, +1 courtyard) and `stairs` (a stairwell's).
+## Balcony doors are not windows.
+func windows(values: Dictionary) -> Array[Dictionary]:
+	var p := with_defaults(values)
+	var plan := layout(p)
+	var gate: AABB = plan["gateway"]
+	if gate.size == Vector3.ZERO:
+		return _openings(p, plan)
+	# The gateway walls up the ground floor either side of its arch, windows and all.
+	var walled := gate.grow(float(plan["wall"]))
+	return _openings(p, plan).filter(func(w: Dictionary) -> bool:
+		var at: Vector3 = w["at"]
+		var half := (w["size"] as Vector2).x / 2.0
+		return at.y > walled.end.y or at.x + half < walled.position.x or at.x - half > walled.end.x)
+
+
+func _openings(p: Dictionary, plan: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	var count := int(p["windows"])
 	var z := float(plan["depth"]) / 2.0
-	var wall: float = plan["wall"]
+	var length: float = plan["length"]
+	var frame := maxf(float(plan["voxel"]), 0.1)
 	var levels: Array = plan["levels"]
 	var flats: Array = plan["flats"]
 	for f in flats.size():
-		var flat: Vector2 = flats[f]
 		for k in count:
-			var cx := window_x(flat, count, k)
+			var cx := window_x(flats[f], count, k)
 			for side: float in [-1.0, 1.0]:
 				# The balcony door takes this window's place.
 				if k == balcony_window(f, count) and _has_balconies(p, side):
 					continue
-				for level: float in levels:
-					_window(m, Vector3(cx, level + WINDOW_SILL, side * z), WINDOW, side, wall, v, true)
-			if int(p["basement"]) == 1:
-				_window(m, Vector3(cx, 0.25, -z), BASEMENT_WINDOW, -1.0, wall, v, false)
+				for i in levels.size():
+					if not is_covered(p, length, cx, WINDOW.x / 2.0 + frame, side, i):
+						out.append({"at": Vector3(cx, float(levels[i]) + WINDOW_SILL, side * z), "size": WINDOW, "side": side, "stairs": false})
 	for bay: Vector2 in plan["bays"]:
 		var cx := (bay.x + bay.y) / 2.0
 		for i in levels.size() - 1:
@@ -433,7 +513,9 @@ func _windows(m: VoxelModel, p: Dictionary, plan: Dictionary, v: float) -> void:
 			# with the flats' windows (and clears the door canopy on the ground floor).
 			var y := float(levels[i]) + STAIR_WINDOW_SILL
 			for side: float in [-1.0, 1.0]:
-				_window(m, Vector3(cx, y, side * z), STAIR_WINDOW, side, wall, v, false)
+				if not is_covered(p, length, cx, STAIR_WINDOW.x / 2.0 + frame, side, i):
+					out.append({"at": Vector3(cx, y, side * z), "size": STAIR_WINDOW, "side": side, "stairs": true})
+	return out
 
 
 ## A window whose bottom middle is `at` on the wall facing `side` (-1 street, +1 courtyard).
@@ -498,7 +580,10 @@ func _balconies(m: VoxelModel, p: Dictionary, plan: Dictionary, rng: RandomNumbe
 			if not _has_balconies(p, side):
 				continue
 			var face := side * z
-			for level: float in levels:
+			for i in levels.size():
+				if is_covered(p, float(plan["length"]), cx, half, side, i):
+					continue
+				var level := float(levels[i])
 				match style:
 					1:
 						var out := face + side * BALCONY.y
@@ -529,6 +614,15 @@ static func window_x(flat: Vector2, count: int, k: int) -> float:
 ## a section have their balconies side by side.
 static func balcony_window(flat_index: int, count: int) -> int:
 	return count - 1 if flat_index % 2 == 0 else 0
+
+
+## Whether an opening `half` to each side of `x` on `storey` has a neighbour's wall right
+## outside it: other blocks can stand against the ends of the courtyard side (+Z).
+static func is_covered(p: Dictionary, length: float, x: float, half: float, side: float, storey: int) -> bool:
+	if side < 0.0:
+		return false
+	var width := float(p["covered_width"])
+	return (storey < int(p["covered_left"]) and x - half < -length / 2.0 + width) or (storey < int(p["covered_right"]) and x + half > length / 2.0 - width)
 
 
 func _has_balconies(p: Dictionary, side: float) -> bool:

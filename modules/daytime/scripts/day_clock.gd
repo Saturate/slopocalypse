@@ -79,9 +79,8 @@ func light_basis() -> Basis:
 
 
 ## How the world looks at this hour: colours and numbers blended between the two nearest
-## keys, wrapping past midnight.
-func look() -> Dictionary:
-	var keys: Array = config["keys"]
+## keys, wrapping past midnight. `keys`: other keys than the clock's own (a lighting look's).
+func look(keys: Array = config["keys"]) -> Dictionary:
 	var after := 0
 	while after < keys.size() and float((keys[after] as Dictionary)["hour"]) <= hour:
 		after += 1
@@ -97,6 +96,32 @@ func look() -> Dictionary:
 		out[field] = _colour(a[field]).lerp(_colour(b[field]), w)
 	for field in NUMBERS:
 		out[field] = lerpf(float(a[field]), float(b[field]), w)
+	return out
+
+
+## `look` under cloud, 0 (clear) to 1 (closed): `overcast` in the data has a factor for each
+## number, how grey and how dim the colours go, how dark shadows stay (`shadows`), and how
+## much of the sky and light is left in a full `storm`.
+func clouded(clear: Dictionary, cloud: float, storm := 0.0) -> Dictionary:
+	if cloud <= 0.0:
+		return clear
+	var over: Dictionary = config.get("overcast", {})
+	var out := clear.duplicate()
+	for field in NUMBERS:
+		out[field] = float(clear[field]) * lerpf(1.0, float(over.get(field, 1.0)), cloud)
+	# One lid of cloud: straight up and the horizon end up nearly the same grey.
+	var horizon: Color = clear["sky_horizon"]
+	var top: Color = clear["sky_top"]
+	var lid := (horizon.get_luminance() + top.get_luminance()) / 2.0 * float(over.get("dim", 1.0))
+	var left := lerpf(1.0, float(over.get("storm", 1.0)), storm)
+	out["light_energy"] = float(out["light_energy"]) * left
+	var tint: Array = over.get("tint", [1.0, 1.0, 1.0])
+	for field in COLOURS:
+		var c: Color = clear[field]
+		var level := lid * left if field in ["sky_top", "sky_horizon", "fog_color"] else c.get_luminance()
+		if field == "sky_top":
+			level *= float(over.get("top", 1.0))
+		out[field] = Color(c.lerp(_colour(tint) * level, cloud * float(over.get("grey", 1.0))), 1.0)
 	return out
 
 

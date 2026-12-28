@@ -87,6 +87,18 @@ func test_each_shot_takes_a_round_off_the_gun() -> void:
 	assert_int(_gun_rounds().size()).is_equal(1)
 
 
+func test_a_gun_replaced_by_its_own_reload_does_not_fire_that_tick() -> void:
+	var old := _gun()
+	old._draw_left = 0.0
+	old._trigger_was_down = false
+	_player.intent().reload = true
+	_player.intent().fire = true
+	old._physics_tick(1.0 / 60.0)
+	assert_bool(old.is_inside_tree()).is_false()
+	assert_object(_gun()).is_not_same(old)
+	assert_int(_gun_rounds().size()).is_equal(45)
+
+
 func test_a_reload_takes_the_fullest_and_puts_the_old_one_back_with_its_rounds() -> void:
 	_without_kit_spare()
 	_inventory.call(&"server_give", PEER, "mag_ar_30", {"rounds": ["ammo_556", "ammo_556"]})

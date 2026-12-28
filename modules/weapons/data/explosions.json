@@ -1,0 +1,15 @@
+{
+  "_comment": "How a blast looks (#629); what it breaks and hurts is elsewhere. Sizes are shares of the blast's radius. fire: how many glowing cubes and embers, seconds the fireball and the embers last, how bright they are, seconds the light lasts, its energy at the start and how many radii it reaches. dust and debris: how many pieces, seconds they last, and their colour (red, green, blue, and for dust how solid).",
+  "fire": {
+    "cubes": 190.0,
+    "embers": 46.0,
+    "fire_seconds": 0.8,
+    "ember_seconds": 1.8,
+    "brightness": 4.0,
+    "light_seconds": 0.6,
+    "light_energy": 16.0,
+    "light_reach": 7.0
+  },
+  "dust": {"pieces": 80.0, "seconds": 6.0, "colour": [0.36, 0.3, 0.24, 0.75]},
+  "debris": {"pieces": 40.0, "seconds": 2.0, "colour": [0.42, 0.35, 0.26, 1.0]}
+}

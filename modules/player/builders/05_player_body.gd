@@ -223,6 +223,7 @@ func _build_mesh() -> void:
 
 	var skin := _skel.create_skin_from_rest_transforms()
 	var material := LowPoly.material(0.85)
+	StencilMarks.mark(material, StencilMarks.PERSON)
 	for part in [["Mesh", st], ["Arms", arms], ["Band", band]]:
 		var inst := MeshInstance3D.new()
 		inst.name = part[0]

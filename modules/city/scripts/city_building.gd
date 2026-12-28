@@ -11,6 +11,8 @@ extends Node3D
 
 ## VoxApartment's parameters.
 var params: Dictionary = {}
+## city.json `lit_windows`; empty leaves every window dark.
+var lit_windows: Dictionary = {}
 var model: VoxelModel
 
 var _body := RID()
@@ -44,6 +46,7 @@ func _ready() -> void:
 		mesh.model = model
 		add_child(mesh)
 		mesh.refresh()
+		WindowLights.add_to(self, params, lit_windows)
 	Prof.stop(&"city/building", t)
 
 

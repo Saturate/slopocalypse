@@ -7,6 +7,8 @@
 vertex_color_use_as_albedo = true
 vertex_color_is_srgb = true
 roughness = 0.85
+stencil_mode = 3
+stencil_flags = 2
 
 [sub_resource type="ArrayMesh" id="ArrayMesh_72ff2d"]
 _surfaces = [{

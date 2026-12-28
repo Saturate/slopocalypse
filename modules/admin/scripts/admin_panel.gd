@@ -75,6 +75,11 @@ func _build() -> void:
 		var h := float(hour)
 		_button(hours, "%02d:%02d" % [int(h), int(fmod(h, 1.0) * 60.0)], func() -> void: admin.call(&"ask", "hour", {"hour": h}))
 
+	_label(col, "Weather", 14, MainMenu.DIM)
+	var weathers := _row(col)
+	for kind: Variant in admin.get(&"config").get("weathers", []):
+		_button(weathers, str(kind).capitalize(), func() -> void: admin.call(&"ask", "weather", {"kind": str(kind)}))
+
 	_label(col, "You", 14, MainMenu.DIM)
 	var me := _row(col)
 	_button(me, "Heal", func() -> void: admin.call(&"ask", "heal"))

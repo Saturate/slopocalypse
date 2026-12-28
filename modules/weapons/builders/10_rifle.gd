@@ -11,6 +11,9 @@ func _initialize() -> void:
 	root.name = "Rifle"
 	root.set_script(load("res://modules/weapons/scripts/hitscan_weapon.gd"))
 	root.set("weapon_id", "rifle")
+	# The bare rifle is a 5.56 gun: without an assembled receiver it fires its calibre's
+	# plain round (the weapons module overwrites this from the receiver when it equips).
+	root.set("calibre", "5.56x45")
 
 	var result := SceneBuilder.pack_and_save(root, OUT)
 	root.free()

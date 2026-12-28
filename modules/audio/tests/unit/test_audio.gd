@@ -5,7 +5,7 @@ const MODULE := "res://modules/audio/audio_module.gd"
 
 
 func test_every_sound_is_synthesised() -> void:
-	for sound in ["rifle", "pistol", "bolt_rifle", "bolt_cycle", "suppressed", "impact", "hit", "explosion", "footstep", "reload", "pickup", "hurt", "crack", "wind", "crickets", "bird0", "bird1", "bird2", "bird3"]:
+	for sound in ["rifle", "pistol", "bolt_rifle", "bolt_cycle", "suppressed", "impact", "hit", "explosion", "footstep", "reload", "pickup", "hurt", "crack", "wind", "crickets", "rain", "bird0", "bird1", "bird2", "bird3"]:
 		var wav := SoundBank.generated(sound)
 		assert_object(wav).override_failure_message(sound).is_not_null()
 		assert_float(wav.get_length()).override_failure_message(sound).is_greater(0.02)
@@ -178,3 +178,57 @@ func test_a_round_passing_close_cracks_where_it_passed() -> void:
 	var voices := _players_of(module).filter(func(n: Node) -> bool: return n.get_meta(&"sound") == "crack")
 	assert_int(voices.size()).is_equal(1)
 	assert_vector((voices[0] as Node3D).global_position).is_equal(Vector3(1, 1.3, 0))
+
+
+func test_rain_plays_only_while_it_rains_and_a_roof_muffles_it() -> void:
+	var module: Node = (load(MODULE) as GDScript).new()
+	module.set(&"enabled", true)
+	add_child(auto_free(module))
+	var rain := module.get_node("Rain") as AudioStreamPlayer
+	module.call(&"_ambience", 0.1)
+	assert_bool(rain.playing).is_false()
+	EventBus.publish(&"weather.changed", {"rain": 1.0, "open": 1.0})
+	module.call(&"_ambience", 5.0)
+	var outside := rain.volume_db
+	var muffler: AudioEffectLowPassFilter = module.get(&"_muffler")
+	var bright := muffler.cutoff_hz
+	assert_bool(rain.playing).is_true()
+	EventBus.publish(&"weather.changed", {"rain": 1.0, "open": 0.0})
+	module.call(&"_ambience", 5.0)
+	assert_float(rain.volume_db).is_less(outside - 5.0)
+	assert_float(muffler.cutoff_hz).is_less(bright / 4.0)
+	EventBus.publish(&"weather.changed", {"rain": 0.0, "open": 1.0})
+	module.call(&"_ambience", 0.1)
+	assert_bool(rain.playing).is_false()
+
+
+func test_thunder_comes_later_and_duller_from_farther_off() -> void:
+	var module: Node = (load(MODULE) as GDScript).new()
+	module.set(&"enabled", true)
+	add_child(auto_free(module))
+	var playing := func() -> Array: return module.get_children().filter(func(n: Node) -> bool: return str(n.get_meta(&"sound", "")).begins_with("thunder")).map(func(n: Node) -> String: return n.get_meta(&"sound"))
+	EventBus.publish(&"weather.lightning", {"position": Vector3(343.0, 0.0, 0.0), "distance": 343.0})
+	EventBus.publish(&"weather.lightning", {"position": Vector3(2058.0, 0.0, 0.0), "distance": 2058.0})
+	module.call(&"_ambience", 0.9)
+	assert_array(playing.call()).is_empty()
+	module.call(&"_ambience", 0.2)
+	assert_array(playing.call()).is_equal(["thunder_near"])
+	module.call(&"_ambience", 4.8)
+	assert_array(playing.call()).is_equal(["thunder_near"])
+	module.call(&"_ambience", 0.2)
+	assert_array(playing.call()).contains(["thunder_far"])
+
+
+func test_thunder_stays_on_its_side_as_you_move() -> void:
+	var module: Node = (load(MODULE) as GDScript).new()
+	module.set(&"enabled", true)
+	add_child(auto_free(module))
+	var camera: Camera3D = auto_free(Camera3D.new())
+	add_child(camera)
+	camera.current = true
+	EventBus.publish(&"weather.lightning", {"position": Vector3(400.0, 0.0, 0.0), "distance": 1.0})
+	module.call(&"_ambience", 0.1)
+	camera.global_position = Vector3(50.0, 0.0, 0.0)
+	module.call(&"_ambience", 0.1)
+	var voice: Node3D = module.get_children().filter(func(n: Node) -> bool: return str(n.get_meta(&"sound", "")).begins_with("thunder"))[0]
+	assert_float(voice.global_position.x).is_greater(50.0)

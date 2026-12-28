@@ -88,3 +88,13 @@ func test_lamps_go_up_wherever_another_module_says() -> void:
 	assert_int(lamps.size()).is_equal(2)
 	assert_vector((lamps[1] as StreetLamp).global_position).is_equal_approx(Vector3(52, 0.15, 3), Vector3.ONE * 0.001)
 	assert_int((lamps[1] as StreetLamp).lamp_id).is_equal(1)
+
+
+func test_a_lamp_shines_straight_down_as_wide_as_the_data_says() -> void:
+	var lamp: StreetLamp = auto_free(StreetLamp.new())
+	lamp.config = {"light_angle": 50.0, "light_range": 12.0}
+	lamp._add_light(Color.WHITE)
+	var light := lamp.get_node("Light") as SpotLight3D
+	assert_vector(-light.transform.basis.z).is_equal_approx(Vector3.DOWN, Vector3.ONE * 0.001)
+	assert_float(light.spot_angle).is_equal(50.0)
+	assert_float(light.spot_range).is_equal(12.0)

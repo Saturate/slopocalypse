@@ -34,3 +34,14 @@ func test_every_gear_kind_builds() -> void:
 	for kind in VoxGear.KINDS.size():
 		var m := VoxGear.new().build({"kind": kind, "seed": 2})
 		assert_bool(VoxGenerator.to_mesh(m).get_surface_count() > 0).is_true()
+
+
+func test_every_round_item_builds_its_box() -> void:
+	# The box's band tells the round type (#564): every round item's model must build.
+	var items: Dictionary = (Data.load_json("res://modules/inventory/data/items.json") as Dictionary).get("items", {})
+	for item: String in items:
+		var info: Dictionary = items[item]
+		if str(info.get("kind", "")) != "ammo" or str(info.get("model", "")).is_empty():
+			continue
+		var model: Node3D = auto_free(_module.call(&"item_model", item))
+		assert_bool(_has_mesh(model)).override_failure_message("%s has no model" % item).is_true()
