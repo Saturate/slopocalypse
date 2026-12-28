@@ -1,0 +1,18 @@
+{
+  "_comment": "Weather (#631). start_wetness: how wet the ground is when the server starts, 0 (dry) to 1 (soaked, most puddles). cover: the map of what has a roof over it, kept round each player's camera: its side and cell in metres, rays cast per physics tick to fill it, how far over and under the camera they reach, and how many times a second it is sent to the graphics card. reflections: Godot's screen-space reflections: steps along each ray, fades at its start and end, and how far behind a surface still counts as hitting it (metres).",
+  "start_wetness": 0.0,
+  "cover": {
+    "size": 96.0,
+    "cell": 0.5,
+    "rays_per_tick": 96,
+    "above": 60.0,
+    "below": 40.0,
+    "uploads_per_second": 6.0
+  },
+  "reflections": {
+    "max_steps": 64,
+    "fade_in": 0.1,
+    "fade_out": 2.0,
+    "depth_tolerance": 0.4
+  }
+}

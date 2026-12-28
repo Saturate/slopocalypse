@@ -37,6 +37,7 @@
     "coop_marker": true,
     "glowsticks": true,
     "suppression": true,
-    "harbour": true
+    "harbour": true,
+    "weather": true
   }
 }

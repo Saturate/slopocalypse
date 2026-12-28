@@ -1221,5 +1221,4 @@ func _mesh_map_road(entry: Dictionary) -> void:
 		return
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, VoxGenerator.material())
-	inst.mesh = mesh
+	inst.mesh = WetGround.lay(mesh)

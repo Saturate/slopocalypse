@@ -218,7 +218,7 @@ func _paving(block: Rect2) -> void:
 			m.paint_box(Vector3(p.x - GRATE_SIZE.y / 2.0, 0.0, p.y - GRATE_SIZE.y / 2.0), Vector3(p.x + GRATE_SIZE.y / 2.0, KERB, p.y + GRATE_SIZE.y / 2.0), SOIL, 0.15, seed)
 	var mesh := MeshInstance3D.new()
 	mesh.name = "Paving"
-	mesh.mesh = VoxGenerator.to_mesh(m)
+	mesh.mesh = WetGround.lay(VoxGenerator.to_mesh(m))
 	mesh.position = Vector3(c.x, 0.0, c.y)
 	add_child(mesh)
 
@@ -271,7 +271,7 @@ func _road(rect: Rect2, along_x: bool, marked: bool, piece: int) -> void:
 			_zebra(model, where, crossing, asphalt)
 	var part := MeshInstance3D.new()
 	part.name = "Street%d" % piece
-	part.mesh = VoxGenerator.to_mesh(model)
+	part.mesh = WetGround.lay(VoxGenerator.to_mesh(model))
 	part.transform = where
 	add_child(part)
 

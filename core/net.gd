@@ -67,7 +67,8 @@ const MAX_KEY_LENGTH := 64
 ## 4: spawned nodes without a synchronizer carry NetGate's, so spawns list one more (#552).
 ## 5: shots carry the server's headshot verdict (#596).
 ## 6: shots say whether the round is a tracer (#564).
-const PROTOCOL := 6
+## 7: the weather module sends how wet the ground is (#631).
+const PROTOCOL := 7
 ## How long a --net-report-after server waits for its clients' reports before it stops anyway.
 const REPORT_WAIT_SECONDS := 60.0
 ## Versions are compared up to this many characters, on both sides alike.
