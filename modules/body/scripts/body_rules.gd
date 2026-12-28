@@ -32,6 +32,34 @@ static func fresh(cfg: Dictionary) -> Dictionary:
 	return {"parts": parts, "painkillers": 0.0}
 
 
+## `body` as numbers by field name ("left_arm.health"), as a save keeps it.
+static func to_fields(body: Dictionary) -> Dictionary:
+	var out := {"painkillers": float(body["painkillers"])}
+	for part: String in body["parts"]:
+		for key: String in body["parts"][part]:
+			out["%s.%s" % [part, key]] = float(body["parts"][part][key])
+	return out
+
+
+## Puts saved `fields` over `body`; parts and fields it doesn't know are left out.
+static func apply_fields(body: Dictionary, fields: Dictionary) -> void:
+	body["painkillers"] = float(fields.get("painkillers", 0.0))
+	for part: String in body["parts"]:
+		var state: Dictionary = body["parts"][part]
+		for key: String in state:
+			var name := "%s.%s" % [part, key]
+			if fields.has(name):
+				var value := float(fields[name])
+				match typeof(state[key]):
+					TYPE_BOOL:
+						state[key] = value > 0.0
+					TYPE_INT:
+						state[key] = int(value)
+					_:
+						state[key] = value
+		state["health"] = clampf(float(state["health"]), 0.0, float(state["most"]))
+
+
 static func is_limb(part: String) -> bool:
 	return part in ARMS or part in LEGS
 

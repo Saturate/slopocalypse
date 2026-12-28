@@ -89,6 +89,25 @@ func server_land(health: HealthComponent, speed: float) -> void:
 		health.server_apply_damage(over * float(falls["damage_per_speed"]), null, StringName(leg), BodyRules.FALL)
 
 
+## Server: `player`'s body for their save, and back from it. Someone saved with nothing left in
+## a vital part keeps the body their health gave them: nobody is restored dead.
+func server_body_fields(player: PlayerController) -> Dictionary:
+	var model := model_of(player)
+	return BodyRules.to_fields(model.body) if model != null else {}
+
+
+func server_restore_body(player: PlayerController, fields: Dictionary) -> void:
+	var model := model_of(player)
+	if model == null or fields.is_empty():
+		return
+	var body := model.body.duplicate(true)
+	BodyRules.apply_fields(body, fields)
+	if BodyRules.is_dead(body, config):
+		return
+	model.body = body
+	(player.get_node(^"Health") as HealthComponent).server_drained()
+
+
 ## Server: `player`'s body as BodyRules keeps it, for playtests and the debug API.
 func server_body(player: PlayerController) -> Dictionary:
 	var model := model_of(player)
