@@ -16,10 +16,15 @@ var environment: Environment
 var shadows := true
 
 var _sky: ProceduralSkyMaterial
+var _look: LightLook
+## What the look's properties were before it changed them, by instance id, so another look starts
+## from the world's own values.
+var _before: Dictionary = {}
 
 
 ## Takes over the world's sun and environment (null when the world is not loaded).
 func attach(light: DirectionalLight3D, env: Environment) -> void:
+	_restore()
 	sun = light
 	environment = env
 	if sun != null and not shadows:
@@ -29,10 +34,54 @@ func attach(light: DirectionalLight3D, env: Environment) -> void:
 		_sky = environment.sky.sky_material as ProceduralSkyMaterial
 	if _sky != null:
 		_sky.sky_cover = _stars()
+	use(_look if _look != null else LightLook.chosen(OS.get_cmdline_user_args()))
+
+
+## Puts `look` on the world; the hour's part of it follows at the next `apply`.
+func use(look: LightLook) -> void:
+	_look = look
+	_restore()
+	var changes: Dictionary = (look.values.get("environment", {}) as Dictionary).duplicate()
+	var grade := look.grade()
+	if grade != null:
+		changes["adjustment_color_correction"] = grade
+	_override(environment, changes)
+	_override(sun, look.values.get("sun", {}))
+	_override(_sky, look.values.get("sky", {}))
+	RenderingServer.directional_shadow_atlas_set_size(int(look.values.get("shadow_map", ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size"))), true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(int(look.values.get("shadow_filter", ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality"))))
+	if is_inside_tree():
+		get_viewport().msaa_3d = int(look.values.get("msaa", ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d"))) as Viewport.MSAA
+
+
+func _restore() -> void:
+	for id: int in _before:
+		var object := instance_from_id(id)
+		var was: Dictionary = _before[id]
+		if object != null:
+			for property: String in was:
+				object.set(property, was[property])
+	_before.clear()
+
+
+func _override(object: Object, properties: Dictionary) -> void:
+	if object == null:
+		return
+	var was := {}
+	for property: String in properties:
+		if not property in object:
+			Log.warn(&"daytime", "lighting look '%s': %s has no '%s'" % [_look.name, object.get_class(), property])
+			continue
+		var value: Variant = properties[property]
+		was[property] = object.get(property)
+		if value is Array:
+			value = Color(float(value[0]), float(value[1]), float(value[2]))
+		object.set(property, value)
+	_before[object.get_instance_id()] = was
 
 
 func apply(clock: DayClock) -> void:
-	var look := clock.look()
+	var look := _look.at(clock) if _look != null else clock.look()
 	if sun != null:
 		sun.basis = clock.light_basis()
 		sun.light_color = look["light_color"]

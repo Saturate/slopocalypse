@@ -128,7 +128,8 @@ JSON numbers are plain numbers (`2.5`), pairs like `[min, max]` are ranges the g
 | Leaning (Q / E) | `modules/player/data/player.json` | `lean_offset` (how far the eye moves, metres), `lean_degrees` (camera tilt), `lean_body_degrees` (how far others see the body tilt), `lean_seconds` |
 | Waiting for ground | `modules/player/data/player.json` | `hold_seconds` (a respawned or rescued player is held still until there is ground under them, at most this long) |
 | Admin panel (F2) | `modules/admin/data/admin.json` | `admins` (names or player keys allowed on a server; the panel shows your key; anyone on the server's own machine is an admin when `local_is_admin`), `toggle_key`, `spawn_ahead`, `teleport_ahead`, `squad_size`, `hours` (the time buttons) |
-| Day and night | `modules/daytime/data/daytime.json` | `start_hour` (time when the server starts), `hour_seconds` (real seconds per game hour by day), `night_speed` (how many times faster the night passes), `sunrise`, `sunset`, `sun_max_elevation`, `moon_max_elevation`, `keys` (per hour: light colour and strength, sky colours, `ambient`, fog, `exposure`, `stars`) |
+| Day and night | `modules/daytime/data/daytime.json` | `start_hour` (time when the server starts), `hour_seconds` (real seconds per game hour by day), `night_speed` (how many times faster the night passes), `sunrise`, `sunset`, `sun_max_elevation`, `moon_max_elevation`, `keys` (per hour: light colour and strength, sky colours, `ambient`, fog, `exposure`, `stars`). The default lighting look replaces some of these colours, matched by `hour`: change them in `looks.json`, or set its `default` to `current` to use these alone |
+| Lighting looks | `modules/daytime/data/looks.json` | `default` (the look the game uses; `-- --look=<name>` picks another for one run), `looks` (each a set of changes on top of the world's light: `extends`, `environment`, `sun`, `sky`, `keys` per hour, `day` and `night` factors, `grade`, `shadow_map`, `shadow_filter`, `msaa`) |
 | Performance log (F3) | `modules/perf/data/perf.json` | `sample_seconds` (how often a line is written to `perf/` in the game's user folder), `spike_ms` (a frame slower than this gets its own line), `warmup_seconds` (no spike lines while loading), `keep_files` (older logs are deleted), `overlay_key` |
 
 ## Good first tweaks
@@ -137,7 +138,7 @@ JSON numbers are plain numbers (`2.5`), pairs like `[min, max]` are ranges the g
 - Want more fights: raise `max_alive`, lower `squad_respawn_seconds` and `first_spawn_seconds`.
 - Loot too rare: raise `npc_loot.rolls` and `crates.rolls`, lower `crates.refill_seconds`.
 - Dying too costly: give a bigger `starting_kit`, or lower `respawn_seconds`.
-- Nights too long or too dark: raise `night_speed`, or raise `light_energy`, `ambient` and `exposure` in the night `keys`.
+- Nights too long or too dark: raise `night_speed`, or raise `light_energy`, `ambient` and `exposure` in the night `keys`; the lighting look's `night` factors (`looks.json`) multiply them.
 - Guns feel weak: raise the receiver's `damage` in `parts.json`, or lower everyone's `max_health`.
 
 ## The save

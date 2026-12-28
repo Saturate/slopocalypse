@@ -6,6 +6,7 @@
 //     [--ablate]  (solo-city again with one thing off at a time: what each costs)
 //     [--server-flags car:off,enemies:off]  (server-bots: switch modules off to see what costs what)
 //     [--crowd 30]  (server-crowd: how many soldiers)
+//     [--look clean]  (windowed scenarios: a lighting look from modules/daytime/data/looks.json)
 //     [--driver vulkan]  (windowed scenarios: the rendering driver; macOS defaults to vulkan,
 //                         because Godot 4.7's Metal driver cannot time the GPU)
 // `all` runs every scenario and the ablation and writes bench/report-<date>.md.
@@ -16,7 +17,7 @@ import { cpus, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { arch, argv, env, exit, platform } from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
-import { ablationDeltas, baselineDriver, budgetLine, compare, parseBaseline, moduleCosts, netCosts, parseBenchArgs, parsePerfLog, passesLine, renderingDriver, serverCost, serverLine, summarise, table, worstSpikes, zoneCosts, type BenchArgs, type Summary } from "./lib/bench.ts";
+import { ablationDeltas, baselineDriver, budgetLine, compare, lookNames, parseBaseline, moduleCosts, netCosts, parseBenchArgs, parsePerfLog, passesLine, renderingDriver, serverCost, serverLine, summarise, table, worstSpikes, zoneCosts, type BenchArgs, type Summary } from "./lib/bench.ts";
 import { renderReport, type Failure, type ScenarioResult } from "./lib/bench-report.ts";
 import { localGodot, quietWindow } from "./lib/godot.ts";
 import { summariseReport } from "./lib/report.ts";
@@ -72,8 +73,9 @@ let driver: string | undefined;
 async function windowed(name: string, userArgs: readonly string[], logs: Logs, extra: readonly string[], selfTimed = false): Promise<void> {
 	const engine = driver === undefined ? [] : ["--rendering-driver", driver];
 	const quiet = quietWindow(platform, env);
+	const look = opts.look === undefined ? [] : [`--look=${opts.look}`];
 	const stop = selfTimed ? [] : [`--net-report-after=${RUN_FRAMES}`];
-	const r = await run(godot, [...engine, ...quiet.args, "--path", root, "--", "--solo", ...userArgs, ...extra, "--uncapped", "--perf-spike-ms=20", ...stop, `--perf-log=${logs.perf}`, `--server-perf-log=${logs.server}`], { cwd: root, timeoutMs: RUN_SECONDS * 1000, env: quiet.env });
+	const r = await run(godot, [...engine, ...quiet.args, "--path", root, "--", "--solo", ...userArgs, ...look, ...extra, "--uncapped", "--perf-spike-ms=20", ...stop, `--perf-log=${logs.perf}`, `--server-perf-log=${logs.server}`], { cwd: root, timeoutMs: RUN_SECONDS * 1000, env: quiet.env });
 	if (r.timedOut) console.log(`  ${name}: stopped after ${RUN_SECONDS} s, before ${RUN_FRAMES} frames (under ${(RUN_FRAMES / RUN_SECONDS).toFixed(0)} fps)`);
 	await delay(SERVER_EXIT_MS);
 }
@@ -234,6 +236,13 @@ async function main(): Promise<void> {
 	if (!existsSync(godot)) throw new Error("Godot missing: run node tools/get-godot.ts");
 	opts = parseBenchArgs(argv.slice(2), Object.keys(SCENARIOS));
 	driver = renderingDriver(platform, opts.driver);
+	const look = opts.look;
+	if (look !== undefined) {
+		const known = lookNames(readFileSync(join(root, "modules/daytime/data/looks.json"), "utf8"));
+		if (!known.includes(look)) throw new Error(`unknown look ${look}; known: ${known.join(", ")}`);
+		if (opts.saveBaseline) throw new Error("--look runs are not saved as the baseline: leave out --save-baseline");
+		console.log(`lighting look: ${look}`);
+	}
 	mkdirSync(outDir, { recursive: true });
 	if (driver !== undefined) console.log(`windowed scenarios render with ${driver}${opts.driver === undefined ? " (on macOS Godot's Metal driver cannot time the GPU; players there run Metal)" : ""}`);
 
@@ -254,7 +263,7 @@ async function main(): Promise<void> {
 		}
 		const res = measured.result;
 		print(res);
-		writeFileSync(join(outDir, `${name}-${stamp}.json`), JSON.stringify(res, null, 2) + "\n");
+		writeFileSync(join(outDir, `${name}-${stamp}.json`), JSON.stringify({ ...res, look }, null, 2) + "\n");
 		// The raw logs too, for digging into a run afterwards.
 		writeFileSync(join(outDir, `${name}-${stamp}.ndjson`), measured.perfText);
 		if (measured.serverText !== undefined) writeFileSync(join(outDir, `${name}-${stamp}.server.ndjson`), measured.serverText);
@@ -273,7 +282,7 @@ async function main(): Promise<void> {
 				console.log(`  REGRESSION ${r.metric}: ${r.baseline} -> ${r.now} (+${(r.change * 100).toFixed(1)}%)`);
 			}
 		}
-		if (opts.saveBaseline || baseline === undefined) {
+		if (opts.saveBaseline || (baseline === undefined && look === undefined)) {
 			writeFileSync(baselineFile, JSON.stringify(res.summary, null, 2) + "\n");
 			console.log(`  saved as this machine's baseline: ${baselineFile}`);
 		}
