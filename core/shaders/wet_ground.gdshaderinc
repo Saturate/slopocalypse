@@ -11,15 +11,18 @@ global uniform sampler2D puddle_shapes : filter_nearest_mipmap, repeat_enable;
 
 // One texel a decimetre, so puddle edges step like the road's own voxels.
 const float PUDDLE_SPAN = 51.2;
-// Kerbs, steps and hoods this far above the ground don't shelter it.
-const float ROOF_CLEARANCE = 1.2;
+// Kerbs, steps, hoods and the uphill side of a slope, this far above the ground, don't
+// shelter it.
+const float ROOF_CLEARANCE = 1.8;
 // A side face reads the cover just outside itself.
 const float ROOF_OUTSET = 0.1;
 // The outermost metre of cover counts as unknown: the camera moves on between uploads.
 const float ROOF_EDGE = 1.0;
-// Shelter ends in a ragged line, this many metres either way at most, not a ruled one.
+// Shelter ends in a ragged line, up to half this many metres either way, not a ruled one. It
+// steps like the voxels, FRAY_CELLS to the metre.
 const float ROOF_FRAY = 1.6;
 const float FRAY_SPAN = 12.8;
+const float FRAY_CELLS = 10.0;
 // The noise value puddles start from as the ground begins to get wet, and when soaked.
 const float PUDDLE_FIRST = 0.9;
 const float PUDDLE_SOAKED = 0.58;
@@ -29,8 +32,8 @@ const float DAMP_BY = 0.5;
 const float PUDDLE_SPECULAR = 1.0;
 
 float open_to_sky(vec3 at, vec3 facing) {
-	vec2 spot = at.xz + facing.xz * ROOF_OUTSET;
-	spot += (vec2(texture(puddle_shapes, at.xz / FRAY_SPAN).r, texture(puddle_shapes, at.zx / FRAY_SPAN).r) - 0.5) * ROOF_FRAY;
+	vec2 spot = (floor((at.xz + facing.xz * ROOF_OUTSET) * FRAY_CELLS) + 0.5) / FRAY_CELLS;
+	spot += (vec2(textureLod(puddle_shapes, spot / FRAY_SPAN, 0.0).r, textureLod(puddle_shapes, spot.yx / FRAY_SPAN, 0.0).r) - 0.5) * ROOF_FRAY;
 	vec2 off = abs(spot - roof_area.xy);
 	if (roof_area.w < 0.5 || max(off.x, off.y) > roof_area.z * 0.5 - ROOF_EDGE) {
 		return 1.0;

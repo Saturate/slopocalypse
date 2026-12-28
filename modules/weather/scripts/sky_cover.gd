@@ -9,6 +9,9 @@ const OPEN := -1.0e6
 ## The share of each look kept for the sweep, however many cells are new. Once everything is
 ## known and nothing is new, the whole look is only this.
 const SWEEP_SHARE := 0.25
+## A move that keeps less than this share of the square starts over, rather than handling
+## thousands of new cells at once.
+const KEPT_SHARE := 0.75
 ## Cells thrown away for having left the square, at most, per cell asked for.
 const TRIES := 8
 
@@ -20,6 +23,8 @@ var middle := Vector2i.ZERO
 ## Cells that came in as the square moved, the ones to look at first last.
 var _new: Array[Vector2i] = []
 var _swept := 0
+## Where the sweep under way goes round: moving on during it leaves no gaps.
+var _swept_round := Vector2i.ZERO
 var _all_known := false
 var _placed := false
 
@@ -54,11 +59,12 @@ func move_to(point: Vector2) -> void:
 	middle = to
 	var now := _square()
 	var kept := from.intersection(now)
-	if not _placed or not kept.has_area():
+	if not _placed or kept.get_area() < now.get_area() * KEPT_SHARE:
 		_placed = true
 		heights.fill(OPEN)
 		_new.clear()
 		_swept = 0
+		_swept_round = middle
 		_all_known = false
 		return
 	var strips: Array[Rect2i] = [
@@ -92,11 +98,16 @@ func next(count: int) -> Array[Vector2i]:
 		if now.has_point(at):
 			out.append(at)
 	var wanted := mini(out.size() + sweep if _all_known else count, heights.size())
-	while out.size() < wanted:
-		out.append(middle + ring_step(_swept))
+	tries = count * TRIES
+	while out.size() < wanted and tries > 0:
+		tries -= 1
+		var at := _swept_round + ring_step(_swept)
+		if now.has_point(at):
+			out.append(at)
 		_swept += 1
 		if _swept == heights.size():
 			_swept = 0
+			_swept_round = middle
 			_all_known = true
 	return out
 

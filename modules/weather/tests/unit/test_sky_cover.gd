@@ -40,6 +40,18 @@ func test_standing_still_with_everything_known_takes_a_quarter_of_the_work() -> 
 	assert_int(cover.next(32).size()).is_equal(8)
 
 
+func test_running_while_the_map_first_fills_leaves_no_gaps() -> void:
+	var cover := SkyCover.new(64.0, 0.5)
+	var at := Vector2.ZERO
+	for tick in 120:
+		at += Vector2(6.0, 2.0) / 60.0
+		cover.move_to(at)
+		for cell in cover.next(224):
+			cover.put(cell, 1.0)
+	for i in 1600:
+		assert_float(cover.height_over(at + Vector2(i % 40 - 19.5, i / 40 - 19.5) * 0.5)).is_equal(1.0)
+
+
 func test_a_step_keeps_the_known_and_forgets_only_the_new() -> void:
 	var cover := SkyCover.new(8.0, 0.5)
 	cover.move_to(Vector2(0.0, 0.0))
