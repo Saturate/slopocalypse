@@ -1,8 +1,9 @@
 class_name VoxLimb
 extends VoxGenerator
 ## A severed lower arm or lower leg (#572), for its inventory icon and the item on the ground:
-## the size and colours of the body's own (05_player_body.gd), in the sleeve or trouser its owner
-## wore, cut off just below the elbow or knee. Stands on the hand or boot, front towards -Z.
+## the size of the body's own (05_player_body.gd), in the sleeve or trouser its owner wore, cut off
+## just below the elbow or knee. The boot is darker and the fingers bare, unlike the body's, so both
+## read at icon size. Stands on the hand or boot, front towards -Z.
 
 const KINDS: Array[String] = ["Lower arm", "Lower leg"]
 const MODELS: Array[String] = ["limb_arm", "limb_leg"]

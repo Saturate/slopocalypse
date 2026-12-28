@@ -1,0 +1,254 @@
+class_name BodyRules
+extends RefCounted
+## What happens to a body in parts (#567): pure rules over data/body.json. The server decides
+## with them. A body is `{parts: {part: {health, most, gone, bleeding, bled, fracture, pain,
+## tourniquet}}, painkillers}`; `pain` and `painkillers` are seconds left, `bled` how long a
+## bleed has run.
+
+enum Bleeding { NONE, LIGHT, HEAVY }
+
+const ARMS: Array[String] = ["left_arm", "right_arm"]
+const LEGS: Array[String] = ["left_leg", "right_leg"]
+
+## What hurt someone. Only a blast or a heavy round severs, and only rounds and blasts bleed.
+const ROUND := &"round"
+const BLAST := &"blast"
+const FALL := &"fall"
+const OTHER := &"other"
+
+const BANDAGE := &"bandage"
+const TOURNIQUET := &"tourniquet"
+const HEMOSTATIC := &"hemostatic"
+const SPLINT := &"splint"
+const PAINKILLERS := &"painkillers"
+const SURGERY := &"surgery"
+
+
+static func fresh(cfg: Dictionary) -> Dictionary:
+	var parts := {}
+	for part: String in cfg["parts"]:
+		var most := float(cfg["parts"][part])
+		parts[part] = {"health": most, "most": most, "gone": false, "bleeding": Bleeding.NONE, "bled": 0.0, "fracture": false, "pain": 0.0, "tourniquet": false}
+	return {"parts": parts, "painkillers": 0.0}
+
+
+static func is_limb(part: String) -> bool:
+	return part in ARMS or part in LEGS
+
+
+static func total(body: Dictionary) -> float:
+	var sum := 0.0
+	for part: String in body["parts"]:
+		sum += float(body["parts"][part]["health"])
+	return sum
+
+
+static func is_dead(body: Dictionary, cfg: Dictionary) -> bool:
+	for part: String in cfg["vital"]:
+		if float(body["parts"][part]["health"]) <= 0.0:
+			return true
+	return false
+
+
+## One hit on `part`, changing `body`: `{dealt, severed}`. What the part can't take spreads
+## over the parts that still have health, by their size, times `overflow`.
+static func hit(body: Dictionary, part: String, damage: float, kind: StringName, cfg: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var state: Dictionary = body["parts"][part]
+	var was_destroyed := float(state["health"]) <= 0.0
+	var severed := false
+	if was_destroyed and is_limb(part) and not bool(state["gone"]):
+		var sever: Dictionary = cfg["sever"]
+		var strong := kind == BLAST or (kind == ROUND and damage >= float(sever["round_from"]))
+		severed = strong and rng.randf() < float(sever["chance"])
+	var dealt := _drain(body, part, damage, cfg)
+	if severed:
+		state["gone"] = true
+		state["fracture"] = false
+		state["tourniquet"] = false
+		_bleed(state, Bleeding.HEAVY)
+	elif not bool(state["gone"]):
+		_wound(state, part, damage, kind, cfg["wounds"], rng)
+	return {"dealt": dealt, "severed": severed}
+
+
+static func _drain(body: Dictionary, part: String, damage: float, cfg: Dictionary) -> float:
+	var state: Dictionary = body["parts"][part]
+	var taken := minf(damage, float(state["health"]))
+	state["health"] = float(state["health"]) - taken
+	var left := (damage - taken) * float(cfg["overflow"])
+	if left <= 0.0:
+		return taken
+	var size := 0.0
+	for other: String in body["parts"]:
+		if float(body["parts"][other]["health"]) > 0.0:
+			size += float(body["parts"][other]["most"])
+	for other: String in body["parts"]:
+		var next: Dictionary = body["parts"][other]
+		if float(next["health"]) <= 0.0:
+			continue
+		var share := minf(left * float(next["most"]) / size, float(next["health"]))
+		next["health"] = float(next["health"]) - share
+		taken += share
+	return taken
+
+
+static func _wound(state: Dictionary, part: String, damage: float, kind: StringName, wounds: Dictionary, rng: RandomNumberGenerator) -> void:
+	if kind == ROUND or kind == BLAST:
+		if damage >= float(wounds["heavy_from"]) and rng.randf() < float(wounds["heavy_chance"]):
+			_bleed(state, Bleeding.HEAVY)
+		elif damage >= float(wounds["light_from"]) and rng.randf() < float(wounds["light_chance"]):
+			_bleed(state, Bleeding.LIGHT)
+	if is_limb(part) and kind != OTHER and damage >= float(wounds["fracture_from"]) and rng.randf() < float(wounds["fracture_chance"]):
+		state["fracture"] = true
+	if damage >= float(wounds["pain_from"]):
+		state["pain"] = float(wounds["pain_seconds"])
+
+
+static func _bleed(state: Dictionary, how: Bleeding) -> void:
+	if how > int(state["bleeding"]):
+		state["bleeding"] = how
+		state["bled"] = 0.0
+
+
+## `delta` seconds of bleeding and fading pain, changing `body`. Returns the health lost.
+static func tick(body: Dictionary, delta: float, cfg: Dictionary) -> float:
+	var lost := 0.0
+	var bleeding: Dictionary = cfg["bleeding"]
+	body["painkillers"] = maxf(0.0, float(body["painkillers"]) - delta)
+	for part: String in body["parts"]:
+		var state: Dictionary = body["parts"][part]
+		state["pain"] = maxf(0.0, float(state["pain"]) - delta)
+		var how := int(state["bleeding"])
+		if how == Bleeding.NONE or bool(state["tourniquet"]):
+			continue
+		lost += _drain(body, part, delta * float(bleeding["heavy_per_second" if how == Bleeding.HEAVY else "light_per_second"]), cfg)
+		state["bled"] = float(state["bled"]) + delta
+		if how == Bleeding.LIGHT and float(state["bled"]) >= float(bleeding["light_stops_after"]):
+			state["bleeding"] = Bleeding.NONE
+	return lost
+
+
+## In pain now: a recent wound or a fracture, with no painkillers working.
+static func in_pain(body: Dictionary) -> bool:
+	if float(body["painkillers"]) > 0.0:
+		return false
+	for part: String in body["parts"]:
+		if float(body["parts"][part]["pain"]) > 0.0 or bool(body["parts"][part]["fracture"]):
+			return true
+	return false
+
+
+## Whether `part` does its job: not destroyed, severed or tied off.
+static func works(body: Dictionary, part: String) -> bool:
+	var state: Dictionary = body["parts"][part]
+	return float(state["health"]) > 0.0 and not bool(state["gone"]) and not bool(state["tourniquet"])
+
+
+## What the body's state does to its owner: `{sway, handling, speed, sprint, crawl,
+## one_handed, drain}`. Multipliers are 1 for a sound body.
+static func effects(body: Dictionary, cfg: Dictionary) -> Dictionary:
+	var by: Dictionary = cfg["effects"]
+	var out := {"sway": 1.0, "handling": 1.0, "speed": 1.0, "sprint": true, "crawl": false, "one_handed": false, "drain": 1.0}
+	for arm in ARMS:
+		var state: Dictionary = body["parts"][arm]
+		if not works(body, arm):
+			out["sway"] = maxf(float(out["sway"]), float(by["arm_sway"]))
+			out["handling"] = float(by["arm_handling"])
+		if bool(state["fracture"]):
+			out["sway"] = maxf(float(out["sway"]), float(by["fracture_sway"]))
+		if bool(state["gone"]):
+			out["one_handed"] = true
+	for leg in LEGS:
+		var state: Dictionary = body["parts"][leg]
+		if bool(state["gone"]):
+			out["crawl"] = true
+		if not works(body, leg):
+			out["speed"] = minf(float(out["speed"]), float(by["leg_speed"]))
+			out["sprint"] = false
+		elif bool(state["fracture"]) and float(body["painkillers"]) <= 0.0:
+			out["speed"] = minf(float(out["speed"]), float(by["fracture_speed"]))
+			out["sprint"] = false
+	if bool(out["crawl"]):
+		out["speed"] = float(by["crawl_speed"])
+	if in_pain(body):
+		out["sway"] = float(out["sway"]) * float(by["pain_sway"])
+	if not works(body, "stomach"):
+		out["drain"] = float(by["stomach_drain"])
+	return out
+
+
+## Whether `treatment` does anything for `part` now.
+static func can_treat(body: Dictionary, part: String, treatment: StringName) -> bool:
+	var state: Dictionary = body["parts"][part]
+	var how := int(state["bleeding"])
+	match treatment:
+		BANDAGE:
+			return how == Bleeding.LIGHT or bool(state["tourniquet"])
+		TOURNIQUET:
+			return how == Bleeding.HEAVY and is_limb(part) and not bool(state["tourniquet"])
+		HEMOSTATIC:
+			return how != Bleeding.NONE or bool(state["tourniquet"])
+		SPLINT:
+			return bool(state["fracture"])
+		PAINKILLERS:
+			return in_pain(body)
+		SURGERY:
+			return float(state["health"]) <= 0.0 and (not bool(state["gone"]) or how != Bleeding.NONE)
+	return false
+
+
+## Whether surgery can put `part` back on: it is off, sealed or not.
+static func can_reattach(body: Dictionary, part: String) -> bool:
+	return bool(body["parts"][part]["gone"])
+
+
+## Treats `part`, changing `body`; false when it would do nothing. A tourniquet only holds
+## the bleeding, and the limb is no use until a bandage or a dressing replaces it.
+## `with_limb`: the severed limb is at hand, so surgery puts it back on; without it surgery
+## only seals the stump.
+static func treat(body: Dictionary, part: String, treatment: StringName, cfg: Dictionary, with_limb := false) -> bool:
+	var state: Dictionary = body["parts"][part]
+	var reattach := treatment == SURGERY and with_limb and can_reattach(body, part)
+	if not reattach and not can_treat(body, part, treatment):
+		return false
+	match treatment:
+		BANDAGE, HEMOSTATIC:
+			state["bleeding"] = Bleeding.NONE
+			state["tourniquet"] = false
+		TOURNIQUET:
+			state["tourniquet"] = true
+		SPLINT:
+			state["fracture"] = false
+		PAINKILLERS:
+			body["painkillers"] = float(cfg["painkiller_seconds"])
+		SURGERY:
+			state["bleeding"] = Bleeding.NONE
+			state["tourniquet"] = false
+			if reattach or not bool(state["gone"]):
+				var surgery: Dictionary = cfg["surgery"]
+				state["gone"] = false
+				state["most"] = float(state["most"]) * (1.0 - float(surgery["max_loss"]))
+				state["health"] = float(state["most"]) * float(surgery["health_share"])
+	return true
+
+
+## Heals up to `amount` over the parts that still work, the worst off first. Destroyed parts
+## need surgery. Returns what was healed.
+static func heal(body: Dictionary, amount: float) -> float:
+	var left := amount
+	while left > 0.001:
+		var worst := ""
+		var lowest := 1.0
+		for part: String in body["parts"]:
+			var state: Dictionary = body["parts"][part]
+			var share := float(state["health"]) / float(state["most"])
+			if share > 0.0 and share < lowest:
+				lowest = share
+				worst = part
+		if worst.is_empty():
+			break
+		var into: Dictionary = body["parts"][worst]
+		var given := minf(left, float(into["most"]) - float(into["health"]))
+		into["health"] = float(into["most"]) if given >= float(into["most"]) - float(into["health"]) else float(into["health"]) + given
+		left -= given
+	return amount - left
