@@ -1,0 +1,21 @@
+{
+  "_comment": "Round types (#564): the numbers of the round fired, keyed by the round item's id. damage: what the round deals before the gun's barrel-length factor (the assembled gun's `damage` stat). penetration: 0-60; a round goes on through a wall layer when it beats the material's `resistance` (materials.json), and beats armour class times 10 (#565). armour_damage: the share of the damage the armour takes (#565). speed_mps and drag: the round's muzzle speed and how fast it loses it, used by ballistics (#566). tracer: draws a bright streak from the muzzle, visible to everyone. fragment_chance: the chance a flesh hit fragments for fragment_multiplier more damage. The round's box price is on the item itself (items.json `price`), which the trader charges.",
+  "fragment_multiplier": 1.5,
+  "rounds": {
+    "ammo_556": { "name": "5.56x45 FMJ", "damage": 25.0, "penetration": 20.0, "armour_damage": 0.5, "speed_mps": 900.0, "drag": 0.0, "tracer": false, "fragment_chance": 0.0 },
+    "ammo_556_ap": { "name": "5.56x45 AP", "damage": 20.0, "penetration": 45.0, "armour_damage": 0.8, "speed_mps": 930.0, "drag": 0.0, "tracer": false, "fragment_chance": 0.0 },
+    "ammo_556_tracer": { "name": "5.56x45 tracer", "damage": 25.0, "penetration": 20.0, "armour_damage": 0.5, "speed_mps": 900.0, "drag": 0.0, "tracer": true, "fragment_chance": 0.0 },
+    "ammo_556_sp": { "name": "5.56x45 soft point", "damage": 30.0, "penetration": 10.0, "armour_damage": 0.4, "speed_mps": 850.0, "drag": 0.0, "tracer": false, "fragment_chance": 0.3 },
+    "ammo_762": { "name": "7.62x51 FMJ", "damage": 80.0, "penetration": 30.0, "armour_damage": 0.5, "speed_mps": 800.0, "drag": 0.0, "tracer": false, "fragment_chance": 0.0 },
+    "ammo_762_ap": { "name": "7.62x51 AP", "damage": 70.0, "penetration": 50.0, "armour_damage": 0.8, "speed_mps": 830.0, "drag": 0.0, "tracer": false, "fragment_chance": 0.0 },
+    "ammo_762_tracer": { "name": "7.62x51 tracer", "damage": 80.0, "penetration": 30.0, "armour_damage": 0.5, "speed_mps": 800.0, "drag": 0.0, "tracer": true, "fragment_chance": 0.0 },
+    "ammo_9mm": { "name": "9x19 FMJ", "damage": 20.0, "penetration": 12.0, "armour_damage": 0.5, "speed_mps": 360.0, "drag": 0.0, "tracer": false, "fragment_chance": 0.0 },
+    "ammo_9mm_ap": { "name": "9x19 AP", "damage": 15.0, "penetration": 30.0, "armour_damage": 0.8, "speed_mps": 380.0, "drag": 0.0, "tracer": false, "fragment_chance": 0.0 },
+    "ammo_9mm_hp": { "name": "9x19 hollow point", "damage": 25.0, "penetration": 8.0, "armour_damage": 0.4, "speed_mps": 340.0, "drag": 0.0, "tracer": false, "fragment_chance": 0.3 },
+    "ammo_57": { "name": "5.7x28 standard", "damage": 14.0, "penetration": 10.0, "armour_damage": 0.5, "speed_mps": 700.0, "drag": 0.0, "tracer": false, "fragment_chance": 0.0 },
+    "ammo_57_ap": { "name": "5.7x28 AP", "damage": 10.0, "penetration": 25.0, "armour_damage": 0.8, "speed_mps": 720.0, "drag": 0.0, "tracer": false, "fragment_chance": 0.0 },
+    "ammo_50ae": { "name": ".50 AE JHP", "damage": 50.0, "penetration": 35.0, "armour_damage": 0.4, "speed_mps": 420.0, "drag": 0.0, "tracer": false, "fragment_chance": 0.3 },
+    "ammo_357": { "name": ".357 Magnum FMJ", "damage": 40.0, "penetration": 20.0, "armour_damage": 0.5, "speed_mps": 430.0, "drag": 0.0, "tracer": false, "fragment_chance": 0.0 },
+    "ammo_357_jsp": { "name": ".357 Magnum JSP", "damage": 45.0, "penetration": 12.0, "armour_damage": 0.4, "speed_mps": 400.0, "drag": 0.0, "tracer": false, "fragment_chance": 0.3 }
+  }
+}

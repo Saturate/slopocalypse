@@ -151,7 +151,7 @@
       },
       "stats": {
         "rounds_per_minute": 600.0,
-        "damage": 25.0,
+        "damage": 1.0,
         "spread_degrees": 0.6,
         "recoil_pitch_degrees": 1.1,
         "recoil_yaw_degrees": 0.4,
@@ -186,7 +186,8 @@
       },
       "stats": {
         "range": 300.0,
-        "weight": 0.7
+        "weight": 0.7,
+        "damage": 1.0
       }
     },
     "bar_ar_10": {
@@ -215,7 +216,8 @@
         "spread_pct": 35.0,
         "recoil_pct": 8.0,
         "ergonomics": 8.0,
-        "weight": 0.5
+        "weight": 0.5,
+        "damage": 0.85
       }
     },
     "hg_ar_std": {
@@ -507,7 +509,7 @@
       },
       "stats": {
         "rounds_per_minute": 420.0,
-        "damage": 20.0,
+        "damage": 1.0,
         "spread_degrees": 1.0,
         "recoil_pitch_degrees": 1.8,
         "recoil_yaw_degrees": 0.6,
@@ -546,7 +548,8 @@
       },
       "stats": {
         "range": 50.0,
-        "weight": 0.2
+        "weight": 0.2,
+        "damage": 1.0
       }
     },
     "sld_pistol_long": {
@@ -585,7 +588,8 @@
         "range": 70.0,
         "recoil_pct": -6.0,
         "ergonomics": -3.0,
-        "weight": 0.27
+        "weight": 0.27,
+        "damage": 1.1
       }
     },
     "mag_pistol_15": {
@@ -700,7 +704,7 @@
       },
       "stats": {
         "rounds_per_minute": 30.0,
-        "damage": 0.0,
+        "damage": 1.0,
         "spread_degrees": 0.3,
         "recoil_pitch_degrees": 7.0,
         "recoil_yaw_degrees": 1.2,
@@ -768,7 +772,7 @@
       },
       "stats": {
         "rounds_per_minute": 300.0,
-        "damage": 80.0,
+        "damage": 1.0,
         "spread_degrees": 1.5,
         "recoil_pitch_degrees": 3.2,
         "recoil_yaw_degrees": 0.6,
@@ -795,7 +799,8 @@
       },
       "stats": {
         "range": 300.0,
-        "weight": 1.1
+        "weight": 1.1,
+        "damage": 1.0
       }
     },
     "stk_bolt_walnut": {
@@ -925,7 +930,7 @@
       },
       "stats": {
         "rounds_per_minute": 900.0,
-        "damage": 32.0,
+        "damage": 1.0,
         "spread_degrees": 2.4,
         "recoil_pitch_degrees": 0.35,
         "recoil_yaw_degrees": 0.3,
@@ -960,7 +965,8 @@
       "stats": {
         "range": 300.0,
         "ergonomics": -6.0,
-        "weight": 2.6
+        "weight": 2.6,
+        "damage": 1.28
       }
     },
     "stk_mg": {
@@ -1046,7 +1052,7 @@
       },
       "stats": {
         "rounds_per_minute": 600.0,
-        "damage": 14.0,
+        "damage": 1.0,
         "spread_degrees": 0.9,
         "recoil_pitch_degrees": 1.0,
         "recoil_yaw_degrees": 0.35,
@@ -1093,7 +1099,8 @@
       },
       "stats": {
         "range": 60.0,
-        "weight": 0.2
+        "weight": 0.2,
+        "damage": 1.0
       }
     },
     "mag_fn57_20": {
@@ -1174,7 +1181,7 @@
       },
       "stats": {
         "rounds_per_minute": 150.0,
-        "damage": 50.0,
+        "damage": 1.0,
         "spread_degrees": 1.1,
         "recoil_pitch_degrees": 5.5,
         "recoil_yaw_degrees": 1.4,
@@ -1212,7 +1219,8 @@
       "stats": {
         "range": 60.0,
         "ergonomics": -4.0,
-        "weight": 0.6
+        "weight": 0.6,
+        "damage": 1.0
       }
     },
     "mag_deagle_7": {
@@ -1282,7 +1290,7 @@
       },
       "stats": {
         "rounds_per_minute": 220.0,
-        "damage": 40.0,
+        "damage": 1.0,
         "spread_degrees": 0.45,
         "recoil_pitch_degrees": 3.2,
         "recoil_yaw_degrees": 0.8,
@@ -1309,7 +1317,8 @@
       },
       "stats": {
         "range": 70.0,
-        "weight": 0.5
+        "weight": 0.5,
+        "damage": 1.0
       }
     },
     "grp_python_walnut": {
