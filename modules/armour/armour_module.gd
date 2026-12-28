@@ -11,8 +11,8 @@ const REQUIRED := {"items": TYPE_DICTIONARY, "rules": TYPE_DICTIONARY, "zones": 
 const EMPTY_VEST_DEPTH := 0.35
 ## How far (radians) the arm that held the handguard falls open on a body in a vest: ragdoll
 ## parts pass through each other, so it would lie inside the plate it was held across.
-const SUPPORT_ARM_OPENS := 0.9
-const SUPPORT_ARM_SLACK := 15.0
+const SUPPORT_ARM_OPENS := 1.3
+const SUPPORT_ARM_SLACK := 30.0
 const HELMET_TIPPED := PI / 2.0
 const SLOTS: Array[String] = ["armour", "helmet"]
 

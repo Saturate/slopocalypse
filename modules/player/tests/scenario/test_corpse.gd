@@ -237,12 +237,12 @@ func _arm_in_vest(corpse: Corpse) -> float:
 	return inside / 20.0
 
 
-func test_an_opened_support_arm_ends_up_beside_the_chest_however_the_body_falls() -> void:
+func test_an_opened_support_arm_ends_up_on_the_ground_beside_the_chest_however_the_body_falls() -> void:
 	var open: Array[Corpse] = []
 	for i in 8:
 		var push := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 8.0) * 1.5 + Vector3.UP * 0.6
 		var corpse := Corpse.from_body(_player, push)
-		corpse.open_support_arm(0.9, 15.0)
+		corpse.open_support_arm(1.3, 30.0)
 		open.append(corpse)
 	await _frames(int(Corpse.config()["settle_seconds"] * 60.0) + 20)
 	var shares: Array[float] = []
@@ -250,5 +250,7 @@ func test_an_opened_support_arm_ends_up_beside_the_chest_however_the_body_falls(
 		assert_bool(corpse.is_settled()).is_true()
 		assert_float(corpse.lying_at().y).is_between(-0.1, 0.6)
 		shares.append(_arm_in_vest(corpse))
+		var hand := corpse.skeleton.global_transform * corpse.skeleton.get_bone_global_pose(corpse.skeleton.find_bone("Hand_L"))
+		assert_float(hand.origin.y).override_failure_message("a hand hangs %.2f m up" % hand.origin.y).is_less(0.2)
 	for share in shares:
 		assert_float(share).override_failure_message("arm in the vest: %s" % [shares]).is_less(0.25)
