@@ -1130,7 +1130,12 @@ func _on_player_died(p: Dictionary) -> void:
 		return
 	server_close(peer)
 	var fresh := _new_grid()
-	_wear(fresh, _data.get("respawn_gear", {}))
+	# A supplied bot that dies fights on, or the rest of the run would measure less shooting.
+	if _supplied.get(peer, false):
+		_wear(fresh, _data.get("starting_gear", {}))
+		_fill(fresh, Array(_data.get("starting_kit", [])), [], "start")
+	else:
+		_wear(fresh, _data.get("respawn_gear", {}))
 	if grid == _mine:
 		_mine = fresh
 	_grids[peer] = fresh

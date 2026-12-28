@@ -9,9 +9,9 @@ const PORT_TRIES := 50
 const BIND_IP := "127.0.0.1"
 ## User arguments that shape the world and so must match on the server, plus --debug-api so
 ## the solo server can be inspected too, --start= (where the server puts players down) and
-## --bench= (load a benchmark drives on the server) and --perf-spike-ms= (what a bench run
-## counts as a hitch).
-const SHARED_PREFIXES: Array[String] = ["--flags=", "--all-optional-off", "--build=", "--save=", "--no-save", "--debug-api", "--range", "--world=", "--map=", "--seed=", "--start=", "--bench=", "--perf-spike-ms="]
+## --bench= (load a benchmark drives on the server), --perf-spike-ms= (what a bench run
+## counts as a hitch) and --supplied (bench bots that never run out of rounds).
+const SHARED_PREFIXES: Array[String] = ["--flags=", "--all-optional-off", "--build=", "--save=", "--no-save", "--debug-api", "--range", "--world=", "--map=", "--seed=", "--start=", "--bench=", "--perf-spike-ms=", "--supplied"]
 ## `--server-perf-log=PATH` on the client is the server's `--perf-log=PATH` (tools/bench.ts
 ## reads both sides of a solo game).
 const SERVER_PERF_LOG := "--server-perf-log="

@@ -65,3 +65,12 @@ func test_an_ordinary_player_s_spent_magazines_stay_spent() -> void:
 	await get_tree().create_timer(SUPPLY_WAIT).timeout
 	for uid: int in mags:
 		assert_int((_module.call(&"rounds_of", uid) as Array).size()).is_equal(0)
+
+
+func test_a_supplied_player_who_dies_comes_back_armed() -> void:
+	Net.extra_args = PackedStringArray(["--supplied"])
+	_spawn(74)
+	var player: Node3D = get_tree().get_nodes_in_group(&"players").filter(func(n: Node) -> bool: return int(n.get_meta(&"peer_id", 0)) == 74)[0]
+	EventBus.publish(&"player.died", {"player": player, "position": player.global_position})
+	assert_dict(_module.call(&"slot_item", 74, "primary")).is_not_empty()
+	assert_int(_mags(74).size()).is_greater(0)
