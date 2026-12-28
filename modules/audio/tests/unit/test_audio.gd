@@ -217,3 +217,18 @@ func test_thunder_comes_later_and_duller_from_farther_off() -> void:
 	assert_array(playing.call()).is_equal(["thunder_near"])
 	module.call(&"_ambience", 0.2)
 	assert_array(playing.call()).contains(["thunder_far"])
+
+
+func test_thunder_stays_on_its_side_as_you_move() -> void:
+	var module: Node = (load(MODULE) as GDScript).new()
+	module.set(&"enabled", true)
+	add_child(auto_free(module))
+	var camera: Camera3D = auto_free(Camera3D.new())
+	add_child(camera)
+	camera.current = true
+	EventBus.publish(&"weather.lightning", {"position": Vector3(400.0, 0.0, 0.0), "distance": 1.0})
+	module.call(&"_ambience", 0.1)
+	camera.global_position = Vector3(50.0, 0.0, 0.0)
+	module.call(&"_ambience", 0.1)
+	var voice: Node3D = module.get_children().filter(func(n: Node) -> bool: return str(n.get_meta(&"sound", "")).begins_with("thunder"))[0]
+	assert_float(voice.global_position.x).is_greater(50.0)

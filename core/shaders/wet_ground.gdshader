@@ -29,5 +29,6 @@ void fragment() {
 	SPECULAR = specular;
 	if (puddle > 0.5) {
 		NORMAL = normalize((VIEW_MATRIX * vec4(surface, 0.0)).xyz);
+		EMISSION = puddle_flash(world_pos, surface, CAMERA_POSITION_WORLD);
 	}
 }

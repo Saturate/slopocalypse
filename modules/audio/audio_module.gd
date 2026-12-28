@@ -40,9 +40,11 @@ var _muffler: AudioEffectLowPassFilter
 ## How hard it rains and how open the sky is overhead, both 0 to 1 (`weather.changed`).
 var _raining := 0.0
 var _open := 1.0
-## How much of a storm there is, 0 to 1, and the thunder on its way: {wait, way, distance}.
+## How much of a storm there is, 0 to 1, the thunder on its way: {wait, way, distance},
+## and what is rolling now: {voice, way}.
 var _storm := 0.0
 var _thunder: Array[Dictionary] = []
+var _rolling: Array[Dictionary] = []
 var _heard_open := 1.0
 
 
@@ -313,6 +315,12 @@ func _on_lightning(p: Dictionary) -> void:
 ## A crack and a roll when it was near, only the roll when far; from its side of the sky, and
 ## through the rain's bus, so a roof dulls it too.
 func _hear_thunder(delta: float) -> void:
+	var ear := _listener()
+	var here := ear.global_position if ear != null else Vector3.ZERO
+	# It stays on its side of the sky however far you drive while it rolls.
+	_rolling.assign(_rolling.filter(func(r: Dictionary) -> bool: return is_instance_valid(r["voice"])))
+	for roll: Dictionary in _rolling:
+		(roll["voice"] as AudioStreamPlayer3D).global_position = here + (roll["way"] as Vector3) * 5.0
 	for i in range(_thunder.size() - 1, -1, -1):
 		var clap: Dictionary = _thunder[i]
 		clap["wait"] = float(clap["wait"]) - delta
@@ -321,12 +329,11 @@ func _hear_thunder(delta: float) -> void:
 		_thunder.remove_at(i)
 		var cfg := config.get("thunder", {}) as Dictionary
 		var distance := float(clap["distance"])
-		var listener := _listener()
-		var from := listener.global_position if listener != null else Vector3.ZERO
-		var voice := play_at("thunder_near" if distance < float(cfg.get("near", 700.0)) else "thunder_far", from + (clap["way"] as Vector3) * 5.0, 0.0)
+		var voice := play_at("thunder_near" if distance < float(cfg.get("near", 700.0)) else "thunder_far", here + (clap["way"] as Vector3) * 5.0, 0.0)
 		if voice != null:
 			voice.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
 			voice.bus = RAIN_BUS
+			_rolling.append({"voice": voice, "way": clap["way"]})
 			voice.volume_db += float(cfg.get("far_db", -14.0)) * clampf(distance / maxf(float(cfg.get("farthest", 2600.0)), 1.0), 0.0, 1.0)
 			voice.volume_db += lerpf(float((config.get("rain", {}) as Dictionary).get("indoor_db", -9.0)) * 0.5, 0.0, _heard_open)
 

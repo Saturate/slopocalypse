@@ -2,6 +2,8 @@
 // world's `wetness`, and puddles spread over its flat tops. The weather module sets the
 // globals; without it they stay as project.godot has them, which is dry.
 
+#include "res://core/shaders/sky_flash.gdshaderinc"
+
 global uniform float wetness;
 // How hard it rains, 0 to 1: rings in the puddles.
 global uniform float rain_amount;
@@ -32,6 +34,8 @@ const float PUDDLE_SOAKED = 0.58;
 const float DAMP_BY = 0.5;
 // Puddles mirror more than water does looked at from above, or near ones go black.
 const float PUDDLE_SPECULAR = 1.0;
+// The least of a lightning flash a puddle mirrors, looked at from right above.
+const float PUDDLE_FLASH = 0.3;
 
 // Puddle rings: one drop at a time in each cell this wide, this many a second in hard rain.
 const float RING_CELL = 0.45;
@@ -89,4 +93,15 @@ float wet_ground(vec3 at, vec3 facing, float soak, bool pools, inout vec3 albedo
 		surface = normalize(vec3(lean.x, 1.0, lean.y));
 	}
 	return puddle;
+}
+
+// What a puddle at `at` facing `surface` mirrors of lightning in the cloud, seen from `eye`.
+vec3 puddle_flash(vec3 at, vec3 surface, vec3 eye) {
+	if (sky_flash.w <= 0.0) {
+		return vec3(0.0);
+	}
+	vec3 look = normalize(at - eye);
+	vec3 way = reflect(look, surface);
+	float mirrored = mix(PUDDLE_FLASH, 1.0, pow(1.0 - clamp(-dot(look, surface), 0.0, 1.0), 5.0));
+	return sky_flash_light(sky_flash_near(at, way)) * mirrored;
 }

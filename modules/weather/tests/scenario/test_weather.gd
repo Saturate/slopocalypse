@@ -208,3 +208,28 @@ func test_softer_flashes_are_much_weaker() -> void:
 		assert_bool((sky.get_node("Bolt") as MeshInstance3D).visible).is_false()
 		most[soft] = levels.max()
 	assert_float(most[true]).is_less(float(most[false]) * 0.3)
+
+
+func test_a_screen_never_flashes_twice_in_a_row_whatever_a_server_sends() -> void:
+	var sky := _sky()
+	assert_bool(sky.strike({"position": Vector3(300.0, 0.0, 0.0), "bolt": true, "seed": 3}, false)).is_true()
+	sky.show_sky(0.1, 1.0, 1.0, Color.GRAY)
+	var levels := []
+	var listen := func(p: Dictionary) -> void: levels.append(p["level"])
+	EventBus.subscribe(&"weather.flash", listen)
+	assert_bool(sky.strike({"position": Vector3(200.0, 0.0, 0.0), "bolt": true, "seed": 4}, false)).is_false()
+	for i in 60:
+		sky.show_sky(1.0 / 60.0, 1.0, 1.0, Color.GRAY)
+	EventBus.unsubscribe(&"weather.flash", listen)
+	for i in range(1, levels.size()):
+		assert_float(levels[i]).is_less_equal(levels[i - 1])
+	assert_int(sky.strikes).is_equal(1)
+
+
+func test_the_bolt_is_dimmer_in_a_softer_flash() -> void:
+	var bright := {}
+	for soft: bool in [false, true]:
+		var sky := _sky()
+		sky.strike({"position": Vector3(300.0, 0.0, 0.0), "bolt": true, "seed": 3}, soft)
+		bright[soft] = ((sky.get_node("Bolt") as MeshInstance3D).material_override as StandardMaterial3D).albedo_color.b
+	assert_float(bright[true]).is_less(float(bright[false]) * 0.3)

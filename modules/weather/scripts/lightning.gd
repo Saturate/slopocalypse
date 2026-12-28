@@ -10,6 +10,8 @@ const STORM_ENOUGH := 0.6
 
 var config: Dictionary = {}
 var _wait := 0.0
+## Seconds since the last strike, however it came about.
+var _since := INF
 
 
 func _init(settings: Dictionary) -> void:
@@ -19,6 +21,7 @@ func _init(settings: Dictionary) -> void:
 ## Server: the strike due in this tick near one of `centres` as {position, bolt, seed}, or
 ## empty. The first one waits too, so weather turned to storm does not open with a flash.
 func advance(delta: float, storm: float, centres: Array[Vector3], rng: RandomNumberGenerator) -> Dictionary:
+	_since += delta
 	if storm < STORM_ENOUGH:
 		_wait = 0.0
 		return {}
@@ -27,9 +30,20 @@ func advance(delta: float, storm: float, centres: Array[Vector3], rng: RandomNum
 	_wait -= delta
 	if _wait > 0.0 or centres.is_empty():
 		return {}
-	_wait = 0.0
+	struck()
 	var reach: Array = config["distance"]
 	return at_distance(centres[rng.randi() % centres.size()], rng.randf_range(float(reach[0]), float(reach[1])), rng.randf() < float(config["bolts"]), rng)
+
+
+## Whether another flash may come yet.
+func may_strike() -> bool:
+	return _since >= LEAST_GAP
+
+
+## Server: lightning has just struck; the wait for the next one starts over.
+func struck() -> void:
+	_since = 0.0
+	_wait = 0.0
 
 
 func gap(rng: RandomNumberGenerator) -> float:
@@ -65,7 +79,7 @@ static func pieces(seed_value: int, height: float) -> Array[Array]:
 	var out: Array[Array] = []
 	var steps := 16
 	var step := height / steps
-	var at := Vector3(rng.randf_range(-0.25, 0.25) * height, height, rng.randf_range(-0.25, 0.25) * height)
+	var at := Vector3(rng.randf_range(-0.15, 0.15) * height, height, rng.randf_range(-0.15, 0.15) * height)
 	for i in steps:
 		var next := at + Vector3(rng.randf_range(-0.8, 0.8) * step, -step, rng.randf_range(-0.8, 0.8) * step)
 		# Drawn in to the ground point as it comes down.
@@ -73,7 +87,7 @@ static func pieces(seed_value: int, height: float) -> Array[Array]:
 		next.x = lerpf(next.x, 0.0, pull * pull)
 		next.z = lerpf(next.z, 0.0, pull * pull)
 		out.append([at, next, 1.0])
-		if i > 2 and i < steps - 3 and rng.randf() < 0.3:
+		if i > 2 and i < steps - 3 and rng.randf() < 0.45:
 			var lean := Vector3(rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0)).normalized()
 			var tip := next
 			for k in rng.randi_range(2, 4):

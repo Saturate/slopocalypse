@@ -24,6 +24,8 @@ const COVER_FIELDS := {"size": TYPE_FLOAT, "cell": TYPE_FLOAT, "rays_per_tick": 
 const REFLECTION_FIELDS := {"max_steps": TYPE_FLOAT, "fade_in": TYPE_FLOAT, "fade_out": TYPE_FLOAT, "depth_tolerance": TYPE_FLOAT}
 ## How often other modules on this machine hear about it.
 const TELL_SECONDS := 0.2
+## No world is this big (metres): a strike farther out is nonsense from a server.
+const FARTHEST_STRIKE := 1.0e5
 
 var _config: Dictionary = {}
 var _clock: WeatherClock
@@ -92,6 +94,7 @@ func _exit_tree() -> void:
 	RenderingServer.global_shader_parameter_set(&"wetness", 0.0)
 	RenderingServer.global_shader_parameter_set(&"rain_amount", 0.0)
 	RenderingServer.global_shader_parameter_set(&"storm_wind", 0.0)
+	RenderingServer.global_shader_parameter_set(&"sky_flash", Vector4.ZERO)
 	if _environment != null:
 		_environment.ssr_enabled = false
 
@@ -219,11 +222,15 @@ func server_set_wetness(value: float) -> void:
 	_show()
 
 
-## Server: lightning now, `distance` metres from the first player, to the ground or in the cloud.
-func server_strike(distance: float, bolt := true) -> void:
+## Server: lightning now, `distance` metres from the first player, to the ground or in the
+## cloud. False when it cannot be, or would come too soon after the last.
+func server_strike(distance: float, bolt := true) -> bool:
 	var spots := _player_spots()
-	if _is_server() and not spots.is_empty():
-		_send_strike(Lightning.at_distance(spots[0], distance, bolt, _rng))
+	if not _is_server() or spots.is_empty() or not _lightning.may_strike():
+		return false
+	_lightning.struck()
+	_send_strike(Lightning.at_distance(spots[0], distance, bolt, _rng))
+	return true
 
 
 func _player_spots() -> Array[Vector3]:
@@ -243,16 +250,15 @@ func _send_strike(strike: Dictionary) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _receive_strike(at: Vector3, bolt: bool, seed_value: int) -> void:
-	if at.is_finite():
+	if at.is_finite() and at.length() < FARTHEST_STRIKE:
 		_strike({"position": at, "bolt": bolt, "seed": seed_value})
 
 
 ## Lightning on this machine; nothing on a server without a screen.
 func _strike(strike: Dictionary) -> void:
 	var camera := get_viewport().get_camera_3d() if _sky != null else null
-	if camera == null:
+	if camera == null or not _sky.strike(strike, bool(Settings.value(SOFT))):
 		return
-	_sky.strike(strike, bool(Settings.value(SOFT)))
 	var at: Vector3 = strike["position"]
 	EventBus.publish(&"weather.lightning", {"position": at, "distance": Vector2(at.x - camera.global_position.x, at.z - camera.global_position.z).length()})
 

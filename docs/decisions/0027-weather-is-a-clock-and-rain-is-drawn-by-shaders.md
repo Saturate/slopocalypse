@@ -23,7 +23,8 @@ touches things several modules own: light, sound, ground, the sky.
 - Lightning is picked by the server alone and sent as a place, a seed and whether it is a bolt,
   so everyone sees the same strike. A flash is the sun or moon standing in for it for half a
   second: its shadows are right, and no light is added that every frame would pay for. Flashes
-  are at least three seconds apart in code, whatever the data says, and rise once and fade.
+  rise once and fade, and are at least three seconds apart: the server keeps to it whatever the
+  data says, and each client refuses a sooner one whatever its server sends.
 
 ## Alternatives
 - A light of its own for lightning: a second directional light with shadows halves the shadow

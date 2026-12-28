@@ -83,3 +83,16 @@ func test_a_bolt_reaches_from_the_cloud_to_where_it_struck() -> void:
 		assert_float((trunk[-1][1] as Vector3).length()).is_less(0.01)
 		for i in range(1, trunk.size()):
 			assert_vector(trunk[i][0]).is_equal(trunk[i - 1][1])
+
+
+func test_a_strike_asked_for_starts_the_wait_over() -> void:
+	var lightning := Lightning.new(_config())
+	var rng := _rng()
+	assert_bool(lightning.may_strike()).is_true()
+	lightning.struck()
+	assert_bool(lightning.may_strike()).is_false()
+	for i in 28:
+		assert_bool(lightning.advance(0.1, 1.0, [Vector3.ZERO], rng).is_empty()).is_true()
+	assert_bool(lightning.may_strike()).is_false()
+	lightning.advance(0.3, 1.0, [Vector3.ZERO], rng)
+	assert_bool(lightning.may_strike()).is_true()

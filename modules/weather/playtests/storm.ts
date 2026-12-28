@@ -18,7 +18,11 @@ export default playtest({ title: "Storm: Ana and Bo see the same lightning", nee
 
 	await t.step("one strike, the same place for both", async () => {
 		const before = await Promise.all(games.map(report));
-		await s.server.call("weather:server_strike", 400, true);
+		// Refused within three seconds of the storm's own lightning.
+		if ((await s.server.call("weather:server_strike", 400, true)) !== true) {
+			await new Promise((done) => setTimeout(done, 3200));
+			await s.server.call("weather:server_strike", 400, true);
+		}
 		for (const [i, game] of games.entries()) {
 			await t.expect.poll(() => report(game), { what: `lightning in ${game.name}'s game` }).toSatisfy((r) => r.strikes > (before[i]?.strikes ?? 0), "to have struck again");
 		}

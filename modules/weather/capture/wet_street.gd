@@ -169,7 +169,7 @@ func _measure() -> void:
 	var view := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(view, true)
 	# Wetness, reflections, rain, clouds.
-	var states := {"dry": [0.0, false, 0.0, false], "clouds": [0.0, false, 0.0, true], "wet, reflections": [1.0, true, 0.0, false], "wet, reflections, rain": [1.0, true, 1.0, false], "all of it": [1.0, true, 1.0, true]}
+	var states := {"dry": [0.0, false, 0.0, false], "clouds": [0.0, false, 0.0, true], "wet, reflections": [1.0, true, 0.0, false], "wet, reflections, rain": [1.0, true, 1.0, false], "all of it": [1.0, true, 1.0, true], "all of it, in a flash": [1.0, true, 1.0, true]}
 	var over := {}
 	for state: String in states:
 		over[state] = []
@@ -183,8 +183,12 @@ func _measure() -> void:
 			await _frames(MEASURED_FRAMES / 2)
 			var sum := 0.0
 			for i in MEASURED_FRAMES:
+				if "flash" in state:
+					# A new level every frame, as in a real one.
+					EventBus.publish(&"weather.flash", {"direction": Vector3(0.3, -0.8, 0.5).normalized(), "level": 0.4 + 0.5 * i / MEASURED_FRAMES})
 				await get_tree().process_frame
 				sum += RenderingServer.viewport_get_measured_render_time_gpu(view)
+			EventBus.publish(&"weather.flash", {"direction": Vector3.DOWN, "level": 0.0})
 			var mean := sum / MEASURED_FRAMES
 			if state == "dry":
 				dry = mean
