@@ -10,12 +10,14 @@ func test_every_part_of_a_body_is_marked_as_a_person() -> void:
 	_is_marked(Armband._material("civilians"))
 
 
-func test_a_tinted_copy_keeps_the_mark() -> void:
-	var material := StandardMaterial3D.new()
-	StencilMarks.mark(material, StencilMarks.PERSON)
-	_is_marked(material.duplicate() as BaseMaterial3D)
+func test_first_person_arms_keep_the_mark() -> void:
+	var body: Node = auto_free((load("res://modules/player/scenes/player_body.tscn") as PackedScene).instantiate())
+	PlayerBody.first_person(body)
+	_is_marked((body.get_node("Skeleton/Arms") as MeshInstance3D).material_override as BaseMaterial3D)
 
 
 func _is_marked(material: BaseMaterial3D) -> void:
+	assert_int(material.stencil_mode).is_equal(BaseMaterial3D.STENCIL_MODE_CUSTOM)
 	assert_int(material.stencil_flags).is_equal(BaseMaterial3D.STENCIL_FLAG_WRITE)
+	assert_int(material.stencil_compare).is_equal(BaseMaterial3D.STENCIL_COMPARE_ALWAYS)
 	assert_int(material.stencil_reference).is_equal(StencilMarks.PERSON)

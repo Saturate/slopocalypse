@@ -42,9 +42,9 @@ func _ready() -> void:
 		return
 	config = data
 	var lit: Dictionary = config.get("lit_windows", {})
-	if not WindowLights.valid(CONFIG + " lit_windows", lit):
+	if not lit.is_empty() and not WindowLights.valid(CONFIG + " lit_windows", lit):
 		config.erase("lit_windows")
-	elif DisplayServer.get_name() != "headless":
+	elif not lit.is_empty() and DisplayServer.get_name() != "headless":
 		WindowLights.configure(lit)
 		EventBus.subscribe(&"daytime.hour", _on_hour)
 	EventBus.subscribe(&"world.ready", _on_world_ready)

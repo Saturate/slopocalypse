@@ -77,6 +77,8 @@ func _ready() -> void:
 	_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_overlay.albedo_color = MARK
 	_overlay.disable_fog = true
+	# After the body it covers, which is just as near.
+	_overlay.render_priority = 1
 
 
 func _exit_tree() -> void:

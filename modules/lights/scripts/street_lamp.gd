@@ -60,6 +60,10 @@ func _ready() -> void:
 	_glow.position = _bulb_box.get_center()
 	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_glow)
+	_add_light(colour)
+
+
+func _add_light(colour: Color) -> void:
 	_light = SpotLight3D.new()
 	_light.name = "Light"
 	_light.light_color = colour
