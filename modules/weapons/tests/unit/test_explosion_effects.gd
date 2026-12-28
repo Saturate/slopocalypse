@@ -23,3 +23,94 @@ func test_an_explosion_bursts_with_particles_that_run_off_screen() -> void:
 		assert_bool(burst is CPUParticles3D).is_true()
 		assert_bool((burst as CPUParticles3D).emitting).is_true()
 		burst.queue_free()
+
+
+func _fire() -> Dictionary:
+	return ExplosionEffects.read_config(ExplosionEffects.CONFIG)["fire"]
+
+
+func test_a_blast_lights_its_surroundings_for_a_while_then_is_gone() -> void:
+	var effects: ExplosionEffects = auto_free(ExplosionEffects.new())
+	add_child(effects)
+	var root := get_tree().current_scene if get_tree().current_scene != null else get_tree().root
+	var before := root.get_children()
+	EventBus.publish(&"explosion", {"position": Vector3(0, 0, 500), "radius": 4.0})
+	var fires := root.get_children().filter(func(n: Node) -> bool: return n is BlastFire and not before.has(n))
+	assert_int(fires.size()).is_equal(1)
+	var fire := fires[0] as BlastFire
+	fire.set_process(false)
+	var light := fire.get_node("Light") as OmniLight3D
+	var config := _fire()
+	var start := light.light_energy
+	assert_float(start).is_equal(float(config["light_energy"]))
+	assert_float(light.omni_range).is_equal(4.0 * float(config["light_reach"]))
+	assert_int(fire.mesh.get_surface_count()).is_equal(1)
+	var material := fire.material_override as ShaderMaterial
+	fire._process(0.3)
+	assert_float(material.get_shader_parameter(&"age")).is_equal_approx(0.3, 0.001)
+	assert_float(material.get_shader_parameter(&"radius")).is_equal(4.0)
+	assert_float(light.light_energy).is_between(start * 0.05, start * 0.9)
+	fire._process(float(config["light_seconds"]))
+	assert_bool(light.visible).is_false()
+	fire._process(float(config["ember_seconds"]))
+	assert_bool(fire.is_queued_for_deletion()).is_true()
+	for burst in _bursts(root):
+		burst.queue_free()
+
+
+func test_the_light_only_ever_fades() -> void:
+	var before := INF
+	for i in 80:
+		var left := BlastFire.light_left(i * 0.01, 0.6)
+		assert_float(left).is_less_equal(before)
+		before = left
+	assert_float(before).is_equal(0.0)
+
+
+func test_data_that_would_break_a_blast_is_refused() -> void:
+	var good: Dictionary = Data.load_json(ExplosionEffects.CONFIG)
+	var path := "user://explosions_test.json"
+	for spoil: Callable in [
+		func(d: Dictionary) -> void: d["fire"]["light_seconds"] = 0.0,
+		func(d: Dictionary) -> void: d["dust"]["pieces"] = 0.0,
+		func(d: Dictionary) -> void: d["fire"]["light_reach"] = -1.0,
+		func(d: Dictionary) -> void: d["fire"]["cubes"] = 100000.0,
+		func(d: Dictionary) -> void: (d["fire"] as Dictionary).merge({"cubes": 0.5, "embers": 0.5}, true),
+		func(d: Dictionary) -> void: d["debris"]["colour"] = [1.0],
+		func(d: Dictionary) -> void: (d["fire"] as Dictionary).merge({"cubes": 0.0, "embers": 0.0}, true),
+	]:
+		var bad := good.duplicate(true)
+		spoil.call(bad)
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		file.store_string(JSON.stringify(bad))
+		file.close()
+		Log.begin_capture()
+		assert_dict(ExplosionEffects.read_config(path)).is_empty()
+		Log.end_capture()
+	DirAccess.remove_absolute(path)
+
+
+func test_the_furthest_ember_stays_inside_the_box_a_blast_is_culled_by() -> void:
+	for radius: float in [1.0, 3.0, 8.0]:
+		for seconds: float in [1.8, 4.0]:
+			var box := BlastFire.bounds(radius, seconds)
+			var flung := radius * BlastFire.EMBER_SPEED * seconds
+			assert_bool(box.has_point(Vector3(flung, 0.0, 0.0))).is_true()
+			assert_bool(box.has_point(Vector3.UP * flung)).is_true()
+			assert_bool(box.has_point(Vector3(0.0, -BlastFire.HALF_GRAVITY * seconds * seconds, -flung))).is_true()
+
+
+func test_fire_shows_as_hot_through_a_thermal_sight() -> void:
+	var effects: ExplosionEffects = auto_free(ExplosionEffects.new())
+	add_child(effects)
+	var fire: BlastFire = auto_free(BlastFire.new())
+	fire.config = _fire()
+	add_child(fire)
+	var material := fire.material_override as ShaderMaterial
+	assert_float(material.get_shader_parameter(&"thermal")).is_equal(0.0)
+	EventBus.publish(&"weapons.thermal", {"on": true})
+	fire._process(0.01)
+	assert_float(material.get_shader_parameter(&"thermal")).is_equal(1.0)
+	EventBus.publish(&"weapons.thermal", {"on": false})
+	fire._process(0.01)
+	assert_float(material.get_shader_parameter(&"thermal")).is_equal(0.0)
