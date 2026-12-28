@@ -294,25 +294,35 @@ func test_street_fronts_keep_their_balconies_flush_where_the_sides_butt_on() -> 
 
 
 func test_street_fronts_know_which_end_each_side_building_covers() -> void:
-	var buildings: Array = _plan()["buildings"]
-	var checked := 0
-	for b: Dictionary in buildings:
-		var params: Dictionary = b["params"]
-		if (b["facing"] as Vector2).x != 0.0:
-			assert_bool(params.has("covered_width")).is_false()
-			continue
-		var foot: Rect2 = b["footprint"]
-		for other: Dictionary in buildings:
-			var against: Rect2 = other["footprint"]
-			if (other["facing"] as Vector2).x == 0.0 or not foot.grow(0.05).intersects(against):
+	## Row (which way the front faces) -> fronts whose two neighbours differ in height, the
+	## only ones that show left and right the right way round.
+	var uneven := {-1.0: 0, 1.0: 0}
+	for seed in range(1, 13):
+		var buildings: Array = _plan(seed)["buildings"]
+		for b: Dictionary in buildings:
+			var params: Dictionary = b["params"]
+			var facing: Vector2 = b["facing"]
+			if facing.x != 0.0:
+				assert_bool(params.has("covered_width")).is_false()
 				continue
-			var offset := against.get_center() - foot.get_center()
-			var local := Basis(Vector3.UP, float(b["yaw"])).inverse() * Vector3(offset.x, 0.0, offset.y)
-			assert_float(local.z).is_greater(0.0)
-			var covered := float(params["covered_left" if local.x < 0.0 else "covered_right"])
-			assert_float(covered).is_greater_equal(float((other["params"] as Dictionary)["floors"]))
-			checked += 1
-	assert_int(checked).is_greater(0)
+			var foot: Rect2 = b["footprint"]
+			var heights := {}
+			for other: Dictionary in buildings:
+				var against: Rect2 = other["footprint"]
+				if (other["facing"] as Vector2).x == 0.0 or not foot.grow(0.05).intersects(against):
+					continue
+				var offset := against.get_center() - foot.get_center()
+				var local := Basis(Vector3.UP, float(b["yaw"])).inverse() * Vector3(offset.x, 0.0, offset.y)
+				assert_float(local.z).is_greater(0.0)
+				var end := "covered_left" if local.x < 0.0 else "covered_right"
+				var side: Dictionary = other["params"]
+				var gable := 0.0 if VoxApartment.ROOFS[int(side["roof"])] == "Flat" else CityLayout.GABLE_STOREYS
+				heights[end] = float(side["floors"]) + gable
+				assert_float(float(params[end])).is_equal(heights[end])
+			if heights.size() == 2 and heights["covered_left"] != heights["covered_right"]:
+				uneven[facing.y] += 1
+	assert_int(uneven[-1.0]).is_greater(0)
+	assert_int(uneven[1.0]).is_greater(0)
 
 
 const HANDMADE := [
