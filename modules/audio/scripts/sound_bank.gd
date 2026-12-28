@@ -619,8 +619,6 @@ static func _rest(out: PackedFloat32Array, seconds: float) -> void:
 		out.append(0.0)
 
 
-## Night crickets that loop: a high tone pulsed in quick bursts, two insects slightly out of
-## step, under a breath of noise.
 ## Rain on hard ground: a bright hiss with single drops ticking in it.
 static func _rain() -> PackedFloat32Array:
 	var rng := _rng(63)
@@ -645,6 +643,8 @@ static func _rain() -> PackedFloat32Array:
 	return _seamless(raw, int(0.4 * RATE))
 
 
+## Night crickets that loop: a high tone pulsed in quick bursts, two insects slightly out of
+## step, under a breath of noise.
 static func _crickets() -> PackedFloat32Array:
 	var rng := _rng(77)
 	var n := int(4.0 * RATE)

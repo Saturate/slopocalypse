@@ -88,7 +88,7 @@ func apply(clock: DayClock) -> void:
 		sun.basis = clock.light_basis()
 		sun.light_color = look["light_color"]
 		sun.light_energy = look["light_energy"]
-		sun.shadow_opacity = lerpf(1.0, float((clock.config["overcast"] as Dictionary).get("shadows", 1.0)), cloud)
+		sun.shadow_opacity = lerpf(1.0, float((clock.config.get("overcast", {}) as Dictionary).get("shadows", 1.0)), cloud)
 	if environment == null:
 		return
 	# A dark night sky gives almost no ambient light by itself, so part of it comes from a

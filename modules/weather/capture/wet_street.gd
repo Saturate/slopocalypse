@@ -17,6 +17,7 @@ const SCENES := {
 	"night": {"hour": 23.0, "view": "street"},
 	"passage": {"hour": 13.0, "view": "passage"},
 	"country": {"hour": 18.0, "view": "country"},
+	"water": {"hour": 13.0, "view": "water"},
 }
 const LOAD_FRAMES := 90
 const SETTLE_FRAMES := 60
@@ -56,6 +57,8 @@ func _ready() -> void:
 			var far := terrain.road_point(90.0)
 			_camera.global_position = at
 			_camera.look_at(Vector3(far.x, at.y - 1.0, far.z))
+		"water":
+			_shore(terrain)
 	lighting.apply(clock)
 	_weather = (load(WEATHER) as GDScript).new()
 	add_child(_weather)
@@ -118,6 +121,23 @@ func _passage(site: CitySite) -> void:
 	var reach := maxf(passage.size.x, passage.size.y) / 2.0 + 4.0
 	_camera.global_position = site.global_transform * (middle + along * reach + Vector3.UP * 2.4)
 	_camera.look_at(site.global_transform * middle)
+
+
+## On the bank of the nearest water, looking out over it.
+func _shore(terrain: VoxelWorld) -> void:
+	var from := terrain.home
+	for ring in range(1, 200):
+		for step in 24:
+			var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * step / 24.0)
+			var at := from + way * ring * 12.0
+			if terrain.heights.water.body_at(at.x, at.z) < 0:
+				continue
+			var bank := at
+			while terrain.heights.water.body_at(bank.x, bank.z) >= 0:
+				bank -= way
+			_camera.global_position = Vector3(bank.x, terrain.ground_height(bank.x, bank.z) + 1.8, bank.z)
+			_camera.look_at(Vector3(bank.x, _camera.global_position.y - 1.2, bank.z) + way * 6.0)
+			return
 
 
 func _measure() -> void:

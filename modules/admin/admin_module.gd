@@ -15,7 +15,6 @@ const REQUIRED := {
 	"teleport_ahead": TYPE_FLOAT,
 	"squad_size": TYPE_FLOAT,
 	"hours": TYPE_ARRAY,
-	"weathers": TYPE_ARRAY,
 }
 const SPAWN_KINDS: Array[String] = ["drone", "squad", "crate", "loot", "car"]
 ## A teleport lands this far beside a car or another player, not inside them.

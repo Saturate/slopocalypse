@@ -120,6 +120,11 @@ static func _problem(config: Dictionary) -> String:
 	for kind: String in kinds:
 		if not kinds[kind] is Dictionary or not Data.require("weather.json kinds.%s" % kind, kinds[kind], KIND_FIELDS):
 			return "kinds.%s is not complete" % kind
+		for field: String in ["cloud", "rain"]:
+			if kinds[kind][field] < 0.0 or kinds[kind][field] > 1.0:
+				return "kinds.%s.%s must be 0 to 1" % [kind, field]
+		if kinds[kind]["rain"] > 0.0 and kinds[kind]["cloud"] < (config["pace"] as Dictionary)["rain_cloud"]:
+			return "kinds.%s rains, so its cloud must reach pace.rain_cloud" % kind
 		var minutes: Variant = kinds[kind]["minutes"]
 		if not _numbers(minutes, 2) or minutes[0] <= 0.0 or minutes[1] < minutes[0]:
 			return "kinds.%s.minutes must be [least, most], over 0" % kind

@@ -107,6 +107,8 @@ func test_data_that_cannot_work_is_refused() -> void:
 		func(d: Dictionary) -> void: d["kinds"]["dry"]["next"] = {},
 		func(d: Dictionary) -> void: d["kinds"]["dry"]["minutes"] = [5.0, 1.0],
 		func(d: Dictionary) -> void: d["rain"]["box"] = [1.0],
+		func(d: Dictionary) -> void: d["kinds"]["heavy_rain"]["rain"] = 2.0,
+		func(d: Dictionary) -> void: d["kinds"]["heavy_rain"]["cloud"] = 0.1,
 	]:
 		var bad := data.duplicate(true)
 		spoil.call(bad)
@@ -147,3 +149,14 @@ func test_rain_is_loud_outside_and_faint_well_inside() -> void:
 	assert_float(watch.openness(Vector3(-4.0, 1.7, 0.0))).is_equal(0.0)
 	assert_float(watch.openness(Vector3(-1.2, 1.7, 0.0))).is_between(0.2, 0.8)
 	assert_float(watch.openness(Vector3(-4.0, 5.0, 0.0))).is_equal(1.0)
+
+
+func test_rain_is_drawn_after_all_other_see_through_things() -> void:
+	var config: Dictionary = (load(MODULE) as GDScript).call(&"read_config", "res://modules/weather/data/weather.json")["rain"]
+	var view: RainView = auto_free(RainView.new())
+	view.config = config.merged({"drops": 20.0, "splashes": 0.0}, true)
+	add_child(view)
+	assert_int(view.get_child_count()).is_equal(1)
+	var drops := view.get_node("Drops") as MeshInstance3D
+	assert_int((drops.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()).is_equal(80)
+	assert_float(drops.sorting_offset).is_greater(100000.0)

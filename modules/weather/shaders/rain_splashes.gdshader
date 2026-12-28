@@ -8,7 +8,7 @@ uniform float per_second = 2.4;
 // The part of its turn a splash is seen for.
 uniform float seen_for = 0.45;
 uniform vec2 size = vec2(0.2, 0.12);
-uniform float strength = 0.6;
+uniform float strength = 0.45;
 
 const vec2 BITS = vec2(9.0, 5.0);
 

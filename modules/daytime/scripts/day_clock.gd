@@ -19,7 +19,6 @@ const REQUIRED := {
 	"set_azimuth": TYPE_FLOAT,
 	"update_seconds": TYPE_FLOAT,
 	"keys": TYPE_ARRAY,
-	"overcast": TYPE_DICTIONARY,
 }
 const COLOURS: Array[String] = ["light_color", "sky_top", "sky_horizon", "ground", "ambient_color", "fog_color"]
 const NUMBERS: Array[String] = ["light_energy", "ambient", "sky_light", "fog_density", "exposure", "stars"]
@@ -105,7 +104,7 @@ func look(keys: Array = config["keys"]) -> Dictionary:
 func clouded(clear: Dictionary, cloud: float) -> Dictionary:
 	if cloud <= 0.0:
 		return clear
-	var over: Dictionary = config["overcast"]
+	var over: Dictionary = config.get("overcast", {})
 	var out := clear.duplicate()
 	for field in NUMBERS:
 		out[field] = float(clear[field]) * lerpf(1.0, float(over.get(field, 1.0)), cloud)
@@ -119,8 +118,7 @@ func clouded(clear: Dictionary, cloud: float) -> Dictionary:
 		var level := lid if field in ["sky_top", "sky_horizon", "fog_color"] else c.get_luminance()
 		if field == "sky_top":
 			level *= float(over.get("top", 1.0))
-		out[field] = c.lerp(_colour(tint) * level, cloud * float(over.get("grey", 1.0)))
-		(out[field] as Color).a = 1.0
+		out[field] = Color(c.lerp(_colour(tint) * level, cloud * float(over.get("grey", 1.0))), 1.0)
 	return out
 
 

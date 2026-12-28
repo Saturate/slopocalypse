@@ -7,6 +7,9 @@ const DROPS := "res://modules/weather/shaders/rain_drops.gdshader"
 const SPLASHES := "res://modules/weather/shaders/rain_splashes.gdshader"
 const SEED := 631
 ## The shaders put drops round the camera wherever this node is, so it is never culled.
+## See-through things are drawn far to near by where they are, and this node stays at the
+## world's origin: metres nearer than anything, so water and glass don't paint over the rain.
+const DRAWN_LAST := 1.0e6
 const EVERYWHERE := AABB(Vector3.ONE * -1.0e5, Vector3.ONE * 2.0e5)
 
 var config: Dictionary = {}
@@ -26,6 +29,8 @@ func _ready() -> void:
 
 
 func _add(part: String, shader: String, count: int, values: Dictionary) -> void:
+	if count <= 0:
+		return
 	var material := ShaderMaterial.new()
 	material.shader = load(shader)
 	for key: StringName in values:
@@ -37,6 +42,7 @@ func _add(part: String, shader: String, count: int, values: Dictionary) -> void:
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	instance.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	instance.custom_aabb = EVERYWHERE
+	instance.sorting_offset = DRAWN_LAST
 	add_child(instance)
 
 
