@@ -29,6 +29,10 @@ const LINE_OF_SIGHT_TRIES := 4
 const PEOPLE: Array[StringName] = [&"players", &"enemies", &"civilians"]
 const PILE_RADIUS := 0.45
 
+## Seconds between supply passes: well under what a magazine lasts, and rare enough that
+## looking through every bot's gear does not show in the bench it is there for.
+const SUPPLY_SECONDS := 1.0
+
 var _data: Dictionary = {}
 ## Item id -> {size, kind, grid}, for the gear rules.
 var _defs: Dictionary = {}
@@ -65,6 +69,7 @@ var _loading: Dictionary[int, Dictionary] = {}
 ## Server: peer -> true when this run supplies it (#622): a bench or bot run passes
 ## --supplied, where every player is a bot that must keep firing for the whole run.
 var _supplied: Dictionary[int, bool] = {}
+var _supply_left := 0.0
 ## Server: peer -> slot -> uid last reported in a weapon slot (to report changes once).
 var _last_slots: Dictionary = {}
 ## Client: rendered item pictures for the tiles.
@@ -1597,9 +1602,12 @@ func _physics_tick(delta: float) -> void:
 			job["left"] = float(job["left"]) + _load_seconds()
 			if not _load_step(peer, job):
 				_loading.erase(peer)
-	for peer: int in _supplied.keys():
-		if bool(_supplied[peer]):
-			_supply(peer)
+	_supply_left -= delta
+	if _supply_left <= 0.0:
+		_supply_left = SUPPLY_SECONDS
+		for peer: int in _supplied:
+			if _supplied[peer]:
+				_supply(peer)
 	for player: Node in _healing.keys():
 		var h: Dictionary = _healing[player]
 		var health := player.get_node_or_null("Health") as HealthComponent if is_instance_valid(player) else null

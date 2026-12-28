@@ -218,9 +218,7 @@ func test_a_supplied_player_keeps_reloading_full_magazines() -> void:
 	# The bot fires it dry; the 30 that came off goes back to the rig.
 	while gun.rules.ammo() > 0:
 		_fire(gun)
-	# physics_frame fires before the tick, so one more frame for the supply pass to have run.
-	for i in 2:
-		await get_tree().physics_frame
+	await get_tree().create_timer(1.2).timeout
 	# The next reload finds the returned magazine refilled.
 	gun.request_reload()
 	await get_tree().process_frame
@@ -230,8 +228,7 @@ func test_a_supplied_player_keeps_reloading_full_magazines() -> void:
 	# And again: the 45 comes back full.
 	while gun.rules.ammo() > 0:
 		_fire(gun)
-	for i in 2:
-		await get_tree().physics_frame
+	await get_tree().create_timer(1.2).timeout
 	gun.request_reload()
 	await get_tree().process_frame
 	gun = player.get_node("Head/Camera").get_node_or_null("Weapon_primary") as HitscanWeapon
