@@ -74,6 +74,7 @@ func _ready() -> void:
 		node.block = CityBlock.load_named(str(h["name"]))
 		node.variation_seed = int(h["variation"])
 		node.builds_per_frame = maxi(int(config.get("builds_per_frame", 2)), 1)
+		node.lit_windows = config.get("lit_windows", {})
 		var centre: Vector2 = h["centre"]
 		node.transform = Transform3D(Basis(Vector3.UP, float(h["yaw"])), Vector3(centre.x, KERB, centre.y))
 		add_child(node)

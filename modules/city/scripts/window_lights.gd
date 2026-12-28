@@ -1,7 +1,7 @@
 class_name WindowLights
 extends MeshInstance3D
-## Client: the lit windows of one apartment block after dark, as a single mesh of panes just
-## inside the glass (no real lights). Which windows light up, in what tone and when is
+## Client: the lit windows of one apartment block after dark, as a single mesh of panes in
+## front of the glass (no real lights). Which windows light up, in what tone and when is
 ## rolled from the building's seed, so every player sees the same ones; the shader switches
 ## them by the hour, which all buildings share.
 
@@ -11,8 +11,9 @@ const REQUIRED := {
 	"near_alpha": TYPE_FLOAT, "far_alpha": TYPE_FLOAT, "near_distance": TYPE_FLOAT, "far_distance": TYPE_FLOAT,
 }
 const NOON := 12.0
-## Panes poke this far into the room past the wall, so voxel rounding never buries one.
-const PROUD := 0.02
+## How far panes sit in from the wall's outer face. Any deeper and the wall's own thickness
+## hides them from anyone looking along the street.
+const INSET := 0.02
 
 static var _material: ShaderMaterial
 
@@ -37,6 +38,17 @@ static func set_hour(hour: float) -> void:
 
 static func since_noon(hour: float) -> float:
 	return fposmod(hour - NOON, 24.0)
+
+
+## Lights the apartment block `building` (its VoxApartment `params`); nothing on a server or
+## without `config` (city.json `lit_windows`).
+static func add_to(building: Node3D, params: Dictionary, config: Dictionary) -> void:
+	if config.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	var lights := WindowLights.new()
+	lights.name = "WindowLights"
+	lights.show_windows(roll(params, config))
+	building.add_child(lights)
 
 
 ## The windows of the block `params` describes that light up: `VoxApartment.windows` entries
@@ -76,8 +88,9 @@ func show_windows(lit: Array[Dictionary]) -> void:
 		var at: Vector3 = window["at"]
 		var size: Vector2 = window["size"]
 		var side: float = window["side"]
-		var z := at.z - side * (float(window["wall"]) + PROUD)
-		tool.set_color(window["tone"])
+		var z := at.z - side * INSET
+		# Alpha says whether the window has bars for the glow to leave free.
+		tool.set_color(Color(window["tone"], 0.0 if bool(window["stairs"]) else 1.0))
 		tool.set_uv2(Vector2(float(window["on"]), float(window["off"])))
 		var right := side * size.x / 2.0
 		var corners: Array[Vector3] = [

@@ -46,11 +46,7 @@ func _ready() -> void:
 		mesh.model = model
 		add_child(mesh)
 		mesh.refresh()
-		if not lit_windows.is_empty():
-			var lights := WindowLights.new()
-			lights.name = "WindowLights"
-			lights.show_windows(WindowLights.roll(params, lit_windows))
-			add_child(lights)
+		WindowLights.add_to(self, params, lit_windows)
 	Prof.stop(&"city/building", t)
 
 

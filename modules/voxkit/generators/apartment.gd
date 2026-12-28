@@ -423,8 +423,8 @@ func _windows(m: VoxelModel, p: Dictionary, plan: Dictionary, v: float) -> void:
 
 
 ## The windows above the basement, for lighting them: `at` (bottom middle, on the wall's
-## outer face), `size`, `side` (-1 street, +1 courtyard), `stairs` (a stairwell's) and
-## `wall` (its thickness). Balcony doors are not windows.
+## outer face), `size`, `side` (-1 street, +1 courtyard) and `stairs` (a stairwell's).
+## Balcony doors are not windows.
 func windows(values: Dictionary) -> Array[Dictionary]:
 	var p := with_defaults(values)
 	return _openings(p, layout(p))
@@ -434,7 +434,6 @@ func _openings(p: Dictionary, plan: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var count := int(p["windows"])
 	var z := float(plan["depth"]) / 2.0
-	var wall: float = plan["wall"]
 	var length: float = plan["length"]
 	var frame := maxf(float(plan["voxel"]), 0.1)
 	var levels: Array = plan["levels"]
@@ -448,7 +447,7 @@ func _openings(p: Dictionary, plan: Dictionary) -> Array[Dictionary]:
 					continue
 				for i in levels.size():
 					if not is_covered(p, length, cx, WINDOW.x / 2.0 + frame, side, i):
-						out.append({"at": Vector3(cx, float(levels[i]) + WINDOW_SILL, side * z), "size": WINDOW, "side": side, "stairs": false, "wall": wall})
+						out.append({"at": Vector3(cx, float(levels[i]) + WINDOW_SILL, side * z), "size": WINDOW, "side": side, "stairs": false})
 	for bay: Vector2 in plan["bays"]:
 		var cx := (bay.x + bay.y) / 2.0
 		for i in levels.size() - 1:
@@ -457,7 +456,7 @@ func _openings(p: Dictionary, plan: Dictionary) -> Array[Dictionary]:
 			var y := float(levels[i]) + STAIR_WINDOW_SILL
 			for side: float in [-1.0, 1.0]:
 				if not is_covered(p, length, cx, STAIR_WINDOW.x / 2.0 + frame, side, i):
-					out.append({"at": Vector3(cx, y, side * z), "size": STAIR_WINDOW, "side": side, "stairs": true, "wall": wall})
+					out.append({"at": Vector3(cx, y, side * z), "size": STAIR_WINDOW, "side": side, "stairs": true})
 	return out
 
 

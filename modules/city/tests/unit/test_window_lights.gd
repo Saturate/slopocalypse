@@ -39,6 +39,14 @@ func test_a_covered_window_never_lights_up() -> void:
 	assert_int(covered).is_less(open)
 
 
+func test_the_panes_sit_at_the_walls_outer_face_so_they_show_along_the_street() -> void:
+	var lights: WindowLights = auto_free(WindowLights.new())
+	lights.show_windows(WindowLights.roll(PARAMS, CONFIG))
+	var half := float(VoxApartment.new().layout(PARAMS)["depth"]) / 2.0
+	for point in lights.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+		assert_float(absf(point.z)).is_between(half - 0.05, half)
+
+
 func test_the_panes_face_out_of_the_building() -> void:
 	var lights: WindowLights = auto_free(WindowLights.new())
 	lights.show_windows(WindowLights.roll(PARAMS, CONFIG.merged({"share": 1.0}, true)))
