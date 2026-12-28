@@ -25,6 +25,7 @@ const VEST := Color(0.4, 0.37, 0.28)
 const POUCH := Color(0.35, 0.32, 0.24)
 const STRAP := Color(0.13, 0.13, 0.12)
 const SKIN := Color(0.7, 0.54, 0.43)
+const HAIR := Color(0.2, 0.14, 0.1)
 const CAP := Color(0.2, 0.21, 0.22)
 const GLOVE := Color(0.14, 0.13, 0.12)
 const BOOT := Color(0.21, 0.17, 0.13)
@@ -178,6 +179,9 @@ func _build_mesh() -> void:
 	_box(st, "Head", Vector3(0.03, 0.045, 0.03), 0.006, Vector3(0, 0.07, -0.11), SKIN.darkened(0.12))
 	for x in [-0.036, 0.036]:
 		_box(st, "Head", Vector3(0.03, 0.014, 0.01), 0.002, Vector3(x, 0.095, -0.103), STRAP)
+	_box(st, "Head", Vector3(0.178, 0.1, 0.05), 0.012, Vector3(0, 0.115, 0.076), HAIR)
+	for x in [-0.083, 0.083]:
+		_box(st, "Head", Vector3(0.012, 0.06, 0.09), 0.003, Vector3(x, 0.125, 0.025), HAIR)
 	# A knit cap, close enough to the head to sit inside any helmet worn over it (WornArmour).
 	_box(st, "Head", Vector3(0.182, 0.075, 0.212), 0.03, Vector3(0, 0.183, -0.003), CAP)
 	_box(st, "Head", Vector3(0.19, 0.035, 0.22), 0.01, Vector3(0, 0.148, -0.003), CAP.darkened(0.2))

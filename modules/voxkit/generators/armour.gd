@@ -33,7 +33,7 @@ func params() -> Array[Dictionary]:
 	return [
 		seed_param(),
 		choice("kind", "Class", KINDS, 2),
-		voxel_param(0.005, 0.02, 0.01),
+		voxel_param(0.005, 0.03, 0.01),
 	]
 
 

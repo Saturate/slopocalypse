@@ -135,6 +135,26 @@ func _dress_soldier(peer: int, soldier: Node3D) -> void:
 		inventory.call(&"server_wear", peer, slot, item, {"durability": left, "most": most})
 
 
+## Server: puts `item`, new, on `person` (playtests, the debug API). False when it
+## is no armour or they already wear one there.
+func server_dress(person: Node, item: String) -> bool:
+	var inventory := _inventory()
+	if not multiplayer.is_server() or person == null or inventory == null or piece(item).is_empty():
+		return false
+	return bool(inventory.call(&"server_wear", int(person.get_meta(&"peer_id", 1)), str(piece(item)["slot"]), item))
+
+
+## Server: `{item, left, most}` of what `person` wears in `slot`, or {}.
+func server_condition(person: Node, slot: String) -> Dictionary:
+	var inventory := _inventory()
+	if person == null or inventory == null:
+		return {}
+	var worn: Dictionary = inventory.call(&"slot_item", int(person.get_meta(&"peer_id", 1)), slot)
+	var out := condition(str(worn.get("item", "")), worn.get("data", {}))
+	out["item"] = worn.get("item", "")
+	return out if not worn.is_empty() else {}
+
+
 ## Server: a vest or helmet went on or off someone.
 func _on_slot_changed(p: Dictionary) -> void:
 	if not multiplayer.is_server() or not SLOTS.has(str(p.get("slot", ""))):

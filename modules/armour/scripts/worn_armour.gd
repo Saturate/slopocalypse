@@ -8,8 +8,16 @@ const BONES := {"armour": "Spine", "helmet": "Head"}
 ## The vest models stand on their bottom edge; this sets that edge on the spine bone's waist.
 const VEST_ON_SPINE := Vector3(0.0, -0.06, 0.0)
 
+## Voxel sizes of the stand-in worn further off and in every shadow. A fine vest is about ten
+## times the triangles of the person in it; this is about as many.
+const COARSE_VEST := 0.03
+const COARSE_HELMET := 0.02
+
+## Metres from the camera to which the fine model is drawn.
+static var fine_within := 15.0
 ## Item -> its mesh, built once: many soldiers wear the same piece.
 static var _meshes: Dictionary[String, Mesh] = {}
+static var _coarse: Dictionary[String, Mesh] = {}
 
 
 ## Draws `worn` ({slot: item}) on `player`, replacing what it wore.
@@ -31,22 +39,53 @@ static func show_on(player: Node, worn: Dictionary) -> void:
 		holder.name = PREFIX + slot
 		holder.bone_name = str(BONES[slot])
 		holder.set_meta(&"item", item)
-		var mesh := model_of(item)
-		mesh.position = _offset(item)
-		mesh.material_override = _person_material()
+		var shadow := _part(holder, _coarse_mesh(item), item)
+		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		# You see your own arms, not your own vest: only its shadow.
-		if Net.has_local_player() and int(player.get_meta(&"peer_id", 0)) == Net.local_peer_id():
-			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-		holder.add_child(mesh)
+		if not (Net.has_local_player() and int(player.get_meta(&"peer_id", 0)) == Net.local_peer_id()):
+			shadow.visibility_range_end = fine_within
+			var fine := _part(holder, _fine_mesh(item), item)
+			fine.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			fine.visibility_range_end = fine_within
+			_part(holder, _coarse_mesh(item), item).visibility_range_begin = fine_within
 		skeleton.add_child(holder)
 
 
-static func model_of(item: String) -> MeshInstance3D:
-	if not _meshes.has(item):
-		var vest := VoxArmour.kind_of(item)
-		_meshes[item] = VoxGenerator.to_mesh(VoxArmour.new().build({"kind": vest}) if vest >= 0 else VoxHelmet.new().build({"kind": VoxHelmet.kind_of(item)}))
+static func _part(holder: Node3D, mesh: Mesh, item: String) -> MeshInstance3D:
 	var out := MeshInstance3D.new()
-	out.mesh = _meshes[item]
+	out.mesh = mesh
+	out.position = _offset(item)
+	out.material_override = _person_material()
+	holder.add_child(out)
+	return out
+
+
+static func _fine_mesh(item: String) -> Mesh:
+	if not _meshes.has(item):
+		_meshes[item] = _build(item, {})
+	return _meshes[item]
+
+
+static func _coarse_mesh(item: String) -> Mesh:
+	if not _coarse.has(item):
+		_coarse[item] = _build(item, {"voxel": COARSE_VEST if VoxArmour.kind_of(item) >= 0 else COARSE_HELMET})
+	return _coarse[item]
+
+
+static func _build(item: String, values: Dictionary) -> Mesh:
+	var vest := VoxArmour.kind_of(item)
+	if vest >= 0:
+		return VoxGenerator.to_mesh(VoxArmour.new().build(values.merged({"kind": vest})))
+	return VoxGenerator.to_mesh(VoxHelmet.new().build(values.merged({"kind": VoxHelmet.kind_of(item)})))
+
+
+## The item's model on its own (the ground, its icon).
+static func model_of(item: String) -> MeshInstance3D:
+	var out := MeshInstance3D.new()
+	out.mesh = _fine_mesh(item)
+	# A vest is hollow: seen from above or below its icon is an empty frame.
+	if VoxArmour.kind_of(item) >= 0:
+		out.set_meta(&"icon_front", true)
 	return out
 
 

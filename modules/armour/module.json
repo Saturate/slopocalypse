@@ -2,5 +2,6 @@
   "id": "armour",
   "depends_on": ["inventory", "player"],
   "flag": "armour",
-  "entry": "armour_module.gd"
+  "entry": "armour_module.gd",
+  "debug_calls": ["server_dress", "server_condition"]
 }

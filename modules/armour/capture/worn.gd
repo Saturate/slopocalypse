@@ -2,7 +2,8 @@ extends Node3D
 ## Capture setup (#565): five people in a row wearing nothing, a soft vest, a carrier with a
 ## light helmet, a heavy carrier with a light helmet, and the heaviest armour with the visor
 ## helmet, the last three as soldiers. Frames 1 to 60 from the front, then from the side
-## (`--frames 120 --sheet 2`). `--dead` drops them as corpses instead.
+## (`--frames 120 --sheet 2`). `--dead` drops them as corpses instead;
+## `--coarse` shows the stand-ins drawn further off.
 
 const PLAYER := "res://modules/player/scenes/player.tscn"
 const WEARS: Array[Dictionary] = [
@@ -20,6 +21,8 @@ var _ticks := 0
 
 
 func _ready() -> void:
+	if OS.get_cmdline_user_args().has("--coarse"):
+		WornArmour.fine_within = 0.01
 	_light()
 	add_child(_camera)
 	_camera.current = true
