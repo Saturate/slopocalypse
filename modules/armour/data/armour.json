@@ -1,0 +1,31 @@
+{
+  "_comment": "Armour (#565). items: what each armour item is, by its id in items.json: slot (armour or helmet), class (1-6; a round needs a penetration of about per_class times this), durability when new, zones it covers (head, chest, stomach), and slowdown, the share of your speed it takes. rules: worn_share is how much of its resistance armour keeps at no durability; spread is how far a round's penetration can be from the resistance and still go either way (that far under: never through, that far over: always); through_per_class is the share of a round's damage each class takes off when it gets through; blunt_share the share a stopped round still does. zones: where the zones start, as a share of the body's height. repair: tokens per point of durability for each class (class 3 costs three times this), and the share of the maximum each full repair costs. soldiers: worn is how much durability is left on what they wear ([least, most]); bands are [metres from the players' camp, share of soldiers with a vest, with a helmet, least class, highest class], the first band that reaches applies; faction_class shifts the class.",
+  "items": {
+    "armour_1": { "slot": "armour", "class": 1.0, "durability": 40.0, "zones": ["chest", "stomach"], "slowdown": 0.0 },
+    "armour_2": { "slot": "armour", "class": 2.0, "durability": 50.0, "zones": ["chest", "stomach"], "slowdown": 0.02 },
+    "armour_3": { "slot": "armour", "class": 3.0, "durability": 60.0, "zones": ["chest", "stomach"], "slowdown": 0.05 },
+    "armour_4": { "slot": "armour", "class": 4.0, "durability": 70.0, "zones": ["chest", "stomach"], "slowdown": 0.08 },
+    "armour_5": { "slot": "armour", "class": 5.0, "durability": 85.0, "zones": ["chest", "stomach"], "slowdown": 0.13 },
+    "armour_6": { "slot": "armour", "class": 6.0, "durability": 100.0, "zones": ["chest", "stomach"], "slowdown": 0.18 },
+    "helmet_light": { "slot": "helmet", "class": 2.0, "durability": 25.0, "zones": ["head"], "slowdown": 0.0 },
+    "helmet_heavy": { "slot": "helmet", "class": 4.0, "durability": 40.0, "zones": ["head"], "slowdown": 0.03 }
+  },
+  "rules": {
+    "per_class": 10.0,
+    "worn_share": 0.4,
+    "spread": 8.0,
+    "through_per_class": 0.06,
+    "blunt_share": 0.15
+  },
+  "zones": { "stomach": 0.5, "chest": 0.64 },
+  "repair": { "tokens_per_point": 0.4, "max_lost": 0.12 },
+  "soldiers": {
+    "worn": [0.35, 0.9],
+    "bands": [
+      [400.0, 0.15, 0.1, 1.0, 2.0],
+      [900.0, 0.4, 0.3, 2.0, 3.0],
+      [100000.0, 0.65, 0.5, 3.0, 4.0]
+    ],
+    "faction_class": { "regulars": 1.0, "scavengers": -1.0 }
+  }
+}

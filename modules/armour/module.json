@@ -1,0 +1,6 @@
+{
+  "id": "armour",
+  "depends_on": ["inventory", "player"],
+  "flag": "armour",
+  "entry": "armour_module.gd"
+}

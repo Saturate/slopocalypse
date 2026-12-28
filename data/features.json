@@ -29,6 +29,7 @@
     "stats": true,
     "report": true,
     "gore": true,
+    "armour": true,
     "benchmark": true,
     "wires": true,
     "power": true,

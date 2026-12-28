@@ -187,7 +187,8 @@ func item_category(item: String) -> String:
 ## What an item does, as rows of `{label, value}` to show: healing and grid size from here,
 ## the rest from the modules that know (a gun's damage from weapons) through
 ## `inventory.item_stats`, whose handlers append rows to `stats`.
-func item_stats(item: String) -> Array[Dictionary]:
+## `data` is the item's own data (how worn it is), for one that has any.
+func item_stats(item: String, data: Dictionary = {}) -> Array[Dictionary]:
 	var info := item_info(item)
 	var rows: Array[Dictionary] = []
 	if not calibre_of(item).is_empty():
@@ -198,7 +199,7 @@ func item_stats(item: String) -> Array[Dictionary]:
 	var grid: Variant = info.get("grid")
 	if grid is Array:
 		rows.append({"label": "Holds", "value": "%d x %d" % [int(grid[0]), int(grid[1])]})
-	var ask := {"item": item, "stats": rows}
+	var ask := {"item": item, "stats": rows, "data": data}
 	EventBus.publish(&"inventory.item_stats", ask)
 	return rows
 
@@ -498,7 +499,12 @@ func tile_tag(placed: Dictionary) -> Array:
 	if capacity > 0:
 		return ["%d/%d" % [rounds_of(uid).size(), capacity], UiPalette.TEXT]
 	var held := count_of(uid)
-	return [str(held), UiPalette.TEXT] if held > 1 else []
+	if held > 1:
+		return [str(held), UiPalette.TEXT]
+	# Another module's item may have something to say (armour: its class and wear).
+	var ask := {"item": str(placed.get("item", "")), "data": data_of(uid), "tag": []}
+	EventBus.publish(&"inventory.tile_tag", ask)
+	return ask["tag"]
 
 
 ## Asks the server to combine `from` with `onto` in my gear (see `combine_kind`).
@@ -688,6 +694,19 @@ func slot_item(peer: int, slot: String) -> Dictionary:
 	return {}
 
 
+## Server: puts `item` on `peer` in an empty `slot`, with its own `data`. False when it does
+## not go there.
+func server_wear(peer: int, slot: String, item: String, data: Dictionary = {}) -> bool:
+	var gear: InventoryGear = _grids.get(peer)
+	if gear == null or not gear.place(_next_uid, item, {"slot": slot}).is_empty():
+		return false
+	if not data.is_empty():
+		_item_data[_next_uid] = data.duplicate(true)
+	_next_uid += 1
+	_send(peer)
+	return true
+
+
 ## Server: replaces the data of what `peer` has in `slot` (a gun's new build). False when
 ## the slot is empty.
 func server_set_slot_data(peer: int, slot: String, data: Dictionary) -> bool:
@@ -700,20 +719,24 @@ func server_set_slot_data(peer: int, slot: String, data: Dictionary) -> bool:
 	return true
 
 
-## Server: tells other modules (`inventory.slot_changed`) when what `peer` has in a weapon
+## Server: tells other modules (`inventory.slot_changed`) when what `peer` has in a
 ## slot changed: `{peer, slot, item, uid, data}`, item "" when it went empty.
 func _check_slots(peer: int) -> void:
 	if not multiplayer.is_server():
 		return
 	var last: Dictionary = _last_slots.get(peer, {})
 	_last_slots[peer] = last
-	for slot: String in WEAPON_SLOTS:
-		var worn := slot_item(peer, slot)
+	var gear: InventoryGear = _grids.get(peer)
+	if gear == null:
+		return
+	for entry: Dictionary in gear.slots():
+		var slot := str(entry["name"])
+		var worn: Dictionary = entry["item"]
 		var uid := int(worn.get("uid", -1))
 		if last.has(slot) and int(last[slot]) == uid:
 			continue
 		last[slot] = uid
-		EventBus.publish(&"inventory.slot_changed", {"peer": peer, "slot": slot, "item": str(worn.get("item", "")), "uid": uid, "data": worn.get("data", {})})
+		EventBus.publish(&"inventory.slot_changed", {"peer": peer, "slot": slot, "item": str(worn.get("item", "")), "uid": uid, "data": item_data(uid)})
 
 
 ## Server: takes one `item` out of `peer`'s gear if they have one.

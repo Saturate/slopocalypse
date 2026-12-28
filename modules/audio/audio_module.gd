@@ -146,8 +146,13 @@ func _on_fired(p: Dictionary) -> void:
 		# The last round leaves nothing to chamber: the reload does it.
 		if cycle > 0.0 and bool(p.get("cycles", false)):
 			_play_bolt(from, cycle)
+	# Armour stopping a round rings where it hit, for the shooter and anyone near.
+	var stopped := int(p.get("armour", 0)) == 1
+	if stopped:
+		play_at("hit_metal", to, float(config.get("surface_hit_range", 60.0)))
 	if float(p.get("damage", 0.0)) > 0.0 and p.get("holder") == _local:
-		play_flat("hit")
+		if not stopped:
+			play_flat("hit")
 	elif p.get("target") == null and from.distance_to(to) < float(config.get("shot_range", 300.0)) - 1.0 and not _has_surface_sounds(p.get("collider")):
 		play_at("impact", to, 60.0)
 

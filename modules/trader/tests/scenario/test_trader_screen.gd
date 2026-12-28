@@ -35,6 +35,12 @@ class HeldTrader extends Node:
 	func sell_price(item: String) -> int:
 		return int(real.call(&"sell_price", item))
 
+	func worn_value(item: String, held: int, data: Dictionary) -> int:
+		return int(real.call(&"worn_value", item, held, data))
+
+	func appraise(item: String, data: Dictionary) -> Dictionary:
+		return real.call(&"appraise", item, data)
+
 	func request_buy(item: String) -> void:
 		asked.append(item)
 

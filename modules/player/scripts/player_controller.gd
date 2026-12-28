@@ -134,6 +134,8 @@ var climbing := false
 ## set by whichever module put it there; 1 carries nothing that slows it. Swimming ignores it:
 ## the gun is put away in the water.
 var carry_speed_multiplier := 1.0
+## And what the armour being worn leaves of it (1: nothing heavy on).
+var worn_speed_multiplier := 1.0
 ## Server: how much wider than usual this body's own shots spread (being shot at shakes the
 ## aim), set by whichever module decides it; 1 is a steady aim.
 var aim_spread_multiplier := 1.0
@@ -257,6 +259,11 @@ func _physics_tick(delta: float) -> void:
 		_:
 			_step_normal(delta)
 	_was_crouching = _intent.crouch
+
+
+## How tall the body stands right now, in metres.
+func height() -> float:
+	return _capsule.height
 
 
 ## How far into crouching the body is drawn, 0 to 1 (the crouch clip's blend).
@@ -383,11 +390,11 @@ func _step_normal(delta: float) -> void:
 	elif _wants_sprint():
 		speed = config["sprint_speed"]
 		# Building up to a sprint takes a moment; slowing down stays snappy.
-		if horizontal_speed() >= float(config["walk_speed"]) * carry_speed_multiplier - 0.1:
+		if horizontal_speed() >= float(config["walk_speed"]) * carry_speed_multiplier * worn_speed_multiplier - 0.1:
 			build = config["sprint_acceleration"]
 	if _intent.aim:
 		speed *= float(config["ads_speed_multiplier"])
-	speed *= carry_speed_multiplier
+	speed *= carry_speed_multiplier * worn_speed_multiplier
 	if swimming:
 		speed = float(config["walk_speed"]) * float(config["swim_speed"])
 	elif depth > float(config["wade_depth"]):

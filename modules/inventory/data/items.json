@@ -11,6 +11,8 @@
     "slots": {
       "primary": "primary_gun",
       "secondary": "sidearm",
+      "helmet": "helmet",
+      "armour": "armour",
       "rig": "rig",
       "backpack": "backpack"
     },
@@ -200,7 +202,11 @@
       "ammo_9mm_ap": 2,
       "ammo_9mm_hp": 2,
       "ammo_57_ap": 1,
-      "ammo_357_jsp": 1
+      "ammo_357_jsp": 1,
+      "armour_1": 2,
+      "armour_2": 2,
+      "armour_3": 1,
+      "helmet_light": 2
     }
   },
   "starting_kit": [
@@ -292,6 +298,16 @@
     "ammo": [
       0.55,
       0.48,
+      0.3
+    ],
+    "armour": [
+      0.34,
+      0.37,
+      0.4
+    ],
+    "helmet": [
+      0.33,
+      0.37,
       0.3
     ]
   },
@@ -591,7 +607,7 @@
         3
       ],
       "model": "rig_heavy",
-      "about": "Armoured rig with more pouches."
+      "about": "Bigger rig with more pouches."
     },
     "bag_small": {
       "name": "Day pack",
@@ -1114,6 +1130,88 @@
       "stack": 50,
       "price": 7,
       "about": "Jacketed soft point revolver round: more damage on flesh, less penetration."
+    },
+    "armour_1": {
+      "name": "Soft vest",
+      "short": "Soft vest",
+      "size": [
+        2,
+        2
+      ],
+      "kind": "armour",
+      "about": "Stops pistol splinters and little else. Weighs nothing."
+    },
+    "armour_2": {
+      "name": "Kevlar vest",
+      "short": "Kevlar vest",
+      "size": [
+        2,
+        2
+      ],
+      "kind": "armour",
+      "about": "Stops most pistol rounds."
+    },
+    "armour_3": {
+      "name": "Plate carrier",
+      "short": "Carrier",
+      "size": [
+        3,
+        3
+      ],
+      "kind": "armour",
+      "about": "Plates front and back. Holds against plain rifle rounds while it is fresh."
+    },
+    "armour_4": {
+      "name": "Heavy carrier",
+      "short": "Hvy carrier",
+      "size": [
+        3,
+        3
+      ],
+      "kind": "armour",
+      "about": "Thicker plates. Slows you a little."
+    },
+    "armour_5": {
+      "name": "Assault armour",
+      "short": "Assault arm.",
+      "size": [
+        3,
+        3
+      ],
+      "kind": "armour",
+      "about": "Steel over the chest and stomach. You feel the weight.",
+      "price": 240
+    },
+    "armour_6": {
+      "name": "Fortress armour",
+      "short": "Fortress",
+      "size": [
+        3,
+        3
+      ],
+      "kind": "armour",
+      "about": "Turns almost anything but armour-piercing rounds. Slow going.",
+      "price": 380
+    },
+    "helmet_light": {
+      "name": "Light helmet",
+      "short": "Lt helmet",
+      "size": [
+        2,
+        2
+      ],
+      "kind": "helmet",
+      "about": "Stops pistol rounds and splinters to the head."
+    },
+    "helmet_heavy": {
+      "name": "Visor helmet",
+      "short": "Visor helmet",
+      "size": [
+        2,
+        2
+      ],
+      "kind": "helmet",
+      "about": "Thick shell and a visor. Can stop a rifle round once or twice."
     }
   },
   "ammo": {

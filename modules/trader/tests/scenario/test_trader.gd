@@ -132,3 +132,37 @@ func test_a_loaded_magazine_sells_with_its_rounds() -> void:
 	var mag := int((_inventory.call(&"grid_of", 81) as InventoryGear).all_items().filter(func(p: Dictionary) -> bool: return str(p["item"]) == "mag_bolt_5")[0]["uid"])
 	assert_bool(_trader.call(&"server_sell", 81, mag)).is_true()
 	assert_int(_tokens()).is_equal(int(_trader.call(&"sell_price", "mag_bolt_5")) + int(_trader.call(&"sell_value", "ammo_762", 5)))
+
+
+func _worn_vest() -> int:
+	var armour: Node = auto_free((load("res://modules/armour/armour_module.gd") as GDScript).new())
+	add_child(armour)
+	assert_bool(_inventory.call(&"server_wear", 81, "armour", "armour_3", {"durability": 10.0, "most": 60.0})).is_true()
+	return int(_inventory.call(&"slot_item", 81, "armour")["uid"])
+
+
+func test_a_repair_costs_tokens_and_lowers_the_most_it_can_hold() -> void:
+	var uid := _worn_vest()
+	_missions.call(&"server_set_tokens", 81, 100)
+	assert_bool(_trader.call(&"server_repair", 81, uid)).is_true()
+	assert_dict(_inventory.call(&"data_of", uid)).is_equal({"durability": 52.0, "most": 52.0})
+	assert_int(_tokens()).is_equal(49)
+	assert_bool(_trader.call(&"server_repair", 81, uid)).is_false()
+
+
+func test_no_repair_without_tokens_or_away_from_the_stall_or_for_others() -> void:
+	var uid := _worn_vest()
+	_missions.call(&"server_set_tokens", 81, 5)
+	assert_bool(_trader.call(&"server_repair", 81, uid)).is_false()
+	_missions.call(&"server_set_tokens", 81, 500)
+	assert_bool(_trader.call(&"server_repair", 82, uid)).is_false()
+	_player.global_position += Vector3(50.0, 0.0, 0.0)
+	assert_bool(_trader.call(&"server_repair", 81, uid)).is_false()
+	assert_float(_inventory.call(&"data_of", uid)["durability"]).is_equal(10.0)
+
+
+func test_a_worn_vest_sells_for_less() -> void:
+	var uid := _worn_vest()
+	_missions.call(&"server_set_tokens", 81, 0)
+	assert_bool(_trader.call(&"server_sell", 81, uid)).is_true()
+	assert_int(_tokens()).is_between(1, int(_trader.call(&"sell_price", "armour_3")) / 4)
