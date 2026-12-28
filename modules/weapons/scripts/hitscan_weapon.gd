@@ -138,6 +138,9 @@ func _physics_tick(delta: float) -> void:
 	var intent := holder.intent()
 	if intent.consume_reload():
 		request_reload()
+		# A magazine of another size changes the build, which puts a new gun in this one's place.
+		if not is_inside_tree():
+			return
 	var pull := intent.fire and not (semi_auto and _trigger_was_down)
 	# A trigger held from a ladder (where it does nothing) is not a new pull on stepping off it.
 	_trigger_was_down = intent.fire or holder.climbing
