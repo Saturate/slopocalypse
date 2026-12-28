@@ -19,6 +19,8 @@ const SCENES := {
 	"dusk": {"hour": 19.1, "view": "street"},
 	"night": {"hour": 23.0, "view": "street"},
 	"blast": {"hour": 18.0, "view": "blast"},
+	"blast-noon": {"hour": 13.0, "view": "blast"},
+	"blast-night": {"hour": 23.0, "view": "blast"},
 }
 const LOAD_FRAMES := 90
 ## Bounce light and the fog build up over many frames.
