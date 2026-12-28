@@ -77,6 +77,6 @@ func test_a_client_takes_the_servers_state_and_runs_the_same() -> void:
 
 func test_nonsense_from_a_server_is_ignored() -> void:
 	var clock := _clock()
-	for bad: Array in [[], ["frogs", 1.0, 1.0, 1.0], ["dry", "a", 1.0, 1.0], ["dry", NAN, 1.0, 1.0]]:
+	for bad: Array in [[], ["frogs", 1.0, 1.0, 1.0, 1.0], ["dry", "a", 1.0, 1.0, 1.0], ["dry", NAN, 1.0, 1.0, 1.0], ["dry", 1.0, 1.0, 1.0]]:
 		clock.take(bad)
-		assert_array(clock.state()).is_equal(["dry", 0.0, 0.0, 0.0])
+		assert_array(clock.state()).is_equal(["dry", 0.0, 0.0, 0.0, 0.0])

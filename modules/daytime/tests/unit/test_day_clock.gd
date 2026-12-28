@@ -107,3 +107,12 @@ func test_cloud_dims_the_sun_greys_the_sky_and_hides_the_stars() -> void:
 		assert_float(over["fog_density"]).is_greater(float(clear["fog_density"]))
 		assert_float(over["stars"]).is_equal(0.0)
 		assert_float((over["sky_top"] as Color).s).is_less(0.35)
+
+
+func test_a_storm_is_darker_than_plain_cloud() -> void:
+	var clock := DayClock.from_data()
+	clock.set_hour(13.0)
+	var grey := clock.clouded(clock.look(), 1.0)
+	var storm := clock.clouded(clock.look(), 1.0, 1.0)
+	assert_float(storm["light_energy"]).is_less(float(grey["light_energy"]))
+	assert_float((storm["sky_horizon"] as Color).get_luminance()).is_less((grey["sky_horizon"] as Color).get_luminance() * 0.9)

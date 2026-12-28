@@ -13,19 +13,35 @@ const DRAWN_LAST := 1.0e6
 const EVERYWHERE := AABB(Vector3.ONE * -1.0e5, Vector3.ONE * 2.0e5)
 
 var config: Dictionary = {}
+var _materials: Array[ShaderMaterial] = []
+## How far a drop of middling speed has fallen since the rain began, so wind can change
+## without moving the drops already in the air.
+var _fallen := Vector3.ZERO
 
 
 func _ready() -> void:
 	var box: Array = config["box"]
-	var wind: Array = config["wind"]
 	var size := Vector3(float(box[0]), float(box[1]), float(box[2]))
 	_add("Drops", DROPS, int(config["drops"]), {
 		&"box": size,
-		&"fall": Vector3(float(wind[0]), -float(config["speed"]), float(wind[1])),
 		&"drop_length": float(config["length"]),
 		&"drop_width": float(config["width"]),
 	})
 	_add("Splashes", SPLASHES, int(config["splashes"]), {&"box": size})
+
+
+## Moves the rain on; `storm` (0 to 1) is how far the wind has come up to `storm_wind`.
+func advance(delta: float, storm: float) -> void:
+	if not visible:
+		_fallen = Vector3.ZERO
+		return
+	var calm: Array = config["wind"]
+	var hard: Array = config["storm_wind"]
+	var fall := Vector3(lerpf(float(calm[0]), float(hard[0]), storm), -float(config["speed"]), lerpf(float(calm[1]), float(hard[1]), storm))
+	_fallen += fall * delta
+	for material in _materials:
+		material.set_shader_parameter(&"fall", fall)
+		material.set_shader_parameter(&"fallen", _fallen)
 
 
 func _add(part: String, shader: String, count: int, values: Dictionary) -> void:
@@ -35,6 +51,7 @@ func _add(part: String, shader: String, count: int, values: Dictionary) -> void:
 	material.shader = load(shader)
 	for key: StringName in values:
 		material.set_shader_parameter(key, values[key])
+	_materials.append(material)
 	var instance := MeshInstance3D.new()
 	instance.name = part
 	instance.mesh = quads(count)

@@ -29,12 +29,14 @@ func _ready() -> void:
 		_lighting.shadows = not RenderSwitches.no_shadows(OS.get_cmdline_user_args())
 		add_child(_lighting)
 		EventBus.subscribe(&"weather.changed", _on_weather)
+		EventBus.subscribe(&"weather.flash", _on_flash)
 
 
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"world.ready", _on_world_ready)
 	EventBus.unsubscribe(&"admin.set_hour", _on_admin_set_hour)
 	EventBus.unsubscribe(&"weather.changed", _on_weather)
+	EventBus.unsubscribe(&"weather.flash", _on_flash)
 	if Net.peer_joined.is_connected(_on_peer_joined):
 		Net.peer_joined.disconnect(_on_peer_joined)
 
@@ -104,6 +106,11 @@ func _receive_hour(hour: float) -> void:
 
 func _on_weather(p: Dictionary) -> void:
 	_lighting.cloud = clampf(float(p.get("cloud", 0.0)), 0.0, 1.0)
+	_lighting.storm = clampf(float(p.get("storm", 0.0)), 0.0, 1.0)
+
+
+func _on_flash(p: Dictionary) -> void:
+	_lighting.flash(_clock, p.get("direction", Vector3.DOWN), float(p.get("level", 0.0)))
 
 
 func _on_admin_set_hour(p: Dictionary) -> void:

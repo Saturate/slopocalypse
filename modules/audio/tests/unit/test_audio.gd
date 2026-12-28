@@ -200,3 +200,20 @@ func test_rain_plays_only_while_it_rains_and_a_roof_muffles_it() -> void:
 	EventBus.publish(&"weather.changed", {"rain": 0.0, "open": 1.0})
 	module.call(&"_ambience", 0.1)
 	assert_bool(rain.playing).is_false()
+
+
+func test_thunder_comes_later_and_duller_from_farther_off() -> void:
+	var module: Node = (load(MODULE) as GDScript).new()
+	module.set(&"enabled", true)
+	add_child(auto_free(module))
+	var playing := func() -> Array: return module.get_children().filter(func(n: Node) -> bool: return str(n.get_meta(&"sound", "")).begins_with("thunder")).map(func(n: Node) -> String: return n.get_meta(&"sound"))
+	EventBus.publish(&"weather.lightning", {"position": Vector3(343.0, 0.0, 0.0), "distance": 343.0})
+	EventBus.publish(&"weather.lightning", {"position": Vector3(2058.0, 0.0, 0.0), "distance": 2058.0})
+	module.call(&"_ambience", 0.9)
+	assert_array(playing.call()).is_empty()
+	module.call(&"_ambience", 0.2)
+	assert_array(playing.call()).is_equal(["thunder_near"])
+	module.call(&"_ambience", 4.8)
+	assert_array(playing.call()).is_equal(["thunder_near"])
+	module.call(&"_ambience", 0.2)
+	assert_array(playing.call()).contains(["thunder_far"])

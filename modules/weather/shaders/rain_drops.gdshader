@@ -5,6 +5,7 @@ render_mode skip_vertex_transform, cull_disabled, depth_draw_never, shadows_disa
 #include "res://modules/weather/shaders/rain.gdshaderinc"
 
 uniform vec3 fall = vec3(1.6, -11.0, 0.7);
+uniform vec3 fallen = vec3(0.0);
 uniform float drop_length = 0.42;
 uniform float drop_width = 0.011;
 // How far away a drop is a pixel wide: farther ones are drawn no thinner, only fainter.
@@ -15,8 +16,9 @@ varying float seen;
 
 void vertex() {
 	vec3 eye = CAMERA_POSITION_WORLD;
-	vec3 going = fall * mix(0.85, 1.15, CUSTOM0.w);
-	vec3 at = round_eye(CUSTOM0.xyz * box + going * TIME, eye);
+	float pace = mix(0.85, 1.15, CUSTOM0.w);
+	vec3 going = fall * pace;
+	vec3 at = round_eye(CUSTOM0.xyz * box + fallen * pace, eye);
 	float away = distance(at, eye);
 	bool falls = CUSTOM0.w < rain_amount && at.y > roof_at(at.xz) && away > 1.0;
 	vec3 along = normalize(going);
