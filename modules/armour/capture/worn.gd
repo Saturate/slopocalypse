@@ -6,6 +6,7 @@ extends Node3D
 ## `--close` looks at the two in heavy
 ## armour from above; `--coarse` shows the stand-ins drawn further off.
 
+const ARMOUR := preload("res://modules/armour/armour_module.gd")
 const PLAYER := "res://modules/player/scenes/player.tscn"
 const WEARS: Array[Dictionary] = [
 	{},
@@ -64,6 +65,8 @@ func _drop(body: PlayerController) -> void:
 	var corpse := Corpse.from_body(body, Vector3(0.0, 0.0, -2.0))
 	if corpse != null:
 		WornArmour.show_on_corpse(corpse.skeleton)
+		if corpse.skeleton.has_node(WornArmour.PREFIX + "armour"):
+			corpse.open_support_arm(ARMOUR.SUPPORT_ARM_OPENS)
 	body.visible = false
 
 

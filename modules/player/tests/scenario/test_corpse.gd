@@ -218,3 +218,14 @@ func test_a_corpse_drops_what_only_the_living_wear() -> void:
 	var corpse := Corpse.from_body(_player, Vector3.ZERO)
 	assert_object(corpse.get_node_or_null("Body/Skeleton/Glowstick")).is_null()
 	assert_object(corpse.get_node_or_null("Body/Skeleton/Band")).is_not_null()
+
+
+func test_the_support_arm_opens_away_from_the_chest_and_the_body_still_settles() -> void:
+	var corpse := Corpse.from_body(_player, Vector3.ZERO)
+	var upper := corpse.simulator.get_node("UpperArm_L") as PhysicalBone3D
+	var across := upper.global_basis.y.dot(_player.global_basis.x)
+	corpse.open_support_arm(0.9)
+	assert_float(upper.global_basis.y.dot(_player.global_basis.x)).is_less(across - 0.2)
+	await _frames(int(Corpse.config()["settle_seconds"] * 60.0) + 10)
+	assert_bool(corpse.is_settled()).is_true()
+	assert_float(corpse.lying_at().y).is_between(-0.1, 0.6)

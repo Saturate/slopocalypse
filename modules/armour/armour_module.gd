@@ -9,7 +9,10 @@ const CONFIG := "res://modules/armour/data/armour.json"
 const REQUIRED := {"items": TYPE_DICTIONARY, "rules": TYPE_DICTIONARY, "zones": TYPE_DICTIONARY, "repair": TYPE_DICTIONARY, "soldiers": TYPE_DICTIONARY}
 ## How much of its worn depth a vest on the ground keeps.
 const EMPTY_VEST_DEPTH := 0.35
-const HELMET_TIPPED := 1.9
+## How far (radians) the arm that held the handguard falls open on a body in a vest: ragdoll
+## parts pass through each other, so it would lie inside the plate it was held across.
+const SUPPORT_ARM_OPENS := 0.9
+const HELMET_TIPPED := PI / 2.0
 const SLOTS: Array[String] = ["armour", "helmet"]
 
 var config: Dictionary = {}
@@ -249,7 +252,10 @@ func _on_loot_spawned(p: Dictionary) -> void:
 
 
 func _on_corpse_fell(p: Dictionary) -> void:
-	WornArmour.show_on_corpse((p["corpse"] as Corpse).skeleton)
+	var corpse := p["corpse"] as Corpse
+	WornArmour.show_on_corpse(corpse.skeleton)
+	if corpse.skeleton.has_node(WornArmour.PREFIX + "armour"):
+		corpse.open_support_arm(SUPPORT_ARM_OPENS)
 
 
 func _on_item_stats(ask: Dictionary) -> void:

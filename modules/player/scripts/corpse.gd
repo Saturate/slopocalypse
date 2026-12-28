@@ -193,6 +193,22 @@ func remove_limb(bones: Array[StringName], collapse_bone: StringName) -> void:
 		_collapsed.append(bone)
 
 
+## Swings the left arm, held across the chest to support the gun, outwards by `angle` radians
+## about the shoulder.
+func open_support_arm(angle: float) -> void:
+	var upper := simulator.get_node_or_null(^"UpperArm_L") as PhysicalBone3D if is_instance_valid(simulator) else null
+	if upper == null:
+		return
+	var chest := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("Chest"))
+	var shoulder := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("UpperArm_L")).origin
+	var turn := Transform3D(Basis(chest.basis.y.normalized(), angle), Vector3.ZERO)
+	var about := Transform3D(Basis.IDENTITY, shoulder) * turn * Transform3D(Basis.IDENTITY, -shoulder)
+	for bone_name: NodePath in [^"UpperArm_L", ^"LowerArm_L"]:
+		var physical := simulator.get_node_or_null(bone_name) as PhysicalBone3D
+		if physical != null:
+			physical.global_transform = about * physical.global_transform
+
+
 ## Where the body lies now: the middle of its bones, wherever it has rolled. Read from the
 ## physics bodies while they simulate (the skeleton never sees them), from the skeleton once
 ## settled (the bodies are gone then).

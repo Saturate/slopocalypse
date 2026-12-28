@@ -26,6 +26,12 @@ const NECK := 0.075
 const NECK_DEPTH := 0.06
 const STRAP_OUT := 0.15
 const ARM_HOLE := 0.64
+## Hard plates lose their top corners from this share of the height, outside this half width:
+## the arms cross there when a rifle is held, and would come through a square plate.
+const PLATE_CUT := 0.55
+const PLATE_TOP := 0.085
+## How far a shoulder guard reaches from the neckline.
+const GUARD := 0.19
 
 ## How far up this build is drawn (FLAP for heavy armour, else 0).
 var _lift := 0.0
@@ -89,6 +95,7 @@ func _carrier(m: VoxelModel, v: float, seed: int, pouches: bool) -> void:
 	for z_sign: float in [-1.0, 1.0]:
 		var z := z_sign * (TORSO.z / 2 + t)
 		_box(m, Vector3(-0.13, TORSO.y * 0.2, minf(z, z + z_sign * 0.02)), Vector3(0.13, TORSO.y * 0.8, maxf(z, z + z_sign * 0.02)), colour.darkened(0.08), 0.05, seed + 4)
+		_cut_plate(m, z, z_sign)
 	for side: float in [-1.0, 1.0]:
 		var x := side * TORSO.x / 2
 		_box(m, Vector3(minf(x, x + side * t), TORSO.y * 0.15, -TORSO.z / 2), Vector3(maxf(x, x + side * t), TORSO.y * 0.5, TORSO.z / 2), colour.darkened(0.12), 0.05, seed + 5)
@@ -109,23 +116,34 @@ func _heavy(m: VoxelModel, v: float, seed: int, heavier: bool) -> void:
 	_shell(m, v, seed, t, TORSO.y, colour)
 	for z_sign: float in [-1.0, 1.0]:
 		var z := z_sign * (TORSO.z / 2 + t)
-		_box(m, Vector3(-0.15, TORSO.y * 0.1, minf(z, z + z_sign * 0.025)), Vector3(0.15, TORSO.y * 0.9, maxf(z, z + z_sign * 0.025)), colour.lightened(0.08), 0.04, seed + 4)
+		# In front it covers the pouches of the rig worn underneath.
+		var deep := 0.05 if z_sign < 0.0 else 0.025
+		_box(m, Vector3(-0.15, TORSO.y * 0.1, minf(z, z + z_sign * deep)), Vector3(0.15, TORSO.y * 0.9, maxf(z, z + z_sign * deep)), colour.lightened(0.08), 0.04, seed + 4)
 		if heavier:
-			_box(m, Vector3(-0.11, TORSO.y * 0.25, minf(z, z + z_sign * 0.04)), Vector3(0.11, TORSO.y * 0.75, maxf(z, z + z_sign * 0.04)), colour.darkened(0.1), 0.04, seed + 6)
+			_box(m, Vector3(-0.11, TORSO.y * 0.25, minf(z, z + z_sign * (deep + 0.015))), Vector3(0.11, TORSO.y * 0.75, maxf(z, z + z_sign * (deep + 0.015))), colour.darkened(0.1), 0.04, seed + 6)
+		_cut_plate(m, z, z_sign)
 	# Collar round the neck: front and back, open at the sides.
-	_box(m, Vector3(-0.11, TORSO.y, -TORSO.z / 2 - t), Vector3(0.11, TORSO.y + 0.06, -TORSO.z / 2 + 0.03), colour.darkened(0.1), 0.05, seed + 7)
-	_box(m, Vector3(-0.11, TORSO.y, TORSO.z / 2 - 0.03), Vector3(0.11, TORSO.y + 0.08, TORSO.z / 2 + t), colour.darkened(0.1), 0.05, seed + 7)
+	_box(m, Vector3(-0.11, TORSO.y - NECK_DEPTH, -TORSO.z / 2 - t), Vector3(0.11, TORSO.y + 0.06, -TORSO.z / 2 + 0.03), colour.darkened(0.1), 0.05, seed + 7)
+	_box(m, Vector3(-0.11, TORSO.y - NECK_DEPTH, TORSO.z / 2 - 0.03), Vector3(0.11, TORSO.y + 0.08, TORSO.z / 2 + t), colour.darkened(0.1), 0.05, seed + 7)
 	# Shoulder guards out over the arms.
 	for side: float in [-1.0, 1.0]:
-		# From over the shoulder strap out past the arm, so the guard joins the vest.
-		var x := side * (TORSO.x / 2 - 0.06)
-		_box(m, Vector3(minf(x, x + side * 0.14), TORSO.y - 0.06, -0.08), Vector3(maxf(x, x + side * 0.14), TORSO.y + 0.01, 0.08), colour.darkened(0.15), 0.05, seed + 8)
+		# Over the whole shoulder strap and out past the arm, so the guard joins the vest.
+		var x := side * NECK
+		_box(m, Vector3(minf(x, x + side * GUARD), TORSO.y - 0.03, -0.09), Vector3(maxf(x, x + side * GUARD), TORSO.y + t + 0.015, 0.09), colour.darkened(0.15), 0.05, seed + 8)
 		if heavier:
 			var sx := side * TORSO.x / 2
 			_box(m, Vector3(minf(sx, sx + side * t), TORSO.y * 0.1, -TORSO.z / 2), Vector3(maxf(sx, sx + side * t), TORSO.y * 0.75, TORSO.z / 2), colour, 0.05, seed + 9)
 	# Groin flap below the front.
 	_box(m, Vector3(-0.08, -FLAP, -TORSO.z / 2 - t), Vector3(0.08, 0.0, -TORSO.z / 2), colour.darkened(0.12), 0.05, seed + 11)
 	_straps(m, v, seed, t, TORSO.y)
+
+
+## The top corners off a plate standing out from `z`.
+func _cut_plate(m: VoxelModel, z: float, z_sign: float) -> void:
+	var out := z + z_sign * 0.1
+	for side: float in [-1.0, 1.0]:
+		var near := side * PLATE_TOP
+		_carve(m, Vector3(minf(near, side * 0.2), TORSO.y * PLATE_CUT, minf(z, out)), Vector3(maxf(near, side * 0.2), TORSO.y * 0.95, maxf(z, out)))
 
 
 ## Front and back panels `t` thick, `height` tall, joined over the shoulders, with the torso's
