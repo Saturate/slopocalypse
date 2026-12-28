@@ -1,12 +1,13 @@
 // Renders a capture setup to a PNG so Claude (or a reviewer) can look at the game.
-//   node tools/capture.ts --setup res://modules/player/capture/walk.gd --out screenshots/walk.png [--frames 90] [--sheet 6] [--driver vulkan] [-- <game options>]
+//   node tools/capture.ts --setup res://modules/player/capture/walk.gd --out screenshots/walk.png [--frames 90] [--sheet 6] [--driver vulkan] [--tile 0] [-- <game options>]
 // Opens a real window: rendering is needed, headless Godot draws nothing. `--driver` picks
-// another rendering driver (on macOS the Metal one gives up on frames over a second).
+// another rendering driver (on macOS the Metal one gives up on frames over a second). `--tile`
+// gives captures run at the same time a place each, so none covers another.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { argv, env, exit, platform } from "node:process";
 import { GODOT_NOISE } from "./lib/gate.ts";
-import { localGodot, quietWindow } from "./lib/godot.ts";
+import { cornerTile, localGodot, quietWindow, screenPixels } from "./lib/godot.ts";
 import { scanLog } from "./lib/log-scan.ts";
 import { run } from "./lib/proc.ts";
 
@@ -36,13 +37,24 @@ if (!existsSync(join(shots, ".gdignore"))) {
 const driverAt = argv.indexOf("--driver");
 const driver = driverAt >= 0 ? argv[driverAt + 1] : undefined;
 const quiet = quietWindow(platform, env);
+const WINDOW = { width: 1280, height: 720 };
+const TILE_GAP = 20;
+const TIMEOUT_MS = 240_000;
+const screen = argv.includes("--tile") ? screenPixels(platform) : undefined;
+const tile = argv.includes("--tile") ? Number(arg("tile")) : 0;
+if (!Number.isInteger(tile) || tile < 0) {
+	console.error("--tile needs a whole number from 0");
+	exit(1);
+}
+const place = screen === undefined ? [] : ["--position", cornerTile(tile, WINDOW, TILE_GAP, screen)];
 const r = await run(
 	localGodot(root),
 	[
 		...quiet.args,
+		...place,
 		...(driver !== undefined ? ["--rendering-driver", driver] : []),
 		"--path", root,
-		"--resolution", "1280x720",
+		"--resolution", `${WINDOW.width}x${WINDOW.height}`,
 		"--fixed-fps", "30",
 		"-s", "res://tools/gd/capture.gd",
 		"--",
@@ -53,7 +65,7 @@ const r = await run(
 		// Anything after a bare `--` goes to the game (a capture's own options: --map=, --seed=).
 		...(argv.includes("--") ? argv.slice(argv.indexOf("--") + 1) : []),
 	],
-	{ cwd: root, timeoutMs: 120_000, env: quiet.env },
+	{ cwd: root, timeoutMs: TIMEOUT_MS, env: quiet.env },
 );
 const problems = scanLog(r.output, GODOT_NOISE);
 if (r.code !== 0 || problems.length > 0 || !existsSync(out)) {

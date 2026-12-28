@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ablationDeltas, baselineDriver, budgetLine, parseBaseline, compare, moduleCosts, netCosts, parseBenchArgs, parsePerfLog, passesLine, renderingDriver, serverCost, summarise, worstSpikes, zoneCosts, type Summary } from "./bench.ts";
+import { ablationDeltas, baselineDriver, budgetLine, parseBaseline, compare, moduleCosts, netCosts, lookNames, parseBenchArgs, parsePerfLog, passesLine, renderingDriver, serverCost, summarise, worstSpikes, zoneCosts, type Summary } from "./bench.ts";
 
 const log = [
 	'{"t":1,"frames":60,"frame_ms_mean":30,"frame_ms_p95":50,"frame_ms_max":90,"physics_nodes_ms":2,"physics_peak_ms":9,"memory_mb":100,"nodes":500}',
@@ -147,7 +147,8 @@ test("ablation deltas are each variant against the full run, cheapest-to-drop fi
 
 test("bench arguments: scenarios, all, ablate and options with values", () => {
 	const a = parseBenchArgs(["solo-city", "--ablate", "--tolerance", "0.2", "--driver", "metal"], ["solo-walk", "solo-city"]);
-	assert.deepEqual(a, { scenarios: ["solo-city"], ablate: true, all: false, saveBaseline: false, tolerance: 0.2, driver: "metal", serverFlags: undefined, crowd: 30 });
+	assert.deepEqual(a, { scenarios: ["solo-city"], ablate: true, all: false, saveBaseline: false, tolerance: 0.2, driver: "metal", serverFlags: undefined, look: undefined, crowd: 30 });
+	assert.equal(parseBenchArgs(["solo-city", "--look", "clean"], ["solo-city"]).look, "clean");
 	const all = parseBenchArgs(["all"], ["solo-walk", "solo-city"]);
 	assert.deepEqual([all.scenarios, all.ablate, all.all], [["solo-walk", "solo-city"], true, true]);
 	assert.deepEqual(parseBenchArgs([], ["a", "b"]).scenarios, ["a", "b"]);
@@ -175,4 +176,9 @@ test("a baseline says which driver measured it, so a run on another driver is no
 	assert.equal(baselineDriver('{"frame_ms_mean":10,"driver":""}'), "");
 	assert.equal(baselineDriver('{"frame_ms_mean":10}'), undefined);
 	assert.equal(baselineDriver("not json"), undefined);
+});
+
+test("look names come from the looks data", () => {
+	assert.deepEqual(lookNames('{"looks": {"current": {}, "clean": {}}}'), ["current", "clean"]);
+	assert.deepEqual(lookNames("{}"), []);
 });

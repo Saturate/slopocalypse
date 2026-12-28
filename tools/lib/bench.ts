@@ -264,10 +264,19 @@ export interface BenchArgs {
 	tolerance: number;
 	driver: string | undefined;
 	serverFlags: string | undefined;
+	look: string | undefined;
 	crowd: number;
 }
 
-const VALUED = ["tolerance", "driver", "server-flags", "crowd"];
+// The lighting looks looks.json names.
+export function lookNames(text: string): string[] {
+	const data: unknown = JSON.parse(text);
+	if (typeof data !== "object" || data === null || !("looks" in data)) return [];
+	const { looks } = data;
+	return typeof looks === "object" && looks !== null ? Object.keys(looks) : [];
+}
+
+const VALUED = ["tolerance", "driver", "server-flags", "crowd", "look"];
 
 export function parseBenchArgs(args: readonly string[], known: readonly string[]): BenchArgs {
 	const values = new Map<string, string>();
@@ -300,6 +309,7 @@ export function parseBenchArgs(args: readonly string[], known: readonly string[]
 		tolerance: numberArg(values, "tolerance", "0.15"),
 		driver: values.get("driver"),
 		serverFlags: values.get("server-flags"),
+		look: values.get("look"),
 		crowd: numberArg(values, "crowd", "30"),
 	};
 }
