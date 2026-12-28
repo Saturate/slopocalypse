@@ -28,10 +28,12 @@ const STRAP_OUT := 0.15
 const ARM_HOLE := 0.64
 ## Hard plates lose their top corners from this share of the height, outside this half width:
 ## the arms cross there when a rifle is held, and would come through a square plate.
-const PLATE_CUT := 0.55
+const PLATE_CUT := 0.66
 const PLATE_TOP := 0.085
-## How far a shoulder guard reaches from the neckline.
-const GUARD := 0.19
+## The yoke over each shoulder of the heavy vests: its top above the vest, just clear of the
+## shoulder, and how far out it reaches (the shoulder's edge: past it, it would hang in the air).
+const YOKE_RISE := 0.08
+const YOKE_REACH := 0.195
 
 ## How far up this build is drawn (FLAP for heavy armour, else 0).
 var _lift := 0.0
@@ -108,7 +110,7 @@ func _carrier(m: VoxelModel, v: float, seed: int, pouches: bool) -> void:
 	_straps(m, v, seed, t, TORSO.y * 0.85)
 
 
-## Thick steel-grey plates over most of the torso, a high collar, shoulder guards and a groin
+## Thick steel-grey plates over most of the torso, a high collar, a yoke over the shoulders and a groin
 ## flap; class 6 adds side plates and a second plate layer, so it looks heavier still.
 func _heavy(m: VoxelModel, v: float, seed: int, heavier: bool) -> void:
 	var colour := STEEL if heavier else BLACK
@@ -125,11 +127,13 @@ func _heavy(m: VoxelModel, v: float, seed: int, heavier: bool) -> void:
 	# Collar round the neck: front and back, open at the sides.
 	_box(m, Vector3(-0.11, TORSO.y - NECK_DEPTH, -TORSO.z / 2 - t), Vector3(0.11, TORSO.y + 0.06, -TORSO.z / 2 + 0.03), colour.darkened(0.1), 0.05, seed + 7)
 	_box(m, Vector3(-0.11, TORSO.y - NECK_DEPTH, TORSO.z / 2 - 0.03), Vector3(0.11, TORSO.y + 0.08, TORSO.z / 2 + t), colour.darkened(0.1), 0.05, seed + 7)
-	# Shoulder guards out over the arms.
 	for side: float in [-1.0, 1.0]:
-		# Over the whole shoulder strap and out past the arm, so the guard joins the vest.
-		var x := side * NECK
-		_box(m, Vector3(minf(x, x + side * GUARD), TORSO.y - 0.03, -0.09), Vector3(maxf(x, x + side * GUARD), TORSO.y + t + 0.015, 0.09), colour.darkened(0.15), 0.05, seed + 8)
+		# A thick yoke closed round the shoulder, from the front plate over the top to the back.
+		var inner := side * NECK
+		var outer := side * YOKE_REACH
+		var deep := TORSO.z / 2 + t
+		_box(m, Vector3(minf(inner, outer), TORSO.y - 0.05, -deep), Vector3(maxf(inner, outer), TORSO.y + YOKE_RISE, deep), colour.darkened(0.15), 0.05, seed + 8)
+		_carve(m, Vector3(minf(inner, outer) - 0.001, TORSO.y - 0.06, -TORSO.z / 2 + 0.005), Vector3(maxf(inner, outer) + 0.001, TORSO.y + YOKE_RISE - 0.025, TORSO.z / 2 - 0.005))
 		if heavier:
 			var sx := side * TORSO.x / 2
 			_box(m, Vector3(minf(sx, sx + side * t), TORSO.y * 0.1, -TORSO.z / 2), Vector3(maxf(sx, sx + side * t), TORSO.y * 0.75, TORSO.z / 2), colour, 0.05, seed + 9)
