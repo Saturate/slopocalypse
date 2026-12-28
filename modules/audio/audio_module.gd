@@ -16,6 +16,8 @@ const CONFIG := "res://modules/audio/data/audio.json"
 const SILENT_DB := -60.0
 ## A pitch of 0 stops a player; bad jitter data never gets that low.
 const MIN_PITCH := 0.05
+## The rain has a bus of its own, so a roof overhead can muffle it alone.
+const RAIN_BUS := &"Rain"
 
 ## Off on a headless server; tests switch it on.
 var enabled := DisplayServer.get_name() != "headless"
@@ -32,6 +34,12 @@ var _last_items := -1
 var _daylight := 1.0
 var _crickets: AudioStreamPlayer
 var _next_bird := 0.0
+var _rain: AudioStreamPlayer
+var _muffler: AudioEffectLowPassFilter
+## How hard it rains and how open the sky is overhead, both 0 to 1 (`weather.changed`).
+var _raining := 0.0
+var _open := 1.0
+var _heard_open := 1.0
 
 
 func _ready() -> void:
@@ -49,6 +57,7 @@ func _ready() -> void:
 	EventBus.subscribe(&"player.spawned", _on_player_spawned)
 	EventBus.subscribe(&"inventory.changed", _on_inventory_changed)
 	EventBus.subscribe(&"daytime.hour", _on_hour)
+	EventBus.subscribe(&"weather.changed", _on_weather)
 	EventBus.subscribe(&"missions.surface_hit", _on_surface_hit)
 	EventBus.subscribe(&"weapons.rocket_launched", _on_rocket_launched)
 	EventBus.subscribe(&"missions.surface_broke", _on_surface_broke)
@@ -66,6 +75,7 @@ func _ready() -> void:
 	_crickets.volume_db = SILENT_DB
 	_crickets.autoplay = true
 	add_child(_crickets)
+	_add_rain()
 	_next_bird = _bird_wait()
 
 
@@ -80,6 +90,7 @@ func _exit_tree() -> void:
 	EventBus.unsubscribe(&"player.spawned", _on_player_spawned)
 	EventBus.unsubscribe(&"inventory.changed", _on_inventory_changed)
 	EventBus.unsubscribe(&"daytime.hour", _on_hour)
+	EventBus.unsubscribe(&"weather.changed", _on_weather)
 	EventBus.unsubscribe(&"missions.surface_hit", _on_surface_hit)
 	EventBus.unsubscribe(&"weapons.rocket_launched", _on_rocket_launched)
 	EventBus.unsubscribe(&"missions.surface_broke", _on_surface_broke)
@@ -255,17 +266,53 @@ func _on_hour(p: Dictionary) -> void:
 	_daylight = clampf(float(p.get("daylight", 1.0)), 0.0, 1.0)
 
 
+func _add_rain() -> void:
+	var bus := AudioServer.get_bus_index(RAIN_BUS)
+	if bus < 0:
+		AudioServer.add_bus()
+		bus = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(bus, RAIN_BUS)
+		AudioServer.add_bus_effect(bus, AudioEffectLowPassFilter.new())
+	_muffler = AudioServer.get_bus_effect(bus, 0) as AudioEffectLowPassFilter
+	_rain = AudioStreamPlayer.new()
+	_rain.name = "Rain"
+	_rain.stream = SoundBank.get_sound("rain")
+	_rain.volume_db = SILENT_DB
+	_rain.bus = RAIN_BUS
+	add_child(_rain)
+
+
+func _on_weather(p: Dictionary) -> void:
+	_raining = clampf(float(p.get("rain", 0.0)), 0.0, 1.0)
+	_open = clampf(float(p.get("open", 1.0)), 0.0, 1.0)
+
+
+## Louder the harder it rains; under a roof quieter and dull.
+func _hear_rain(delta: float) -> void:
+	var cfg := config.get("rain", {}) as Dictionary
+	_heard_open = move_toward(_heard_open, _open, delta / maxf(float(cfg.get("roof_seconds", 0.6)), 0.01))
+	if _raining <= 0.0:
+		_rain.stop()
+		return
+	if not _rain.playing:
+		_rain.play()
+	_rain.volume_db = maxf(SILENT_DB, _volume("rain") + linear_to_db(maxf(_raining, 0.001)) * 0.7 + lerpf(float(cfg.get("indoor_db", -9.0)), 0.0, _heard_open))
+	_muffler.cutoff_hz = lerpf(float(cfg.get("indoor_hz", 700.0)), float(cfg.get("outdoor_hz", 16000.0)), _heard_open * _heard_open)
+
+
 ## Birds by day, crickets at night, under the wind. A bird sings now and then somewhere
 ## around you, a different song and pitch each time; fewer as the light goes.
 func _ambience(delta: float) -> void:
 	var cricket_db := _volume("crickets") + linear_to_db(maxf(1.0 - _daylight, 0.001))
-	_crickets.volume_db = maxf(cricket_db, SILENT_DB)
+	# Nothing sings in the rain.
+	_crickets.volume_db = maxf(cricket_db + linear_to_db(maxf(1.0 - _raining * 2.0, 0.001)), SILENT_DB)
+	_hear_rain(delta)
 	_next_bird -= delta
 	if _next_bird > 0.0:
 		return
 	_next_bird = _bird_wait()
 	var listener := _listener()
-	if listener == null or randf() > _daylight:
+	if listener == null or randf() > _daylight or _raining > 0.1:
 		return
 	var birds := config.get("birds", {}) as Dictionary
 	var angle := randf() * TAU

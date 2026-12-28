@@ -1,6 +1,7 @@
 extends Node3D
 ## Capture setup (#631): one view at rising wetness, a cell each, plus a full-size PNG of each
 ## beside the sheet. `--scene=` picks the view (SCENES), `--wet=0,0.5,1` the wetness. With
+## `--weather=heavy_rain` puts that weather over it. With
 ## `--measure` it also logs what wet ground and its reflections cost in GPU time over dry,
 ## toggled in one run (needs `--driver vulkan` on macOS). It ends itself:
 ##   node tools/capture.ts --setup res://modules/weather/capture/wet_street.gd
@@ -16,6 +17,7 @@ const SCENES := {
 	"night": {"hour": 23.0, "view": "street"},
 	"passage": {"hour": 13.0, "view": "passage"},
 	"country": {"hour": 18.0, "view": "country"},
+	"water": {"hour": 13.0, "view": "water"},
 }
 const LOAD_FRAMES := 90
 const SETTLE_FRAMES := 60
@@ -27,6 +29,7 @@ const MEASURED_FRAMES := 24
 var _camera := Camera3D.new()
 var _weather: Node
 var _environment: Environment
+var _clock: WeatherClock
 
 
 func _ready() -> void:
@@ -54,10 +57,18 @@ func _ready() -> void:
 			var far := terrain.road_point(90.0)
 			_camera.global_position = at
 			_camera.look_at(Vector3(far.x, at.y - 1.0, far.z))
+		"water":
+			_shore(terrain)
 	lighting.apply(clock)
 	_weather = (load(WEATHER) as GDScript).new()
 	add_child(_weather)
 	_weather.call(&"_on_world_ready", {})
+	# Nothing dries or turns while the pictures are taken.
+	_weather.set_process(false)
+	_weather.call(&"server_set_weather", _option("weather", "dry"))
+	_clock = _weather.call(&"clock")
+	lighting.cloud = _clock.cloud
+	lighting.apply(clock)
 	(world.get_node("Scenery") as SceneryScatter).update_around([_camera.global_position], INF)
 	terrain.update_around([_camera.global_position], INF)
 	EventBus.publish(&"daytime.hour", {"hour": clock.hour, "daylight": clock.daylight()})
@@ -112,14 +123,35 @@ func _passage(site: CitySite) -> void:
 	_camera.look_at(site.global_transform * middle)
 
 
+## On the bank of the nearest water, looking out over it.
+func _shore(terrain: VoxelWorld) -> void:
+	var from := terrain.home
+	for ring in range(1, 200):
+		for step in 24:
+			var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * step / 24.0)
+			var at := from + way * ring * 12.0
+			if terrain.heights.water.body_at(at.x, at.z) < 0:
+				continue
+			var bank := at
+			while terrain.heights.water.body_at(bank.x, bank.z) >= 0:
+				bank -= way
+			_camera.global_position = Vector3(bank.x, terrain.ground_height(bank.x, bank.z) + 1.8, bank.z)
+			_camera.look_at(Vector3(bank.x, _camera.global_position.y - 1.2, bank.z) + way * 6.0)
+			return
+
+
 func _measure() -> void:
 	var view := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(view, true)
-	var states := {"dry": [0.0, false], "wet": [1.0, false], "wet, reflections": [1.0, true]}
-	var over := {"dry": [], "wet": [], "wet, reflections": []}
+	# Wetness, reflections, rain.
+	var states := {"dry": [0.0, false, 0.0], "wet": [1.0, false, 0.0], "wet, reflections": [1.0, true, 0.0], "wet, reflections, rain": [1.0, true, 1.0]}
+	var over := {}
+	for state: String in states:
+		over[state] = []
 	for turn in ROUNDS:
 		var dry := 0.0
 		for state: String in states:
+			_clock.rain = states[state][2]
 			_weather.call(&"server_set_wetness", states[state][0])
 			_environment.ssr_enabled = states[state][1]
 			await _frames(MEASURED_FRAMES / 2)

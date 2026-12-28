@@ -22,11 +22,12 @@ void fragment() {
 	vec3 albedo = COLOR.rgb;
 	float roughness = dry_roughness;
 	float specular = 0.5;
-	float puddle = wet_ground(world_pos, world_normal, 1.0, true, albedo, roughness, specular);
+	vec3 surface;
+	float puddle = wet_ground(world_pos, world_normal, 1.0, true, albedo, roughness, specular, surface);
 	ALBEDO = albedo;
 	ROUGHNESS = roughness;
 	SPECULAR = specular;
 	if (puddle > 0.5) {
-		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+		NORMAL = normalize((VIEW_MATRIX * vec4(surface, 0.0)).xyz);
 	}
 }

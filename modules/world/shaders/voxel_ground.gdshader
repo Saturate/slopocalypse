@@ -69,8 +69,9 @@ void fragment() {
 	vec3 albedo = ALBEDO;
 	float roughness = ROUGHNESS;
 	float specular = SPECULAR;
-	if (wet_ground(world_pos, world_normal, painted ? 1.0 : ground_soak, painted && !sloping, albedo, roughness, specular) > 0.5) {
-		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	vec3 surface;
+	if (wet_ground(world_pos, world_normal, painted ? 1.0 : ground_soak, painted && !sloping, albedo, roughness, specular, surface) > 0.5) {
+		NORMAL = normalize((VIEW_MATRIX * vec4(surface, 0.0)).xyz);
 	}
 	ALBEDO = albedo;
 	SPECULAR = specular;

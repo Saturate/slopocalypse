@@ -94,3 +94,16 @@ func test_the_look_never_jumps() -> void:
 ## How far the light's direction points towards the ground.
 func _down(basis: Basis) -> float:
 	return (-basis.z).dot(Vector3.DOWN)
+
+
+func test_cloud_dims_the_sun_greys_the_sky_and_hides_the_stars() -> void:
+	var clock := DayClock.from_data()
+	for hour: float in [0.0, 13.0, 18.9]:
+		clock.set_hour(hour)
+		var clear := clock.look()
+		assert_dict(clock.clouded(clear, 0.0)).is_equal(clear)
+		var over := clock.clouded(clear, 1.0)
+		assert_float(over["light_energy"]).is_less(float(clear["light_energy"]) * 0.5)
+		assert_float(over["fog_density"]).is_greater(float(clear["fog_density"]))
+		assert_float(over["stars"]).is_equal(0.0)
+		assert_float((over["sky_top"] as Color).s).is_less(0.35)

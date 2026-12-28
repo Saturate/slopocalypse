@@ -3,6 +3,8 @@
 // globals; without it they stay as project.godot has them, which is dry.
 
 global uniform float wetness;
+// How hard it rains, 0 to 1: rings in the puddles.
+global uniform float rain_amount;
 // The height of the highest solid thing over each cell round the camera, wrapped round.
 global uniform sampler2D roof_heights : filter_nearest, repeat_enable;
 // The middle of the ground the heights cover (x, z), its side in metres, and 1 once known.
@@ -31,6 +33,32 @@ const float DAMP_BY = 0.5;
 // Puddles mirror more than water does looked at from above, or near ones go black.
 const float PUDDLE_SPECULAR = 1.0;
 
+// Puddle rings: one drop at a time in each cell this wide, this many a second in hard rain.
+const float RING_CELL = 0.45;
+const float RINGS_A_SECOND = 1.7;
+const float RING_WIDTH = 0.035;
+const float RING_TILT = 0.35;
+
+vec2 ring_random(vec2 cell) {
+	return fract(sin(vec2(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)))) * 43758.5453);
+}
+
+// How a puddle's surface leans at `at` from the rings spreading in it.
+vec2 ring_lean(vec2 at) {
+	vec2 cell = floor(at / RING_CELL);
+	float turn = TIME * RINGS_A_SECOND + ring_random(cell).x * 7.0;
+	vec2 drop = ring_random(cell + floor(turn) * 0.71);
+	// Harder rain has more of its cells hit.
+	if (drop.x * 0.98 + 0.01 > rain_amount) {
+		return vec2(0.0);
+	}
+	float age = fract(turn);
+	vec2 from = at - (cell + 0.3 + ring_random(cell + floor(turn) * 0.37) * 0.4) * RING_CELL;
+	float off = length(from) - age * RING_CELL * 0.45;
+	float ring = smoothstep(RING_WIDTH, 0.0, abs(off)) * sign(off) * (1.0 - age);
+	return normalize(from + 0.0001) * ring * RING_TILT;
+}
+
 float open_to_sky(vec3 at, vec3 facing) {
 	vec2 spot = (floor((at.xz + facing.xz * ROOF_OUTSET) * FRAY_CELLS) + 0.5) / FRAY_CELLS;
 	spot += (vec2(textureLod(puddle_shapes, spot / FRAY_SPAN, 0.0).r, textureLod(puddle_shapes, spot.yx / FRAY_SPAN, 0.0).r) - 0.5) * ROOF_FRAY;
@@ -42,9 +70,10 @@ float open_to_sky(vec3 at, vec3 facing) {
 }
 
 // Wets a surface at `at` facing `facing` (both in world space). `soak`: how much darker and
-// shinier it gets, 0 to 1. `pools`: whether puddles form on it. Returns 1 in a puddle, whose
-// surface is level whatever it lies on.
-float wet_ground(vec3 at, vec3 facing, float soak, bool pools, inout vec3 albedo, inout float roughness, inout float specular) {
+// shinier it gets, 0 to 1. `pools`: whether puddles form on it. Returns 1 in a puddle, which
+// faces `surface`: level whatever it lies on, but for the rings of falling rain.
+float wet_ground(vec3 at, vec3 facing, float soak, bool pools, inout vec3 albedo, inout float roughness, inout float specular, out vec3 surface) {
+	surface = vec3(0.0, 1.0, 0.0);
 	if (wetness <= 0.0) {
 		return 0.0;
 	}
@@ -55,5 +84,9 @@ float wet_ground(vec3 at, vec3 facing, float soak, bool pools, inout vec3 albedo
 	albedo *= mix(mix(1.0, 0.62, damp), 0.45, puddle);
 	roughness = mix(mix(roughness, 0.32, damp), 0.05, puddle);
 	specular = mix(specular, PUDDLE_SPECULAR, puddle);
+	if (puddle > 0.5 && rain_amount > 0.0) {
+		vec2 lean = ring_lean(at.xz) + ring_lean(at.zx + 17.3).yx;
+		surface = normalize(vec3(lean.x, 1.0, lean.y));
+	}
 	return puddle;
 }

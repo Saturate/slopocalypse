@@ -11,6 +11,7 @@
   "rise_azimuth": -100.0,
   "set_azimuth": 80.0,
   "update_seconds": 0.5,
+  "overcast": {"light_energy": 0.12, "shadows": 0.3, "ambient": 1.4, "sky_light": 1.0, "fog_density": 3.0, "exposure": 1.0, "stars": 0.0, "grey": 0.92, "dim": 0.75, "top": 0.8, "tint": [0.94, 0.98, 1.06]},
   "keys": [
     {"hour": 0.0, "light_color": [0.7, 0.76, 0.92], "light_energy": 0.5, "sky_top": [0.03, 0.05, 0.12], "sky_horizon": [0.13, 0.17, 0.27], "ground": [0.04, 0.045, 0.06], "ambient": 1.25, "ambient_color": [0.36, 0.4, 0.52], "sky_light": 0.2, "fog_color": [0.08, 0.1, 0.16], "fog_density": 0.003, "exposure": 1.5, "stars": 1.0},
     {"hour": 4.8, "light_color": [0.7, 0.76, 0.92], "light_energy": 0.5, "sky_top": [0.03, 0.05, 0.12], "sky_horizon": [0.13, 0.17, 0.27], "ground": [0.04, 0.045, 0.06], "ambient": 1.25, "ambient_color": [0.36, 0.4, 0.52], "sky_light": 0.2, "fog_color": [0.08, 0.1, 0.16], "fog_density": 0.003, "exposure": 1.5, "stars": 1.0},

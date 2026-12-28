@@ -13,6 +13,7 @@
     "wind": -25.0,
     "bird": -14.0,
     "crickets": -24.0,
+    "rain": -13.0,
     "dive": -2.0,
     "rotor": -8.0,
     "hit_wood": -10.0,
@@ -71,6 +72,12 @@
     "max_seconds": 8.0,
     "distance_min": 12.0,
     "distance_max": 45.0
+  },
+  "rain": {
+    "indoor_db": -9.0,
+    "indoor_hz": 700.0,
+    "outdoor_hz": 16000.0,
+    "roof_seconds": 0.6
   },
   "bolt_cycle": {
     "start_share": 0.3,

@@ -14,8 +14,10 @@ func before_test() -> void:
 
 ## Sends `request` and returns the whole reply.
 func _ask(request: String) -> String:
-	var peer := StreamPeerTCP.new()
-	assert_int(peer.connect_to_host("127.0.0.1", int(_web.call(&"port")))).is_equal(OK)
+	var peer := LocalClient.connect_to("127.0.0.1", int(_web.call(&"port")))
+	assert_object(peer).is_not_null()
+	if peer == null:
+		return ""
 	var sent := false
 	var reply := PackedByteArray()
 	for i in 200:
