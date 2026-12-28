@@ -1,0 +1,21 @@
+class_name WetGround
+extends RefCounted
+## The material of ground that gets wet: voxel roads and pavements (docs/decisions/0026).
+## Drawn like any voxel model while the world is dry.
+
+const SHADER := "res://core/shaders/wet_ground.gdshader"
+
+static var _material: ShaderMaterial
+
+
+static func material() -> ShaderMaterial:
+	if _material == null:
+		_material = ShaderMaterial.new()
+		_material.shader = load(SHADER)
+	return _material
+
+
+static func lay(mesh: ArrayMesh) -> ArrayMesh:
+	if mesh.get_surface_count() > 0:
+		mesh.surface_set_material(0, material())
+	return mesh

@@ -1,0 +1,10 @@
+{
+  "id": "weather",
+  "depends_on": ["world"],
+  "flag": "weather",
+  "entry": "weather_module.gd",
+  "debug_calls": ["server_set_wetness"],
+  "settings": [
+    {"key": "wet_reflections", "type": "bool", "default": true, "label": "Reflections on wet ground", "order": 60}
+  ]
+}

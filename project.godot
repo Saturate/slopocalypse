@@ -32,6 +32,25 @@ Features="*res://core/features.gd"
 EventBus="*res://core/event_bus.gd"
 Net="*res://core/net.gd"
 
+[shader_globals]
+
+wetness={
+"type": "float",
+"value": 0.0
+}
+roof_heights={
+"type": "sampler2D",
+"value": ""
+}
+roof_area={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+puddle_shapes={
+"type": "sampler2D",
+"value": "res://core/shaders/puddle_shapes.tres"
+}
+
 [rendering]
 
 textures/vram_compression/import_etc2_astc=true
