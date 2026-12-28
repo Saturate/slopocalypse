@@ -27,7 +27,28 @@ static func material() -> ShaderMaterial:
 	return _material
 
 
+## Whether city.json's `lit_windows` can be used; logs the first field that can't.
+static func valid(where: String, config: Dictionary) -> bool:
+	if not Data.require(where, config, REQUIRED):
+		return false
+	for key: String in ["on", "off"]:
+		if not _numbers(config[key], 2):
+			Log.error(&"city", "%s: `%s` must be two hours" % [where, key])
+			return false
+	var tones: Array = config["tones"]
+	if tones.is_empty() or not tones.all(func(tone: Variant) -> bool: return _numbers(tone, 3)):
+		Log.error(&"city", "%s: `tones` must hold at least one [r, g, b]" % where)
+		return false
+	return true
+
+
+static func _numbers(value: Variant, count: int) -> bool:
+	return value is Array and (value as Array).size() == count and (value as Array).all(func(n: Variant) -> bool: return n is float or n is int)
+
+
 static func configure(config: Dictionary) -> void:
+	# The material outlives a session: dark until this one's clock says otherwise.
+	set_hour(NOON)
 	for key: String in ["energy", "near_alpha", "far_alpha", "near_distance", "far_distance"]:
 		material().set_shader_parameter(key, float(config[key]))
 
@@ -64,19 +85,23 @@ static func roll(params: Dictionary, config: Dictionary) -> Array[Dictionary]:
 		# Every window takes its rolls, lit or not, so changing the share keeps the rest.
 		var chance := rng.randf()
 		var tone: Array = tones[rng.randi() % tones.size()]
-		var from := since_noon(lerpf(float(on[0]), float(on[1]), rng.randf()))
-		var hours := fposmod(float(off[1]) - float(off[0]), 24.0)
-		var to := since_noon(float(off[0])) + hours * rng.randf()
+		var from := _between(on, rng.randf())
+		var to := _between(off, rng.randf())
 		if bool(window["stairs"]):
 			if not bool(config["stairs"]):
 				continue
 			tone = tones[0]
-			from = since_noon(float(on[0]))
-			to = since_noon(float(off[0])) + hours
+			from = _between(on, 0.0)
+			to = _between(off, 1.0)
 		elif chance >= float(config["share"]):
 			continue
 		out.append(window.merged({"tone": Color(float(tone[0]), float(tone[1]), float(tone[2])), "on": from, "off": to}))
 	return out
+
+
+## `t` of the way through `hours` ([from, to], which may run past midnight), since noon.
+static func _between(hours: Array, t: float) -> float:
+	return since_noon(float(hours[0])) + fposmod(float(hours[1]) - float(hours[0]), 24.0) * t
 
 
 func show_windows(lit: Array[Dictionary]) -> void:

@@ -427,7 +427,16 @@ func _windows(m: VoxelModel, p: Dictionary, plan: Dictionary, v: float) -> void:
 ## Balcony doors are not windows.
 func windows(values: Dictionary) -> Array[Dictionary]:
 	var p := with_defaults(values)
-	return _openings(p, layout(p))
+	var plan := layout(p)
+	var gate: AABB = plan["gateway"]
+	if gate.size == Vector3.ZERO:
+		return _openings(p, plan)
+	# The gateway walls up the ground floor either side of its arch, windows and all.
+	var walled := gate.grow(float(plan["wall"]))
+	return _openings(p, plan).filter(func(w: Dictionary) -> bool:
+		var at: Vector3 = w["at"]
+		var half := (w["size"] as Vector2).x / 2.0
+		return at.y > walled.end.y or at.x + half < walled.position.x or at.x - half > walled.end.x)
 
 
 func _openings(p: Dictionary, plan: Dictionary) -> Array[Dictionary]:

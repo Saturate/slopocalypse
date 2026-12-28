@@ -56,3 +56,39 @@ func test_the_panes_face_out_of_the_building() -> void:
 		# Godot's front faces wind clockwise.
 		var out := (points[i + 2] - points[i]).cross(points[i + 1] - points[i])
 		assert_float(signf(out.z)).is_equal(signf(points[i].z))
+
+
+func test_no_pane_hangs_in_a_gateway() -> void:
+	var params := PARAMS.merged({"gateway": 1.0, "flat_width": 6.5, "depth": 9.5}, true)
+	var gate: AABB = VoxApartment.new().layout(params)["gateway"]
+	var ground := 0
+	for window in WindowLights.roll(params, CONFIG.merged({"share": 1.0}, true)):
+		var at: Vector3 = window["at"]
+		if at.y > gate.end.y or bool(window["stairs"]):
+			continue
+		ground += 1
+		assert_float(absf(at.x - gate.get_center().x) - (window["size"] as Vector2).x / 2.0).is_greater_equal(gate.size.x / 2.0)
+	assert_int(ground).is_equal(4 * 2 * 2 - 2 * 2)
+
+
+func test_the_hour_reaches_the_shader_and_a_new_session_starts_dark() -> void:
+	var data: Dictionary = (Data.load_json("res://modules/city/data/city.json") as Dictionary)["lit_windows"]
+	WindowLights.set_hour(1.0)
+	assert_float(float(WindowLights.material().get_shader_parameter(&"since_noon"))).is_equal(13.0)
+	WindowLights.configure(data)
+	assert_float(float(WindowLights.material().get_shader_parameter(&"since_noon"))).is_equal(0.0)
+
+
+func test_lights_may_come_on_past_midnight() -> void:
+	for window in WindowLights.roll(PARAMS, CONFIG.merged({"on": [23.0, 1.0], "off": [2.0, 3.0]}, true)):
+		assert_float(float(window["on"])).is_between(11.0, 13.0)
+
+
+func test_broken_data_is_refused_with_the_field_named() -> void:
+	var good: Dictionary = (Data.load_json("res://modules/city/data/city.json") as Dictionary)["lit_windows"]
+	assert_bool(WindowLights.valid("here", good)).is_true()
+	for bad: Dictionary in [{"tones": []}, {"tones": [[1.0, 0.5]]}, {"on": [18.0]}]:
+		Log.begin_capture()
+		assert_bool(WindowLights.valid("here", good.merged(bad, true))).is_false()
+		var entries := Log.end_capture()
+		assert_str(LogCapture.text(entries)).contains(str(bad.keys()[0]))
