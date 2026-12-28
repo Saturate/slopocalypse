@@ -44,6 +44,19 @@
     "refill_distance": 150.0
   },
   "builds_per_frame": 2.0,
+  "lit_windows": {
+    "_comment": "Windows lit after dark. share (of the flats' windows, 0 to 1), stairs (stairwells lit all evening), on and off ([earliest, latest] hour; off runs past midnight), tones ([r, g, b] each; the first is the stairwells'), energy (brightness). near_alpha and far_alpha: how solid the glow is within near_distance and beyond far_distance (metres); lower lets you see who stands behind the window.",
+    "share": 0.4,
+    "stairs": true,
+    "on": [17.5, 20.5],
+    "off": [22.0, 2.5],
+    "tones": [[1.0, 0.78, 0.5], [1.0, 0.86, 0.64], [1.0, 0.7, 0.4], [0.78, 0.88, 1.0]],
+    "energy": 1.5,
+    "near_alpha": 0.35,
+    "far_alpha": 0.95,
+    "near_distance": 20.0,
+    "far_distance": 80.0
+  },
   "civilians": {
     "_comment": "People living in the city (#342): per_building ([min, max] at each building near a player), max_alive (in the city at once), spawn_distance (a building fills when a player is this close to its door), despawn_distance (its living civilians go when every player is further), refuge_distance (doors this close count as places to run to), check_seconds, seed.",
     "per_building": [

@@ -69,6 +69,7 @@ func _ready() -> void:
 	for look in looks:
 		_lighting.use(LightLook.named(look))
 		_lighting.apply(_clock)
+		EventBus.publish(&"daytime.hour", {"hour": _clock.hour, "daylight": _clock.daylight()})
 		await _frames(SETTLE_FRAMES)
 		if str(setup["view"]) == "blast":
 			await _blast()

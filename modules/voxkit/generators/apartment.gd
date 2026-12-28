@@ -412,25 +412,43 @@ func _stairs(m: VoxelModel, plan: Dictionary, seed: int) -> void:
 ## White frames with a mullion and a transom on every flat window, front and back; the
 ## stairwell's own windows half a storey up; small windows into the basement.
 func _windows(m: VoxelModel, p: Dictionary, plan: Dictionary, v: float) -> void:
+	var wall: float = plan["wall"]
+	for window: Dictionary in _openings(p, plan):
+		_window(m, window["at"], window["size"], window["side"], wall, v, not bool(window["stairs"]))
+	if int(p["basement"]) == 1:
+		var count := int(p["windows"])
+		for flat: Vector2 in plan["flats"]:
+			for k in count:
+				_window(m, Vector3(window_x(flat, count, k), 0.25, -float(plan["depth"]) / 2.0), BASEMENT_WINDOW, -1.0, wall, v, false)
+
+
+## The windows above the basement, for lighting them: `at` (bottom middle, on the wall's
+## outer face), `size`, `side` (-1 street, +1 courtyard), `stairs` (a stairwell's) and
+## `wall` (its thickness). Balcony doors are not windows.
+func windows(values: Dictionary) -> Array[Dictionary]:
+	var p := with_defaults(values)
+	return _openings(p, layout(p))
+
+
+func _openings(p: Dictionary, plan: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	var count := int(p["windows"])
 	var z := float(plan["depth"]) / 2.0
 	var wall: float = plan["wall"]
+	var length: float = plan["length"]
+	var frame := maxf(float(plan["voxel"]), 0.1)
 	var levels: Array = plan["levels"]
 	var flats: Array = plan["flats"]
-	var length: float = plan["length"]
 	for f in flats.size():
-		var flat: Vector2 = flats[f]
 		for k in count:
-			var cx := window_x(flat, count, k)
+			var cx := window_x(flats[f], count, k)
 			for side: float in [-1.0, 1.0]:
 				# The balcony door takes this window's place.
 				if k == balcony_window(f, count) and _has_balconies(p, side):
 					continue
 				for i in levels.size():
-					if not is_covered(p, length, cx, WINDOW.x / 2.0 + maxf(v, 0.1), side, i):
-						_window(m, Vector3(cx, float(levels[i]) + WINDOW_SILL, side * z), WINDOW, side, wall, v, true)
-			if int(p["basement"]) == 1:
-				_window(m, Vector3(cx, 0.25, -z), BASEMENT_WINDOW, -1.0, wall, v, false)
+					if not is_covered(p, length, cx, WINDOW.x / 2.0 + frame, side, i):
+						out.append({"at": Vector3(cx, float(levels[i]) + WINDOW_SILL, side * z), "size": WINDOW, "side": side, "stairs": false, "wall": wall})
 	for bay: Vector2 in plan["bays"]:
 		var cx := (bay.x + bay.y) / 2.0
 		for i in levels.size() - 1:
@@ -438,8 +456,9 @@ func _windows(m: VoxelModel, p: Dictionary, plan: Dictionary, v: float) -> void:
 			# with the flats' windows (and clears the door canopy on the ground floor).
 			var y := float(levels[i]) + STAIR_WINDOW_SILL
 			for side: float in [-1.0, 1.0]:
-				if not is_covered(p, length, cx, STAIR_WINDOW.x / 2.0 + maxf(v, 0.1), side, i):
-					_window(m, Vector3(cx, y, side * z), STAIR_WINDOW, side, wall, v, false)
+				if not is_covered(p, length, cx, STAIR_WINDOW.x / 2.0 + frame, side, i):
+					out.append({"at": Vector3(cx, y, side * z), "size": STAIR_WINDOW, "side": side, "stairs": true, "wall": wall})
+	return out
 
 
 ## A window whose bottom middle is `at` on the wall facing `side` (-1 street, +1 courtyard).

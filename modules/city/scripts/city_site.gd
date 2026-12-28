@@ -124,6 +124,7 @@ func _put_up(b: Dictionary) -> void:
 	var building := CityBuilding.new()
 	building.name = "Building%d" % buildings.size()
 	building.params = b["params"]
+	building.lit_windows = config.get("lit_windows", {})
 	# On the pavement's top, so the front steps meet it.
 	building.transform = Transform3D(Basis(Vector3.UP, float(b["yaw"])), Vector3(foot.get_center().x, KERB, foot.get_center().y))
 	add_child(building)
