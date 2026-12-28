@@ -3,8 +3,8 @@ extends VoxGenerator
 ## A conifer: a tapering trunk and stacked, shrinking layers of needles, darker underneath.
 
 const BARK := Color(0.33, 0.22, 0.14)
-const NEEDLES := Color(0.16, 0.3, 0.17)
-const NEEDLES_LIT := Color(0.27, 0.42, 0.22)
+const NEEDLES := Color(0.32, 0.48, 0.29)
+const NEEDLES_LIT := Color(0.44, 0.6, 0.34)
 ## Needles of a felled pine drying out, before they drop.
 const DEAD_NEEDLES := Color(0.44, 0.3, 0.15)
 const DEAD_NEEDLES_LIT := Color(0.55, 0.4, 0.21)
