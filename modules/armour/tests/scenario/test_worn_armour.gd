@@ -38,3 +38,14 @@ func test_taking_armour_off_takes_it_off_the_body() -> void:
 	WornArmour.show_on(_person, {"helmet": "helmet_light"})
 	assert_object(_skeleton().get_node_or_null("Worn_armour")).is_null()
 	assert_object(_skeleton().get_node_or_null("Worn_helmet")).is_not_null()
+
+
+func test_helmets_on_the_ground_lie_on_their_side_and_not_upside_down() -> void:
+	var armour: Node = auto_free((load("res://modules/armour/armour_module.gd") as GDScript).new())
+	add_child(armour)
+	for item: String in ["helmet_light", "helmet_heavy"]:
+		var loot: LootItem = auto_free(LootItem.new())
+		add_child(loot)
+		var model: Node3D = armour.call(&"lying", item)
+		loot.set_visual(model)
+		assert_float(absf(model.global_basis.y.normalized().dot(Vector3.UP))).override_failure_message("%s is upright or upside down" % item).is_less(0.01)

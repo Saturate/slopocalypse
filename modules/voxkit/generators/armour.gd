@@ -133,7 +133,7 @@ func _heavy(m: VoxelModel, v: float, seed: int, heavier: bool) -> void:
 		var outer := side * YOKE_REACH
 		var deep := TORSO.z / 2 + t
 		_box(m, Vector3(minf(inner, outer), TORSO.y - 0.05, -deep), Vector3(maxf(inner, outer), TORSO.y + YOKE_RISE, deep), colour.darkened(0.15), 0.05, seed + 8)
-		_carve(m, Vector3(minf(inner, outer) - 0.001, TORSO.y - 0.06, -TORSO.z / 2 + 0.005), Vector3(maxf(inner, outer) + 0.001, TORSO.y + YOKE_RISE - 0.025, TORSO.z / 2 - 0.005))
+		_carve(m, Vector3(minf(inner, outer) - 0.001, TORSO.y - 0.06, -TORSO.z / 2 + 0.005), Vector3(maxf(inner, outer) + 0.001, TORSO.y + YOKE_RISE - 0.035, TORSO.z / 2 - 0.005))
 		if heavier:
 			var sx := side * TORSO.x / 2
 			_box(m, Vector3(minf(sx, sx + side * t), TORSO.y * 0.1, -TORSO.z / 2), Vector3(maxf(sx, sx + side * t), TORSO.y * 0.75, TORSO.z / 2), colour, 0.05, seed + 9)

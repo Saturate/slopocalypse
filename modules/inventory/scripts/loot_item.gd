@@ -5,6 +5,8 @@ extends Node3D
 ## another module gives it a better look (`set_visual`: the weapons module puts the part's
 ## own mesh on it), and its name close up.
 
+## How much taller than wide (metres) an item must be to count as standing on end: a cube is not.
+const STANDS_BY := 0.005
 const CELL_METRES := 0.09
 const LABEL_RANGE := 5.0
 ## Metres between the top of the item and its name.
@@ -96,7 +98,7 @@ func _fit() -> void:
 		return
 	var factor := maxf(PickupRules.number("ground_scale"), PickupRules.number("min_size") / box.get_longest_axis_size())
 	# A magazine or a stock modelled upright would stand like a post: lie it on its side.
-	if box.size.y > maxf(box.size.x, box.size.z):
+	if box.size.y > maxf(box.size.x, box.size.z) + STANDS_BY:
 		_look.rotation.z = PI / 2.0
 	_look.scale = Vector3.ONE * factor
 	box = _bounds()

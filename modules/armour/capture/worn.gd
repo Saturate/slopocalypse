@@ -66,7 +66,7 @@ func _drop(body: PlayerController) -> void:
 	if corpse != null:
 		WornArmour.show_on_corpse(corpse.skeleton)
 		if corpse.skeleton.has_node(WornArmour.PREFIX + "armour"):
-			corpse.open_support_arm(ARMOUR.SUPPORT_ARM_OPENS)
+			corpse.open_support_arm(ARMOUR.SUPPORT_ARM_OPENS, ARMOUR.SUPPORT_ARM_SLACK)
 	body.visible = false
 
 

@@ -12,6 +12,7 @@ const EMPTY_VEST_DEPTH := 0.35
 ## How far (radians) the arm that held the handguard falls open on a body in a vest: ragdoll
 ## parts pass through each other, so it would lie inside the plate it was held across.
 const SUPPORT_ARM_OPENS := 0.9
+const SUPPORT_ARM_SLACK := 15.0
 const HELMET_TIPPED := PI / 2.0
 const SLOTS: Array[String] = ["armour", "helmet"]
 
@@ -241,6 +242,11 @@ func _on_loot_spawned(p: Dictionary) -> void:
 	var item := str(p.get("item", ""))
 	if DisplayServer.get_name() == "headless" or loot == null or piece(item).is_empty():
 		return
+	loot.set_visual(lying(item))
+
+
+## `item`'s model as it lies on the ground.
+func lying(item: String) -> Node3D:
 	var model := WornArmour.model_of(item)
 	if str(piece(item)["slot"]) == "armour":
 		model.rotation.x = PI / 2.0
@@ -248,14 +254,14 @@ func _on_loot_spawned(p: Dictionary) -> void:
 		model.position = Vector3(0.0, 0.06, -0.2)
 	else:
 		model.rotation.z = HELMET_TIPPED
-	loot.set_visual(model)
+	return model
 
 
 func _on_corpse_fell(p: Dictionary) -> void:
 	var corpse := p["corpse"] as Corpse
 	WornArmour.show_on_corpse(corpse.skeleton)
 	if corpse.skeleton.has_node(WornArmour.PREFIX + "armour"):
-		corpse.open_support_arm(SUPPORT_ARM_OPENS)
+		corpse.open_support_arm(SUPPORT_ARM_OPENS, SUPPORT_ARM_SLACK)
 
 
 func _on_item_stats(ask: Dictionary) -> void:
