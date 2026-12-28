@@ -186,9 +186,11 @@ func _measure() -> void:
 				if "flash" in state:
 					# A new level every frame, as in a real one.
 					EventBus.publish(&"weather.flash", {"direction": Vector3(0.3, -0.8, 0.5).normalized(), "level": 0.4 + 0.5 * i / MEASURED_FRAMES})
+					RenderingServer.global_shader_parameter_set(&"sky_flash", Vector4(_camera.global_position.x, _camera.global_position.z - 300.0, 420.0, 0.4 + 0.5 * i / MEASURED_FRAMES))
 				await get_tree().process_frame
 				sum += RenderingServer.viewport_get_measured_render_time_gpu(view)
 			EventBus.publish(&"weather.flash", {"direction": Vector3.DOWN, "level": 0.0})
+			RenderingServer.global_shader_parameter_set(&"sky_flash", Vector4.ZERO)
 			var mean := sum / MEASURED_FRAMES
 			if state == "dry":
 				dry = mean
