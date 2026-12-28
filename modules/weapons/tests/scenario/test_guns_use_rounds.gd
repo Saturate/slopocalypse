@@ -29,6 +29,10 @@ func before_test() -> void:
 	EventBus.publish(&"player.spawned", {"player": _player, "local": false})
 
 
+func after_test() -> void:
+	Net.extra_args = PackedStringArray()
+
+
 func _gun(slot: String = "primary") -> HitscanWeapon:
 	return _player.get_node("Head/Camera").get_node_or_null("Weapon_" + slot) as HitscanWeapon
 
