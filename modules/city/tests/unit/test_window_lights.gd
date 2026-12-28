@@ -92,3 +92,17 @@ func test_broken_data_is_refused_with_the_field_named() -> void:
 		assert_bool(WindowLights.valid("here", good.merged(bad, true))).is_false()
 		var entries := Log.end_capture()
 		assert_str(LogCapture.text(entries)).contains(str(bad.keys()[0]))
+
+
+func test_every_corner_knows_its_pane_so_people_behind_it_can_be_told_from_the_room() -> void:
+	var lights: WindowLights = auto_free(WindowLights.new())
+	lights.show_windows(WindowLights.roll(PARAMS, CONFIG))
+	var arrays := lights.mesh.surface_get_arrays(0)
+	var points := arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
+	var pane := arrays[Mesh.ARRAY_CUSTOM0] as PackedFloat32Array
+	assert_int(pane.size()).is_equal(points.size() * 3)
+	for i in range(0, points.size(), 6):
+		var low := points[i + 5]
+		var middle := Vector3((points[i].x + points[i + 1].x) / 2.0, low.y, low.z)
+		for corner in range(i, i + 6):
+			assert_vector(Vector3(pane[corner * 3], pane[corner * 3 + 1], pane[corner * 3 + 2])).is_equal_approx(middle, Vector3.ONE * 0.001)
