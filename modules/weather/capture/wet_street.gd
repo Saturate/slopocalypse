@@ -64,7 +64,9 @@ func _ready() -> void:
 	await _frames(LOAD_FRAMES)
 	await get_tree().physics_frame
 	var roofs := _weather.get_node("Roofs") as RoofWatch
-	roofs.look(_camera.global_position, roofs.cover.side * roofs.cover.side)
+	var began := Time.get_ticks_usec()
+	roofs.look(_camera.global_position, roofs.cover.heights.size())
+	Log.info(&"weather", "%.2f us a ray" % (float(Time.get_ticks_usec() - began) / roofs.cover.heights.size()))
 	roofs.upload()
 	var out := OS.get_cmdline_user_args()[OS.get_cmdline_user_args().find("--out") + 1]
 	var levels := _option("wet", "0,0.5,1").split_floats(",")

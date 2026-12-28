@@ -17,14 +17,20 @@ const float ROOF_CLEARANCE = 1.2;
 const float ROOF_OUTSET = 0.1;
 // The outermost metre of cover counts as unknown: the camera moves on between uploads.
 const float ROOF_EDGE = 1.0;
+// Shelter ends in a ragged line, this many metres either way at most, not a ruled one.
+const float ROOF_FRAY = 1.6;
+const float FRAY_SPAN = 12.8;
 // The noise value puddles start from as the ground begins to get wet, and when soaked.
 const float PUDDLE_FIRST = 0.9;
 const float PUDDLE_SOAKED = 0.58;
 // Wetness at which the whole surface is damp; more only grows the puddles.
 const float DAMP_BY = 0.5;
+// Puddles mirror more than water does looked at from above, or near ones go black.
+const float PUDDLE_SPECULAR = 1.0;
 
 float open_to_sky(vec3 at, vec3 facing) {
 	vec2 spot = at.xz + facing.xz * ROOF_OUTSET;
+	spot += (vec2(texture(puddle_shapes, at.xz / FRAY_SPAN).r, texture(puddle_shapes, at.zx / FRAY_SPAN).r) - 0.5) * ROOF_FRAY;
 	vec2 off = abs(spot - roof_area.xy);
 	if (roof_area.w < 0.5 || max(off.x, off.y) > roof_area.z * 0.5 - ROOF_EDGE) {
 		return 1.0;
@@ -35,7 +41,7 @@ float open_to_sky(vec3 at, vec3 facing) {
 // Wets a surface at `at` facing `facing` (both in world space). `soak`: how much darker and
 // shinier it gets, 0 to 1. `pools`: whether puddles form on it. Returns 1 in a puddle, whose
 // surface is level whatever it lies on.
-float wet_ground(vec3 at, vec3 facing, float soak, bool pools, inout vec3 albedo, inout float roughness) {
+float wet_ground(vec3 at, vec3 facing, float soak, bool pools, inout vec3 albedo, inout float roughness, inout float specular) {
 	if (wetness <= 0.0) {
 		return 0.0;
 	}
@@ -43,7 +49,8 @@ float wet_ground(vec3 at, vec3 facing, float soak, bool pools, inout vec3 albedo
 	float damp = open_to_sky(at, facing) * smoothstep(0.0, DAMP_BY, wetness);
 	float puddle = pools && facing.y > 0.9 && damp > 0.0 ? step(mix(PUDDLE_FIRST, PUDDLE_SOAKED, wetness), shape) : 0.0;
 	damp *= soak;
-	albedo *= mix(mix(1.0, 0.6, damp), 0.38, puddle);
-	roughness = mix(mix(roughness, 0.42, damp), 0.05, puddle);
+	albedo *= mix(mix(1.0, 0.62, damp), 0.45, puddle);
+	roughness = mix(mix(roughness, 0.32, damp), 0.05, puddle);
+	specular = mix(specular, PUDDLE_SPECULAR, puddle);
 	return puddle;
 }

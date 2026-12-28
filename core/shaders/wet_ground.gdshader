@@ -1,6 +1,8 @@
 shader_type spatial;
 // Voxel roads and pavements: vertex colours, as VoxGenerator.material() draws them, that get
 // wet.
+// StandardMaterial3D asks for Burley; a shader that names no diffuse mode gets Lambert.
+render_mode diffuse_burley;
 
 #include "res://core/shaders/wet_ground.gdshaderinc"
 
@@ -19,9 +21,11 @@ void vertex() {
 void fragment() {
 	vec3 albedo = COLOR.rgb;
 	float roughness = dry_roughness;
-	float puddle = wet_ground(world_pos, world_normal, 1.0, true, albedo, roughness);
+	float specular = 0.5;
+	float puddle = wet_ground(world_pos, world_normal, 1.0, true, albedo, roughness, specular);
 	ALBEDO = albedo;
 	ROUGHNESS = roughness;
+	SPECULAR = specular;
 	if (puddle > 0.5) {
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	}

@@ -68,7 +68,7 @@ func test_a_roof_is_seen_and_people_and_cars_are_not() -> void:
 	_box(auto_free(car), Vector3(4.0, 1.0, 5.0), Vector3(2.0, 2.0, 2.0))
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	watch.look(Vector3(0.0, 1.7, 0.0), 32 * 32)
+	watch.look(Vector3(0.0, 1.7, 0.0), watch.cover.heights.size())
 	assert_float(watch.cover.height_over(Vector2(-4.0, 0.0))).is_equal_approx(3.1, 0.01)
 	assert_float(watch.cover.height_over(Vector2(4.0, 0.0))).is_equal(SkyCover.OPEN)
 	assert_float(watch.cover.height_over(Vector2(4.0, 5.0))).is_equal(SkyCover.OPEN)
@@ -84,3 +84,19 @@ func test_data_that_cannot_work_is_refused() -> void:
 	assert_dict((load(MODULE) as GDScript).call(&"read_config", path)).is_empty()
 	Log.end_capture()
 	DirAccess.remove_absolute(path)
+
+
+func test_dry_roads_are_lit_like_other_voxel_models() -> void:
+	assert_str(WetGround.material().shader.code).contains("render_mode diffuse_burley;")
+	assert_str(WetGround.material().shader.code).contains("dry_roughness : hint_range(0.0, 1.0) = 0.92;")
+	assert_float(VoxGenerator.material().roughness).is_equal_approx(0.92, 0.001)
+	assert_int(VoxGenerator.material().diffuse_mode).is_equal(BaseMaterial3D.DIFFUSE_BURLEY)
+
+
+func test_a_run_can_start_wet() -> void:
+	var module := load(MODULE) as GDScript
+	assert_float(module.call(&"starting_wetness", 0.2, PackedStringArray(["--solo"]))).is_equal(0.2)
+	assert_float(module.call(&"starting_wetness", 0.2, PackedStringArray(["--wetness=0.7"]))).is_equal(0.7)
+	Log.begin_capture()
+	assert_float(module.call(&"starting_wetness", 0.2, PackedStringArray(["--wetness=lots"]))).is_equal(0.2)
+	Log.end_capture()

@@ -16,8 +16,10 @@ of GPU time a frame on the development Mac, so wet ground has to be cheap.
 - How wet the world is, and what has a roof over it, are global shader uniforms declared in
   `project.godot`. The `weather` module sets them. With the module gone they stay dry.
 - The server owns the wetness and sends it to clients.
-- `RoofWatch` casts about a hundred rays a tick straight down round the camera into `SkyCover`,
-  a wrapping map of the highest solid thing over each half metre. Rain can ask the same map.
+- `RoofWatch` casts up to 224 rays a tick (2.25 µs each in the city) straight down round the
+  camera into `SkyCover`, a wrapping 64 m map of the highest solid thing over each half metre.
+  That many keep up with a car flat out. Standing still takes a quarter. Rain can ask the
+  same map.
 - Reflections are Godot's screen-space ones, on only while the ground is wet, with a player
   setting to turn them off.
 
@@ -31,6 +33,7 @@ of GPU time a frame on the development Mac, so wet ground has to be cheap.
 ## Consequences
 - New ground that should get wet uses `WetGround.lay(mesh)` or includes the shader.
 - Screen-space reflections only show what is on screen. The rest mirrors the sky.
-- After a jump (joining, respawning) the map takes about six seconds to fill, and until then
-  sheltered ground looks wet. A broken roof is noticed within the same time.
+- After a jump (joining, respawning) the map fills from the middle outward in about a second,
+  and until then sheltered ground looks wet. A broken roof is noticed within about five.
+- Sheltered ground more than 32 m away looks wet until you come nearer.
 - Tree crowns have no solid collision, so they keep nothing dry.

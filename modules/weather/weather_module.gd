@@ -5,6 +5,8 @@ extends Node
 
 const CONFIG := "res://modules/weather/data/weather.json"
 const REFLECTIONS := "wet_reflections"
+## `-- --wetness=0.8` starts a server or solo run that wet.
+const SWITCH := "--wetness="
 const FIELDS := {"start_wetness": TYPE_FLOAT, "cover": TYPE_DICTIONARY, "reflections": TYPE_DICTIONARY}
 const COVER_FIELDS := {"size": TYPE_FLOAT, "cell": TYPE_FLOAT, "rays_per_tick": TYPE_FLOAT, "above": TYPE_FLOAT, "below": TYPE_FLOAT, "uploads_per_second": TYPE_FLOAT}
 const REFLECTION_FIELDS := {"max_steps": TYPE_FLOAT, "fade_in": TYPE_FLOAT, "fade_out": TYPE_FLOAT, "depth_tolerance": TYPE_FLOAT}
@@ -29,7 +31,7 @@ func _ready() -> void:
 		_roofs.config = _config["cover"]
 		add_child(_roofs)
 	# A client hears it from its server.
-	_set_wetness(float(_config["start_wetness"]) if _is_server() else 0.0)
+	_set_wetness(starting_wetness(float(_config["start_wetness"]), OS.get_cmdline_user_args()) if _is_server() else 0.0)
 
 
 func _exit_tree() -> void:
@@ -40,6 +42,16 @@ func _exit_tree() -> void:
 	RenderingServer.global_shader_parameter_set(&"wetness", 0.0)
 	if _environment != null:
 		_environment.ssr_enabled = false
+
+
+static func starting_wetness(fallback: float, args: PackedStringArray) -> float:
+	for arg in args:
+		if arg.begins_with(SWITCH):
+			var value := arg.trim_prefix(SWITCH)
+			if value.is_valid_float():
+				return value.to_float()
+			Log.warn(&"weather", "%s%s is not a number" % [SWITCH, value])
+	return fallback
 
 
 ## The checked data at `path`, or empty.
