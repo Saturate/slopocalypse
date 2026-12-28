@@ -73,6 +73,8 @@ static func _part(holder: Node3D, mesh: Mesh, at: Vector3) -> MeshInstance3D:
 	out.mesh = mesh
 	out.position = at
 	out.material_override = _person_material()
+	# Like everything on a person, blood on the ground and walls never paints it.
+	out.layers = RenderLayers.NO_DECALS
 	holder.add_child(out)
 	return out
 

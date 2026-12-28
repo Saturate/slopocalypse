@@ -9,6 +9,7 @@ const CONFIG := "res://modules/armour/data/armour.json"
 const REQUIRED := {"items": TYPE_DICTIONARY, "rules": TYPE_DICTIONARY, "zones": TYPE_DICTIONARY, "repair": TYPE_DICTIONARY, "soldiers": TYPE_DICTIONARY}
 ## How much of its worn depth a vest on the ground keeps.
 const EMPTY_VEST_DEPTH := 0.35
+const HELMET_TIPPED := 1.9
 const SLOTS: Array[String] = ["armour", "helmet"]
 
 var config: Dictionary = {}
@@ -231,7 +232,7 @@ func _on_item_model(ask: Dictionary) -> void:
 
 
 ## Armour on the ground: a vest lies on its back, collapsed with nobody in
-## it, a helmet stands.
+## it, a helmet on its side (standing, its chin straps hold it up like a stalk).
 func _on_loot_spawned(p: Dictionary) -> void:
 	var loot := p.get("loot") as LootItem
 	var item := str(p.get("item", ""))
@@ -242,6 +243,8 @@ func _on_loot_spawned(p: Dictionary) -> void:
 		model.rotation.x = PI / 2.0
 		model.scale = Vector3(1.0, 1.0, EMPTY_VEST_DEPTH)
 		model.position = Vector3(0.0, 0.06, -0.2)
+	else:
+		model.rotation.z = HELMET_TIPPED
 	loot.set_visual(model)
 
 

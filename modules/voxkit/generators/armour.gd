@@ -20,6 +20,12 @@ const POUCH_DARK := 0.15
 ## Heavy armour's groin flap hangs below the torso; models start at y 0, so heavy armour is
 ## built this much higher to keep the flap in.
 const FLAP := 0.1
+## Half the neckline's width and how deep it is cut, the outer edge of the shoulder straps, and
+## where the arm holes start, as a share of the panel's height.
+const NECK := 0.075
+const NECK_DEPTH := 0.06
+const STRAP_OUT := 0.15
+const ARM_HOLE := 0.64
 
 ## How far up this build is drawn (FLAP for heavy armour, else 0).
 var _lift := 0.0
@@ -131,9 +137,19 @@ func _shell(m: VoxelModel, _v: float, seed: int, t: float, height: float, colour
 	_box(m, Vector3(-half_x, 0, -TORSO.z / 2 - t), Vector3(half_x, height, -TORSO.z / 2), colour, 0.06, seed)
 	_box(m, Vector3(-half_x, 0, TORSO.z / 2), Vector3(half_x, height, TORSO.z / 2 + t), colour, 0.06, seed + 1)
 	for side: float in [-1.0, 1.0]:
-		var x0 := side * (half_x - 0.02)
+		# Over the collarbone, clear of the neck and of the arms.
+		var x0 := side * STRAP_OUT
 		_box(m, Vector3(minf(x0, x0 - side * 0.07), height - 0.02, -TORSO.z / 2 - t), Vector3(maxf(x0, x0 - side * 0.07), height + t, TORSO.z / 2 + t), colour.darkened(0.05), 0.05, seed + 2)
 	_carve(m, Vector3(-TORSO.x / 2, -0.01, -TORSO.z / 2), Vector3(TORSO.x / 2, height - 0.02, TORSO.z / 2))
+	# The outline of a vest: a neckline, arm holes, and lower corners cut off.
+	var deep := TORSO.z / 2 + t + 0.01
+	_carve(m, Vector3(-NECK, height - NECK_DEPTH, -deep), Vector3(NECK, height + t + 0.01, deep))
+	for side: float in [-1.0, 1.0]:
+		var out := side * (half_x + 0.01)
+		var arm := side * (STRAP_OUT + 0.005)
+		_carve(m, Vector3(minf(arm, out), height * ARM_HOLE, -deep), Vector3(maxf(arm, out), height + t + 0.01, deep))
+		var corner := side * (half_x - 0.03)
+		_carve(m, Vector3(minf(corner, out), -0.01, -deep), Vector3(maxf(corner, out), 0.035, deep))
 
 
 ## Dark straps and buckles where the panels meet at the sides.
