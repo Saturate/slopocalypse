@@ -64,3 +64,17 @@ func test_no_shadows_switches_the_suns_shadow_off() -> void:
 	lighting.shadows = false
 	lighting.attach(sun, parts[1])
 	assert_bool(sun.shadow_enabled).is_false()
+
+
+func test_shadows_fade_under_cloud_and_come_back() -> void:
+	var parts := _world_parts()
+	var lighting: DayLighting = auto_free(DayLighting.new())
+	lighting.attach(parts[0], parts[1])
+	var clock := DayClock.from_data()
+	var sun: DirectionalLight3D = parts[0]
+	lighting.cloud = 1.0
+	lighting.apply(clock)
+	assert_float(sun.shadow_opacity).is_less(0.5)
+	lighting.cloud = 0.0
+	lighting.apply(clock)
+	assert_float(sun.shadow_opacity).is_equal(1.0)

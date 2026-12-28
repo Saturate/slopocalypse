@@ -14,6 +14,8 @@ var sun: DirectionalLight3D
 var environment: Environment
 ## False under --no-shadows (RenderSwitches): the sun casts none.
 var shadows := true
+## How closed the sky is, 0 to 1; seen at the next `apply`.
+var cloud := 0.0
 
 var _sky: ProceduralSkyMaterial
 var _look: LightLook
@@ -81,11 +83,12 @@ func _override(object: Object, properties: Dictionary) -> void:
 
 
 func apply(clock: DayClock) -> void:
-	var look := _look.at(clock) if _look != null else clock.look()
+	var look := clock.clouded(_look.at(clock) if _look != null else clock.look(), cloud)
 	if sun != null:
 		sun.basis = clock.light_basis()
 		sun.light_color = look["light_color"]
 		sun.light_energy = look["light_energy"]
+		sun.shadow_opacity = lerpf(1.0, float((clock.config["overcast"] as Dictionary).get("shadows", 1.0)), cloud)
 	if environment == null:
 		return
 	# A dark night sky gives almost no ambient light by itself, so part of it comes from a

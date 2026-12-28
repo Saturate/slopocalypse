@@ -9,9 +9,10 @@ const RATE := 44100
 ## Recorded sounds; see its README for naming and licences.
 const SOUNDS_DIR := "res://modules/audio/sounds"
 ## Sounds that play as loops; a recording of one is set to loop as well.
-const LOOPED: Array[String] = ["wind", "rotor", "crickets"]
+const LOOPED: Array[String] = ["wind", "rotor", "crickets", "rain"]
 ## The wind loop is long so nobody hears it repeat.
 const WIND_SECONDS := 24.0
+const RAIN_SECONDS := 7.0
 ## Different bird songs, asked for as "bird0", "bird1", ...
 const BIRD_VARIANTS := 4
 ## Surface sounds by material family (see `audio.json` `surface_families`): a hit is
@@ -174,6 +175,9 @@ static func generated(sound: String) -> AudioStreamWAV:
 			looped = true
 		"rotor":
 			samples = _rotor()
+			looped = true
+		"rain":
+			samples = _rain()
 			looped = true
 		"crickets":
 			samples = _crickets()
@@ -617,6 +621,30 @@ static func _rest(out: PackedFloat32Array, seconds: float) -> void:
 
 ## Night crickets that loop: a high tone pulsed in quick bursts, two insects slightly out of
 ## step, under a breath of noise.
+## Rain on hard ground: a bright hiss with single drops ticking in it.
+static func _rain() -> PackedFloat32Array:
+	var rng := _rng(63)
+	var n := int(RAIN_SECONDS * RATE)
+	var raw := PackedFloat32Array()
+	raw.resize(n)
+	var low := 0.0
+	var high := 0.0
+	var tick := 0.0
+	var tick_hz := 0.0
+	var smooth := _one_pole(5200.0)
+	var rumble := _one_pole(420.0)
+	for i in n:
+		var white := rng.randf_range(-1.0, 1.0)
+		high += (white - high) * smooth
+		low += (high - low) * rumble
+		if rng.randf() < 60.0 / RATE:
+			tick = rng.randf_range(0.15, 0.6)
+			tick_hz = rng.randf_range(1400.0, 4200.0)
+		tick *= 0.9965
+		raw[i] = (high - low) * 0.42 + low * 0.5 + sin(TAU * tick_hz * i / RATE) * tick * 0.22
+	return _seamless(raw, int(0.4 * RATE))
+
+
 static func _crickets() -> PackedFloat32Array:
 	var rng := _rng(77)
 	var n := int(4.0 * RATE)

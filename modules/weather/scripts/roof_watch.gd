@@ -4,6 +4,10 @@ extends Node
 ## few rays a tick, and hands it to the ground's shaders (core/shaders/wet_ground.gdshaderinc).
 ## Only runs while it is enabled: dry ground needs no roofs.
 
+## `openness` looks this far each way, metres, for things this far over the eye.
+const EARSHOT := 1.5
+const HEADROOM := 0.2
+
 var config: Dictionary = {}
 var cover: SkyCover
 
@@ -46,6 +50,16 @@ func look(eye: Vector3, rays: int) -> void:
 			cover.put(cell, SkyCover.OPEN)
 		elif not _moves(hit["collider"]):
 			cover.put(cell, (hit["position"] as Vector3).y)
+
+
+## How much of the sky is open round `eye`, 0 (well inside) to 1: how loud rain is there.
+func openness(eye: Vector3) -> float:
+	var open := 0
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			if cover.height_over(Vector2(eye.x + x * EARSHOT, eye.z + z * EARSHOT)) <= eye.y + HEADROOM:
+				open += 1
+	return open / 9.0
 
 
 func upload() -> void:

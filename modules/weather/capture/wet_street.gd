@@ -1,6 +1,7 @@
 extends Node3D
 ## Capture setup (#631): one view at rising wetness, a cell each, plus a full-size PNG of each
 ## beside the sheet. `--scene=` picks the view (SCENES), `--wet=0,0.5,1` the wetness. With
+## `--weather=heavy_rain` puts that weather over it. With
 ## `--measure` it also logs what wet ground and its reflections cost in GPU time over dry,
 ## toggled in one run (needs `--driver vulkan` on macOS). It ends itself:
 ##   node tools/capture.ts --setup res://modules/weather/capture/wet_street.gd
@@ -27,6 +28,7 @@ const MEASURED_FRAMES := 24
 var _camera := Camera3D.new()
 var _weather: Node
 var _environment: Environment
+var _clock: WeatherClock
 
 
 func _ready() -> void:
@@ -58,6 +60,12 @@ func _ready() -> void:
 	_weather = (load(WEATHER) as GDScript).new()
 	add_child(_weather)
 	_weather.call(&"_on_world_ready", {})
+	# Nothing dries or turns while the pictures are taken.
+	_weather.set_process(false)
+	_weather.call(&"server_set_weather", _option("weather", "dry"))
+	_clock = _weather.call(&"clock")
+	lighting.cloud = _clock.cloud
+	lighting.apply(clock)
 	(world.get_node("Scenery") as SceneryScatter).update_around([_camera.global_position], INF)
 	terrain.update_around([_camera.global_position], INF)
 	EventBus.publish(&"daytime.hour", {"hour": clock.hour, "daylight": clock.daylight()})
@@ -115,11 +123,15 @@ func _passage(site: CitySite) -> void:
 func _measure() -> void:
 	var view := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(view, true)
-	var states := {"dry": [0.0, false], "wet": [1.0, false], "wet, reflections": [1.0, true]}
-	var over := {"dry": [], "wet": [], "wet, reflections": []}
+	# Wetness, reflections, rain.
+	var states := {"dry": [0.0, false, 0.0], "wet": [1.0, false, 0.0], "wet, reflections": [1.0, true, 0.0], "wet, reflections, rain": [1.0, true, 1.0]}
+	var over := {}
+	for state: String in states:
+		over[state] = []
 	for turn in ROUNDS:
 		var dry := 0.0
 		for state: String in states:
+			_clock.rain = states[state][2]
 			_weather.call(&"server_set_wetness", states[state][0])
 			_environment.ssr_enabled = states[state][1]
 			await _frames(MEASURED_FRAMES / 2)

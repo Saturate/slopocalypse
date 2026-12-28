@@ -2,7 +2,7 @@ extends Node
 ## The admin panel's server side. Admins are whoever plays on the server's own machine (solo
 ## and the host) and anyone listed in data/admin.json `admins` by name or player key. A
 ## client asks through `request`; the server checks, logs, and hands the work to the module
-## that owns it over the event bus (`admin.set_hour`, `admin.teleport`, `admin.spawn`),
+## that owns it over the event bus (`admin.set_hour`, `admin.set_weather`, `admin.teleport`, `admin.spawn`),
 ## so any of those modules can be switched off. Heal and god mode act on the player's
 ## HealthComponent directly.
 
@@ -15,6 +15,7 @@ const REQUIRED := {
 	"teleport_ahead": TYPE_FLOAT,
 	"squad_size": TYPE_FLOAT,
 	"hours": TYPE_ARRAY,
+	"weathers": TYPE_ARRAY,
 }
 const SPAWN_KINDS: Array[String] = ["drone", "squad", "crate", "loot", "car"]
 ## A teleport lands this far beside a car or another player, not inside them.
@@ -99,6 +100,8 @@ func server_run(peer: int, action: String, args: Dictionary) -> bool:
 	match action:
 		"hour":
 			EventBus.publish(&"admin.set_hour", {"hour": float(args.get("hour", 12.0))})
+		"weather":
+			EventBus.publish(&"admin.set_weather", {"kind": str(args.get("kind", ""))})
 		"heal":
 			var health := _health(player)
 			if health == null or health.is_dead():
