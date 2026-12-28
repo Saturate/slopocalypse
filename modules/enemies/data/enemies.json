@@ -132,6 +132,28 @@
     ],
     "muzzle_clear_metres": 2.0
   },
+  "round_mix": {
+    "_comment": "A soldier's loadout (#564): each round in its magazine is one of the calibre's premium rounds (items.json contents.premium, picked at random) at the odds for its distance from the players' camp (bands, [within, share], the first band whose within reaches the distance) plus its faction's offset, clamped to 0..1, else the calibre's plain round. Deeper from the camp and the more regular the faction, the more premium rounds it carries.",
+    "bands": [
+      [
+        400.0,
+        0.1
+      ],
+      [
+        900.0,
+        0.3
+      ],
+      [
+        1000000000.0,
+        0.6
+      ]
+    ],
+    "faction_offset": {
+      "regulars": 0.15,
+      "militia": 0.0,
+      "scavengers": -0.1
+    }
+  },
   "sleep": {
     "_comment": "Server: soldiers and civilians far from every player stop moving and thinking until one comes near (#514). They wake within distance metres of a player and sleep again past distance + margin; checked every check_seconds, and at once when a player turns up more than jump_metres from where they were (joining, respawning, getting out of a car). Keep distance at least data/net.json's relevance_distance + relevance_margin, so nobody a player is sent is asleep. A soldier with a target or under fire and an alarmed civilian stay awake anywhere. One whose ground has no collision yet is held asleep there until it has, whoever is near, and one found more than buried_metres under the ground's surface is put back on top (#534).",
     "distance": 360.0,

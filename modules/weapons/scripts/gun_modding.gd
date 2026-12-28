@@ -10,8 +10,9 @@ const REQUIRED: Array[String] = ["receiver", "barrel", "grip", "magazine"]
 
 ## Stats the screen compares: key, label, format, whether more is better, and whether to
 ## leave the row out when both guns have none of it (only bolt-actions have a bolt cycle).
+## Damage is the barrel-length factor: the round's own damage (rounds.json) times it.
 const STAT_ROWS: Array[Dictionary] = [
-	{"key": "damage", "label": "Damage", "format": "%.0f", "higher_better": true},
+	{"key": "damage", "label": "Damage", "format": "%.2fx", "higher_better": true},
 	{"key": "rounds_per_minute", "label": "Fire rate", "format": "%.0f rpm", "higher_better": true},
 	{"key": "cycle_seconds", "label": "Bolt cycle", "format": "%.2f s", "higher_better": false, "hide_zero": true},
 	{"key": "magazine", "label": "Magazine", "format": "%.0f", "higher_better": true},
@@ -175,11 +176,13 @@ static func gun_detail_rows(slots: Dictionary) -> Array[Dictionary]:
 		if not GUN_DETAIL_KEYS.has(key):
 			continue
 		var value := shown_value(stats, key)
+		var fmt := str(row["format"])
 		if key == "damage" and bool(GunAssembly.receiver_of(slots).get("projectile", false)):
 			value = float(RocketLauncher.rocket_config().get("damage", 0.0))
+			fmt = "%.0f"
 		if is_zero_approx(value):
 			continue
-		out.append({"label": row["label"], "value": str(row["format"]) % value})
+		out.append({"label": row["label"], "value": fmt % value})
 	return out
 
 
