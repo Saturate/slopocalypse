@@ -8,7 +8,7 @@ extends MeshInstance3D
 const SHADER := preload("res://modules/city/shaders/lit_window.gdshader")
 const REQUIRED := {
 	"share": TYPE_FLOAT, "stairs": TYPE_BOOL, "on": TYPE_ARRAY, "off": TYPE_ARRAY, "tones": TYPE_ARRAY, "energy": TYPE_FLOAT,
-	"solid": TYPE_FLOAT, "over_people": TYPE_FLOAT,
+	"solid": TYPE_FLOAT,
 }
 const NOON := 12.0
 ## How far panes sit in from the wall's outer face. Any deeper and the wall's own thickness
@@ -49,7 +49,7 @@ static func _numbers(value: Variant, count: int) -> bool:
 static func configure(config: Dictionary) -> void:
 	# The material outlives a session: dark until this one's clock says otherwise.
 	set_hour(NOON)
-	for key: String in ["energy", "solid", "over_people"]:
+	for key: String in ["energy", "solid"]:
 		material().set_shader_parameter(key, float(config[key]))
 
 
@@ -109,7 +109,6 @@ func show_windows(lit: Array[Dictionary]) -> void:
 		return
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	tool.set_custom_format(0, SurfaceTool.CUSTOM_RGB_FLOAT)
 	for window: Dictionary in lit:
 		var at: Vector3 = window["at"]
 		var size: Vector2 = window["size"]
@@ -117,7 +116,6 @@ func show_windows(lit: Array[Dictionary]) -> void:
 		var z := at.z - side * INSET
 		# Alpha says whether the window has bars for the glow to leave free.
 		tool.set_color(Color(window["tone"], 0.0 if bool(window["stairs"]) else 1.0))
-		tool.set_custom(0, Color(at.x, at.y, z))
 		tool.set_uv2(Vector2(float(window["on"]), float(window["off"])))
 		var right := side * size.x / 2.0
 		var corners: Array[Vector3] = [

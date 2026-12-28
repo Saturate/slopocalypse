@@ -102,6 +102,7 @@ static func _material(kind: String) -> StandardMaterial3D:
 		return cached
 	var m := StandardMaterial3D.new()
 	m.roughness = 0.85
+	StencilMarks.mark(m, StencilMarks.PERSON)
 	# A little light of its own so the colour survives a moonlit night without lighting
 	# anything around it.
 	m.emission_enabled = true
