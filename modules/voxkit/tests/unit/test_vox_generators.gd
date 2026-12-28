@@ -134,3 +134,8 @@ func test_a_pothole_takes_only_the_asphalt() -> void:
 					removed += 1
 					assert_float((y + 0.5) * v).override_failure_message("a pothole reaches the bed at cell %s" % Vector3i(x, y, z)).is_greater(VoxRoad.BED)
 	assert_int(removed).is_greater(50)
+
+
+func test_rocks_and_pines_are_light_enough_to_read_in_shade() -> void:
+	assert_float(_mean_colour(VoxRock.new().build({"seed": 3})).get_luminance()).is_greater(0.4)
+	assert_float(_mean_colour(VoxPineTree.new().build({"seed": 3})).get_luminance()).is_greater(0.33)

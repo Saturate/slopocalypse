@@ -16,6 +16,7 @@ const SCENES := {
 	"away": {"hour": 13.0, "view": "grassland", "turn": 150.0},
 	"golden": {"hour": 18.0, "view": "grassland"},
 	"inside": {"hour": 13.0, "view": "flat"},
+	"street": {"hour": 13.0, "view": "street"},
 	"dusk": {"hour": 19.1, "view": "street"},
 	"night": {"hour": 23.0, "view": "street"},
 	"blast": {"hour": 18.0, "view": "blast"},
