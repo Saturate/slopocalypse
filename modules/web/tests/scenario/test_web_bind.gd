@@ -22,8 +22,8 @@ func _start(bind: String) -> Node:
 
 ## Whether a connection to `address`:`port` is accepted and answered within a few frames.
 func _answers(address: String, port: int) -> bool:
-	var peer := StreamPeerTCP.new()
-	if peer.connect_to_host(address, port) != OK:
+	var peer := LocalClient.connect_to(address, port)
+	if peer == null:
 		return false
 	var sent := false
 	for i in 120:

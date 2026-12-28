@@ -12,8 +12,10 @@ func test_it_answers_over_tcp() -> void:
 	api.set(&"_server", server)
 	var handler: DebugHandler = api.get(&"_handler")
 	handler.token = "abc"
-	var peer := StreamPeerTCP.new()
-	assert_int(peer.connect_to_host("127.0.0.1", server.get_local_port())).is_equal(OK)
+	var peer := LocalClient.connect_to("127.0.0.1", server.get_local_port())
+	assert_object(peer).is_not_null()
+	if peer == null:
+		return
 	var body := "{\"method\": \"state\"}"
 	var sent := false
 	var reply := PackedByteArray()
