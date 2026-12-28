@@ -286,9 +286,10 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 			if health != null:
 				target = health.get_parent()
 				headshot = is_headshot(target, hit_point)
+				var part := BodyZones.part_of(target as Node3D, from, hit_point, headshot) if target is Node3D else &""
 				if not round.is_empty() and not health.is_dead():
 					# Armour answers with what reaches the body and what became of the round.
-					var ask := {"target": target, "point": hit_point, "headshot": headshot, "round": round, "damage": carried * damage_scale, "armour": 0}
+					var ask := {"target": target, "point": hit_point, "headshot": headshot, "part": part, "round": round, "damage": carried * damage_scale, "armour": 0}
 					EventBus.publish(&"weapon.hit_body", ask)
 					carried = float(ask["damage"]) / maxf(damage_scale, 0.0001)
 					armour = int(ask["armour"])
@@ -296,7 +297,7 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 				if not stopped and not round.is_empty() and _recoil_rng.randf() < float(round.get("fragment_chance", 0.0)):
 					# A fragmenting round on flesh: the data's multiplier on top.
 					carried *= fragment_multiplier()
-				damage = health.server_apply_damage(_damage_for(target, headshot and not stopped, health, carried) * damage_scale, holder)
+				damage = health.server_apply_damage(_damage_for(target, headshot and not stopped, health, carried) * damage_scale, holder, part, &"round")
 				if damage > 0.0 and health.is_dead() and headshot and not stopped:
 					# Server-local: a kill through the head, for kill stats.
 					EventBus.publish(&"weapon.headshot_kill", {"holder": holder, "target": target})
@@ -414,7 +415,8 @@ func _damage_for(target: Node, headshot: bool, health: HealthComponent, base: fl
 	var rules_cfg: Dictionary = (data as Dictionary).get("headshot", {}) if data is Dictionary else {}
 	if team_of(target) in (rules_cfg.get("kills", []) as Array):
 		return maxf(health.health, base)
-	return base * float(rules_cfg.get("multiplier", 1.0))
+	# A body in parts has a head that takes little by itself.
+	return base if health.model != null else base * float(rules_cfg.get("multiplier", 1.0))
 
 
 ## True when `point` is on the body's head as it is drawn (HeadHitbox), not on an arm or a

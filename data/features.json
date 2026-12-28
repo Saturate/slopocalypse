@@ -30,6 +30,7 @@
     "report": true,
     "gore": true,
     "armour": true,
+    "body": true,
     "benchmark": true,
     "wires": true,
     "power": true,

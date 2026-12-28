@@ -1,0 +1,7 @@
+{
+  "id": "body",
+  "depends_on": ["player"],
+  "flag": "body",
+  "entry": "body_module.gd",
+  "debug_calls": ["server_body", "server_hurt"]
+}

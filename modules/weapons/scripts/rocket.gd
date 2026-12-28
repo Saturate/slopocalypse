@@ -74,9 +74,7 @@ func server_explode(at: Vector3) -> void:
 		if health == null or health in damaged:
 			continue
 		damaged.append(health)
-		var body := health.get_parent() as Node3D
-		var distance := body.global_position.distance_to(at) if body != null else 0.0
-		health.server_apply_damage(float(cfg.get("damage", 160.0)) * lerpf(1.0, 0.25, clampf(distance / radius, 0.0, 1.0)), source)
+		health.server_apply_blast(float(cfg.get("damage", 160.0)), at, radius, source)
 	Net.server_broadcast(&"explosion", {"position": at, "radius": radius, "source": source})
 	queue_free()
 

@@ -30,13 +30,6 @@ static func hit(damage: float, round: Dictionary, armour_class: float, left: flo
 	return {"result": Result.STOPPED, "damage": damage * float(rules["blunt_share"]), "wear": wear}
 
 
-## The zone at `share` of the body's height (0 the feet, 1 the top), given the starts in `zones`.
-static func zone_at(share: float, zones: Dictionary) -> String:
-	if share >= float(zones["chest"]):
-		return "chest"
-	return "stomach" if share >= float(zones["stomach"]) else "legs"
-
-
 ## What a full repair of class `armour_class` armour with `left` of `most` durability costs, and its new maximum:
 ## `{tokens, most}`, or empty when there is nothing to repair.
 static func repair(left: float, most: float, armour_class: float, repair_rules: Dictionary) -> Dictionary:

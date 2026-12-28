@@ -161,9 +161,7 @@ func server_detonate() -> void:
 		if health == null or health in hurt:
 			continue
 		hurt.append(health)
-		var holder := health.get_parent() as Node3D
-		var d := holder.global_position.distance_to(global_position) if holder != null else 0.0
-		health.server_apply_damage(damage * lerpf(1.0, 0.25, clampf(d / radius, 0.0, 1.0)), self)
+		health.server_apply_blast(damage, global_position, radius, self)
 	Net.server_broadcast(&"explosion", {"position": global_position, "radius": radius * 0.6, "source": null})
 	queue_free()
 

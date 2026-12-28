@@ -78,10 +78,6 @@ func server_explode() -> void:
 		if health == null or health in damaged:
 			continue
 		damaged.append(health)
-		var holder := health.get_parent() as Node3D
-		var distance := holder.global_position.distance_to(centre) if holder != null else 0.0
-		# Full damage at the centre, falling off to a quarter at the edge.
-		var falloff := lerpf(1.0, 0.25, clampf(distance / radius, 0.0, 1.0))
-		health.server_apply_damage(float(stats["damage"]) * falloff, source)
+		health.server_apply_blast(float(stats["damage"]), centre, radius, source)
 	Net.server_broadcast(&"explosion", {"position": centre, "radius": radius, "source": source})
 	queue_free()

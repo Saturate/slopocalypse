@@ -13,6 +13,8 @@
     "pain_seconds": 40.0
   },
   "bleeding": { "light_per_second": 0.4, "heavy_per_second": 1.6, "light_stops_after": 60.0 },
+  "blast_on_limbs": 1.4,
+  "falls": { "safe_speed": 11.0, "damage_per_speed": 6.0 },
   "sever": { "round_from": 60.0, "chance": 0.35 },
   "surgery": { "max_loss": 0.25, "health_share": 0.3, "self_time": 2.0 },
   "painkiller_seconds": 180.0,
