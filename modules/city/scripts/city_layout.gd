@@ -11,6 +11,7 @@ extends RefCounted
 ## blocks, street lamps on both sides, trees on the avenues, all clear of doors, gateways
 ## and crossings. Pure and seeded, so every machine builds the same city.
 
+const GABLE_STOREYS := 2.0
 const STAIR_BAY := 3.0
 const FLAT_MIN := 4.5
 ## The shortest building that fits: one stairwell with a flat each side.
@@ -92,19 +93,26 @@ static func make(cfg: Dictionary, seed: int, handmade: Array = []) -> Dictionary
 			var inner := block.grow(-pave)
 			var front := clampf((inner.size.y - SHORTEST) / 2.0, DEPTH_MIN, depth)
 			yards.append(Rect2(inner.position.x + depth, inner.position.y + front, inner.size.x - depth * 2.0, inner.size.y - front * 2.0))
+			## Row -> its street front, and column -> its side building.
+			var fronts: Dictionary[int, Dictionary] = {}
+			var sides: Dictionary[int, Dictionary] = {}
 			for row in [-1, 1]:
 				var zr := inner.position.y if row == -1 else inner.end.y - front
 				var foot := Rect2(inner.position.x, zr, inner.size.x, front)
 				if foot.size.x >= SHORTEST:
 					var b := _building(foot, Vector2(0, row), size, cfg, style, rng, true)
 					buildings.append(b)
+					fronts[row] = b
 					if b.has("gateway"):
 						passages.append(b["gateway"])
 			for col in [-1, 1]:
 				var xc := inner.position.x if col == -1 else inner.end.x - depth
 				var foot := Rect2(xc, inner.position.y + front, depth, inner.size.y - front * 2.0)
 				if foot.size.y >= SHORTEST:
-					buildings.append(_building(foot, Vector2(col, 0), size, cfg, style, rng, false))
+					sides[col] = _building(foot, Vector2(col, 0), size, cfg, style, rng, false)
+					buildings.append(sides[col])
+			for row: int in fronts:
+				_cover_ends(fronts[row]["params"], row, sides, depth)
 	_colour_walls(buildings, style["walls"], maxf(street, avenue) + pave * 2.0 + 0.5, rng)
 	var crossings := _crossings(lines, widths, n, cfg)
 	var keep: Array[Rect2] = []
@@ -144,6 +152,18 @@ static func make(cfg: Dictionary, seed: int, handmade: Array = []) -> Dictionary
 		"streets": streets, "blocks": blocks, "squares": squares, "passages": passages, "yards": yards, "handmade": placed,
 		"buildings": buildings, "crossings": crossings, "lamps": lamps, "trees": trees, "lines": lines, "widths": widths,
 	}
+
+
+## Tells a street front which storeys of its courtyard side have a side building against them,
+## so it leaves those windows out. A front on the far row is turned round, so its left end is
+## the block's right.
+static func _cover_ends(params: Dictionary, row: int, sides: Dictionary[int, Dictionary], width: float) -> void:
+	params["covered_width"] = width
+	for col: int in sides:
+		var side: Dictionary = sides[col]["params"]
+		# A pitched roof's gable stands against the wall for about two storeys more.
+		var storeys := float(side["floors"]) + (0.0 if VoxApartment.ROOFS[int(side["roof"])] == "Flat" else GABLE_STOREYS)
+		params["covered_left" if col == row else "covered_right"] = storeys
 
 
 ## An apartment block filling `foot`, its front toward `facing`; a street front gets a
