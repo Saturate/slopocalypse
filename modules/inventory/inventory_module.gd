@@ -559,7 +559,7 @@ func server_combine(peer: int, from: int, onto: int) -> bool:
 			_set_count(from, int(after[0]))
 		_send(peer)
 		return true
-	_loading[peer] = {"from": from, "onto": onto, "unload": kind == "unload", "left": _load_seconds()}
+	_loading[peer] = {"from": from, "onto": onto, "unload": kind == "unload", "left": _load_seconds(peer)}
 	return true
 
 
@@ -607,8 +607,9 @@ func _load_step(peer: int, job: Dictionary) -> bool:
 
 
 ## Seconds per round loaded or unloaded; never so short that a tweak empties a stack at once.
-func _load_seconds() -> float:
-	return maxf(0.05, float((_data.get("ammo", {}) as Dictionary).get("load_seconds_per_round", 0.25)))
+func _load_seconds(peer: int) -> float:
+	var player := _player_of(peer) as PlayerController
+	return (player.limits.handling if player != null else 1.0) * maxf(0.05, float((_data.get("ammo", {}) as Dictionary).get("load_seconds_per_round", 0.25)))
 
 
 func _set_count(uid: int, held: int) -> void:
@@ -1627,7 +1628,7 @@ func _physics_tick(delta: float) -> void:
 		var job: Dictionary = _loading[peer]
 		job["left"] = float(job["left"]) - delta
 		while float(job["left"]) <= 0.0 and _loading.has(peer):
-			job["left"] = float(job["left"]) + _load_seconds()
+			job["left"] = float(job["left"]) + _load_seconds(peer)
 			if not _load_step(peer, job):
 				_loading.erase(peer)
 	_supply_left -= delta

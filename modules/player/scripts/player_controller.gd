@@ -56,6 +56,7 @@ const REQUIRED := {
 	"slide_cooldown_seconds": TYPE_FLOAT,
 	"stand_height": TYPE_FLOAT,
 	"crouch_height": TYPE_FLOAT,
+	"crawl_height": TYPE_FLOAT,
 	"lean_offset": TYPE_FLOAT,
 	"lean_degrees": TYPE_FLOAT,
 	"lean_seconds": TYPE_FLOAT,
@@ -139,6 +140,8 @@ var worn_speed_multiplier := 1.0
 ## Server: how much wider than usual this body's own shots spread (being shot at shakes the
 ## aim), set by whichever module decides it; 1 is a steady aim.
 var aim_spread_multiplier := 1.0
+## What their injuries leave them able to do.
+var limits := BodyLimits.new()
 
 
 ## A copy of someone else's body on a client: it shows what the server sends and runs no
@@ -293,13 +296,13 @@ func _process(delta: float) -> void:
 func _process_tick(delta: float) -> void:
 	if _head == null or config.is_empty():
 		return
-	_crouch_blend = lerpf(_crouch_blend, 1.0 if _intent.crouch else 0.0, 1.0 - exp(-POSE_BLEND_RATE * delta))
+	_crouch_blend = lerpf(_crouch_blend, 1.0 if _intent.crouch or limits.crawling else 0.0, 1.0 - exp(-POSE_BLEND_RATE * delta))
 	var aiming := _intent.aim and mode != Mode.SLIDE and not climbing
 	_aim_blend = move_toward(_aim_blend, 1.0 if aiming else 0.0, delta / maxf(float(config["ads_seconds"]), 0.01))
 	if not is_physics_processing():
 		# Held still (someone else's copy on a client; on the server a held or dead body), it
 		# never steps, so its eye (where its gun aims from) follows crouch and slide here.
-		_apply_height(config["crouch_height"] if _intent.crouch or mode == Mode.SLIDE else config["stand_height"])
+		_apply_height(_low_height() if _intent.crouch or limits.crawling or mode == Mode.SLIDE else float(config["stand_height"]))
 	var want := 0.0
 	if _intent.lean != 0 and mode == Mode.NORMAL and not is_sprinting():
 		want = float(_intent.lean)
@@ -321,22 +324,22 @@ func _process_tick(delta: float) -> void:
 
 func _wants_sprint() -> bool:
 	# Firing or aiming interrupts sprinting, as does moving anywhere but forward.
-	return _intent.sprint and _intent.move.y > 0.0 and not _intent.fire and not _intent.aim
+	return limits.can_sprint and not limits.crawling and _intent.sprint and _intent.move.y > 0.0 and not _intent.fire and not _intent.aim
 
 
 func _step_normal(delta: float) -> void:
-	var crouching := _intent.crouch
+	var crouching := _intent.crouch or limits.crawling
 	var crouch_pressed := crouching and not _was_crouching
 	_slide_cooldown = maxf(_slide_cooldown - delta, 0.0)
 	if crouch_pressed and _slide_cooldown <= 0.0 and is_on_floor() and _wants_sprint() and horizontal_speed() >= float(config["slide_min_speed"]):
 		_start_slide()
 		return
-	_apply_height(config["crouch_height"] if crouching else config["stand_height"])
+	_apply_height(_low_height() if crouching else float(config["stand_height"]))
 
 	var depth := water_depth()
 	_set_swimming(depth > float(config["swim_depth"]))
 	_tire(delta)
-	var ladder := {} if swimming else Ladders.at(global_position, _capsule.height, _capsule.radius)
+	var ladder := {} if swimming or limits.crawling else Ladders.at(global_position, _capsule.height, _capsule.radius)
 	var was_climbing := climbing
 	climbing = false
 	if not ladder.is_empty():
@@ -394,7 +397,7 @@ func _step_normal(delta: float) -> void:
 			build = config["sprint_acceleration"]
 	if _intent.aim:
 		speed *= float(config["ads_speed_multiplier"])
-	speed *= carry_speed_multiplier * worn_speed_multiplier
+	speed *= carry_speed_multiplier * worn_speed_multiplier * limits.speed
 	if swimming:
 		speed = float(config["walk_speed"]) * float(config["swim_speed"])
 	elif depth > float(config["wade_depth"]):
@@ -628,6 +631,11 @@ func _step_slide(delta: float) -> void:
 	if _slide_left <= 0.0 or flat.length() <= float(config["crouch_speed"]) or not _intent.crouch:
 		mode = Mode.NORMAL
 		_slide_cooldown = float(config["slide_cooldown_seconds"])
+
+
+## How tall someone is who isn't standing.
+func _low_height() -> float:
+	return config["crawl_height"] if limits.crawling else config["crouch_height"]
 
 
 ## Resizes the capsule from the feet up, so crouching never pushes the body into the ground.

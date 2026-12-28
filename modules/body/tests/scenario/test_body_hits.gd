@@ -72,9 +72,9 @@ func test_a_round_through_the_head_kills() -> void:
 
 
 func test_a_drop_from_a_step_is_safe_and_a_long_fall_hurts_only_the_legs() -> void:
-	_module.call(&"server_land", _health, 8.0)
+	_module.call(&"server_land", _target, 8.0)
 	assert_array(_hurt_parts()).is_empty()
-	_module.call(&"server_land", _health, 17.0)
+	_module.call(&"server_land", _target, 17.0)
 	assert_array(_hurt_parts()).contains_exactly_in_any_order(["left_leg", "right_leg"])
 
 

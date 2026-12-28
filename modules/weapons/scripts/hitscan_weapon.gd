@@ -129,7 +129,8 @@ func _physics_process(delta: float) -> void:
 
 func _physics_tick(delta: float) -> void:
 	var before := rules.ammo()
-	rules.tick(delta)
+	# Hurt arms take longer over a reload; nothing else about the gun slows down.
+	rules.tick(delta / holder.limits.handling if holder != null and rules.is_reloading() else delta)
 	if round_by_round and on_loaded.is_valid() and rules.ammo() > before:
 		on_loaded.call(self, rules.ammo() - before)
 	if holder == null:
@@ -335,7 +336,7 @@ func spread_scale(aimed: bool, braced: bool = false, moving: bool = false) -> fl
 	if moving:
 		scale *= float(stats["moving_spread_multiplier"])
 	if holder != null:
-		scale *= holder.aim_spread_multiplier
+		scale *= holder.aim_spread_multiplier * holder.limits.spread
 	return scale
 
 

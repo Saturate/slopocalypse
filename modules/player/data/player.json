@@ -56,6 +56,7 @@
   "bob_step_length": 2.2,
   "stand_height": 1.8,
   "crouch_height": 1.1,
+  "crawl_height": 0.8,
   "eye_offset": 0.15,
   "radius": 0.35,
   "head_hit": {

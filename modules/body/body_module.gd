@@ -4,6 +4,8 @@ extends Node
 ## number again.
 
 const CONFIG := "res://modules/body/data/body.json"
+## Seconds between looks for a change to tell.
+const TELL_EVERY := 0.2
 const REQUIRED := {"parts": TYPE_DICTIONARY, "vital": TYPE_ARRAY, "overflow": TYPE_FLOAT, "wounds": TYPE_DICTIONARY, "bleeding": TYPE_DICTIONARY, "sever": TYPE_DICTIONARY, "surgery": TYPE_DICTIONARY, "blast_on_limbs": TYPE_FLOAT, "falls": TYPE_DICTIONARY, "effects": TYPE_DICTIONARY}
 
 var config: Dictionary = {}
@@ -12,6 +14,13 @@ var _rng := RandomNumberGenerator.new()
 var _models: Dictionary[PlayerController, BodyModel] = {}
 ## Server: how fast each player in the air was falling last tick.
 var _falling: Dictionary[PlayerController, float] = {}
+## Server: what was last told of each body.
+var _told: Dictionary[PlayerController, Dictionary] = {}
+var _tell_left := 0.0
+## Client: my own body as the server last sent it; empty until then.
+var _mine: Dictionary = {}
+## Client: peer or soldier id -> true for everyone who can only crawl.
+var _crawling: Dictionary[int, bool] = {}
 
 
 func _ready() -> void:
@@ -22,10 +31,15 @@ func _ready() -> void:
 	config = data
 	add_to_group(&"body_api")
 	EventBus.subscribe(&"player.spawned", _on_player_spawned)
+	EventBus.subscribe(&"body.crawling", _on_crawling)
+	Net.peer_joined.connect(_on_peer_joined)
 
 
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"player.spawned", _on_player_spawned)
+	EventBus.unsubscribe(&"body.crawling", _on_crawling)
+	if Net.peer_joined.is_connected(_on_peer_joined):
+		Net.peer_joined.disconnect(_on_peer_joined)
 
 
 func model_of(player: PlayerController) -> BodyModel:
@@ -35,7 +49,10 @@ func model_of(player: PlayerController) -> BodyModel:
 func _on_player_spawned(p: Dictionary) -> void:
 	var player := p.get("player") as PlayerController
 	var health := player.get_node_or_null(^"Health") as HealthComponent if player != null else null
-	if health == null or not multiplayer.is_server():
+	if health == null:
+		return
+	if not multiplayer.is_server():
+		player.limits.crawling = _crawling.get(int(player.get_meta(&"peer_id", 0)), false)
 		return
 	var model := BodyModel.new(player, config, health.max_health / 100.0, _rng)
 	health.model = model
@@ -45,16 +62,22 @@ func _on_player_spawned(p: Dictionary) -> void:
 	_models[player] = model
 	player.tree_exiting.connect(func() -> void:
 		_models.erase(player)
-		_falling.erase(player))
+		_falling.erase(player)
+		_told.erase(player))
 
 
 func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server():
 		return
 	var prof := Prof.start()
+	_tell_left -= delta
+	var telling := _tell_left <= 0.0
+	if telling:
+		_tell_left = TELL_EVERY
 	for player: PlayerController in _models.keys():
 		if player.get_meta(&"dead", false):
 			_falling.erase(player)
+			_told.erase(player)
 			continue
 		var model: BodyModel = _models[player]
 		var health := player.get_node(^"Health") as HealthComponent
@@ -62,11 +85,88 @@ func _physics_process(delta: float) -> void:
 			health.server_drained(instance_from_id(model.last_source) as Node if is_instance_id_valid(model.last_source) else null)
 		# Soldiers are dropped in and fall asleep in the air far from anyone; only players fall.
 		if player.is_in_group(&"players"):
-			_track_fall(player, health)
+			_track_fall(player)
+		if telling:
+			_tell(player, model)
 	Prof.stop(&"body/module:physics", prof)
 
 
-func _track_fall(player: PlayerController, health: HealthComponent) -> void:
+## Server: puts the body's state to work on `player`, and tells the owner all of it and everyone
+## who can only crawl, when it changed.
+func _tell(player: PlayerController, model: BodyModel) -> void:
+	var fields := BodyRules.shown_fields(model.body)
+	var before: Dictionary = _told.get(player, {})
+	if fields == before:
+		return
+	_told[player] = fields
+	var crawled := player.limits.crawling
+	apply_effects(player, BodyRules.effects(model.body, config))
+	var peer := int(player.get_meta(&"peer_id", 1))
+	if player.limits.crawling != crawled:
+		_crawling[peer] = player.limits.crawling
+		Net.server_broadcast(&"body.crawling", {"peer": peer, "crawling": player.limits.crawling})
+	if peer == multiplayer.get_unique_id():
+		_mine = model.body
+		EventBus.publish(&"body.changed", {"player": player, "body": _mine})
+	elif multiplayer.get_peers().has(peer):
+		_receive_body.rpc_id(peer, fields)
+
+
+## Client: my own body, from the server.
+@rpc("authority", "call_remote", "reliable")
+func _receive_body(fields: Dictionary) -> void:
+	var player := _player_of(multiplayer.get_unique_id())
+	if player == null or config.is_empty():
+		return
+	_mine = BodyRules.fresh(config)
+	BodyRules.apply_fields(_mine, fields)
+	apply_effects(player, BodyRules.effects(_mine, config))
+	EventBus.publish(&"body.changed", {"player": player, "body": _mine})
+
+
+## Everywhere: someone else can only crawl now, or can stand again.
+func _on_crawling(p: Dictionary) -> void:
+	var peer := int(p["peer"])
+	_crawling[peer] = bool(p["crawling"])
+	var player := _player_of(peer)
+	if player != null:
+		player.limits.crawling = _crawling[peer]
+
+
+func _on_peer_joined(peer: int) -> void:
+	if multiplayer.is_server():
+		_catch_up.rpc_id(peer, _crawling)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _catch_up(crawling: Dictionary) -> void:
+	for peer: int in crawling:
+		_on_crawling({"peer": peer, "crawling": crawling[peer]})
+
+
+## My own body on this instance (BodyRules), for the screens; empty while it is unknown.
+func mine() -> Dictionary:
+	return _mine
+
+
+static func apply_effects(player: PlayerController, effects: Dictionary) -> void:
+	player.limits.speed = float(effects["speed"])
+	player.limits.can_sprint = bool(effects["sprint"])
+	player.limits.crawling = bool(effects["crawl"])
+	player.limits.spread = float(effects["sway"])
+	player.limits.handling = float(effects["handling"])
+	player.limits.one_handed = bool(effects["one_handed"])
+
+
+func _player_of(peer: int) -> PlayerController:
+	for group: StringName in [&"players", &"enemies"]:
+		for node in get_tree().get_nodes_in_group(group):
+			if int(node.get_meta(&"peer_id", 0)) == peer:
+				return node as PlayerController
+	return null
+
+
+func _track_fall(player: PlayerController) -> void:
 	if not player.is_physics_processing() or player.climbing or player.swimming:
 		_falling.erase(player)
 		return
@@ -76,17 +176,19 @@ func _track_fall(player: PlayerController, health: HealthComponent) -> void:
 	if _falling.has(player):
 		var speed := _falling[player]
 		_falling.erase(player)
-		server_land(health, speed)
+		server_land(player, speed)
 
 
-## Server: someone met the ground at `speed` (m/s): each leg takes what is over the safe speed.
-func server_land(health: HealthComponent, speed: float) -> void:
+## Server: someone met the ground at `speed` (m/s): each leg takes what is over the speed it can
+## stand, far less for a broken one, so jumping on it hurts.
+func server_land(player: PlayerController, speed: float) -> void:
 	var falls: Dictionary = config["falls"]
-	var over := speed - float(falls["safe_speed"])
-	if over <= 0.0:
-		return
+	var health := player.get_node(^"Health") as HealthComponent
+	var parts: Dictionary = model_of(player).body["parts"]
 	for leg in BodyRules.LEGS:
-		health.server_apply_damage(over * float(falls["damage_per_speed"]), null, StringName(leg), BodyRules.FALL)
+		var over := speed - float(falls["broken_leg_safe_speed" if bool(parts[leg]["fracture"]) else "safe_speed"])
+		if over > 0.0:
+			health.server_apply_damage(over * float(falls["damage_per_speed"]), null, StringName(leg), BodyRules.FALL)
 
 
 ## Server: `player`'s body for their save, and back from it. Someone saved with nothing left in

@@ -41,6 +41,20 @@ static func to_fields(body: Dictionary) -> Dictionary:
 	return out
 
 
+## The fields the owner's screen needs, rounded so a slow drain is not sent every look.
+static func shown_fields(body: Dictionary) -> Dictionary:
+	var out := to_fields(body)
+	for key: String in out:
+		if key.ends_with(".bled"):
+			out[key] = 0.0
+		elif key.ends_with(".health"):
+			# Never shown empty while there is some left.
+			out[key] = ceilf(float(out[key]))
+		elif key == "painkillers" or key.ends_with(".pain"):
+			out[key] = ceilf(float(out[key]) / 5.0) * 5.0
+	return out
+
+
 ## Puts saved `fields` over `body`; parts and fields it doesn't know are left out.
 static func apply_fields(body: Dictionary, fields: Dictionary) -> void:
 	body["painkillers"] = float(fields.get("painkillers", 0.0))
