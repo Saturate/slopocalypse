@@ -54,6 +54,30 @@
       "price": 10
     },
     {
+      "item": "bandage",
+      "price": 3
+    },
+    {
+      "item": "tourniquet",
+      "price": 5
+    },
+    {
+      "item": "hemostatic",
+      "price": 8
+    },
+    {
+      "item": "splint",
+      "price": 6
+    },
+    {
+      "item": "painkillers",
+      "price": 8
+    },
+    {
+      "item": "surgery_kit",
+      "price": 25
+    },
+    {
       "item": "glowstick",
       "price": 5
     },

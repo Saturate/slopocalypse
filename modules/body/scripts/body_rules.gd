@@ -22,6 +22,9 @@ const HEMOSTATIC := &"hemostatic"
 const SPLINT := &"splint"
 const PAINKILLERS := &"painkillers"
 const SURGERY := &"surgery"
+const FIRST_AID := &"first_aid"
+## Seconds are sent in steps this long, so fading pain is not news every moment.
+const PACK_SECONDS := 5.0
 
 
 static func fresh(cfg: Dictionary) -> Dictionary:
@@ -41,18 +44,40 @@ static func to_fields(body: Dictionary) -> Dictionary:
 	return out
 
 
-## The fields the owner's screen needs, rounded so a slow drain is not sent every look.
-static func shown_fields(body: Dictionary) -> Dictionary:
-	var out := to_fields(body)
-	for key: String in out:
-		if key.ends_with(".bled"):
-			out[key] = 0.0
-		elif key.ends_with(".health"):
-			# Never shown empty while there is some left.
-			out[key] = ceilf(float(out[key]))
-		elif key == "painkillers" or key.ends_with(".pain"):
-			out[key] = ceilf(float(out[key]) / 5.0) * 5.0
+## A body as a few bytes for screens, the parts in `cfg` order: health left (rounded up, so it is
+## never shown empty while there is some), most, conditions and seconds of pain; then painkillers.
+static func pack(body: Dictionary, cfg: Dictionary) -> PackedByteArray:
+	var out := PackedByteArray()
+	for part: String in cfg["parts"]:
+		var state: Dictionary = body["parts"][part]
+		var marks := int(state["bleeding"]) | int(state["gone"]) << 2 | int(state["fracture"]) << 3 | int(state["tourniquet"]) << 4
+		out.append_array([mini(255, ceili(float(state["health"]))), mini(255, ceili(float(state["most"]))), marks, _steps(float(state["pain"]))])
+	out.append(_steps(float(body["painkillers"])))
 	return out
+
+
+## The body `pack` made these bytes of; a sound one when they are not a body's.
+static func unpack(bytes: PackedByteArray, cfg: Dictionary) -> Dictionary:
+	var body := fresh(cfg)
+	if bytes.size() != (cfg["parts"] as Dictionary).size() * 4 + 1:
+		return body
+	var i := 0
+	for part: String in cfg["parts"]:
+		var state: Dictionary = body["parts"][part]
+		state["health"] = float(bytes[i])
+		state["most"] = maxf(1.0, float(bytes[i + 1]))
+		state["bleeding"] = bytes[i + 2] & 3
+		state["gone"] = bytes[i + 2] & 4 != 0
+		state["fracture"] = bytes[i + 2] & 8 != 0
+		state["tourniquet"] = bytes[i + 2] & 16 != 0
+		state["pain"] = bytes[i + 3] * PACK_SECONDS
+		i += 4
+	body["painkillers"] = bytes[i] * PACK_SECONDS
+	return body
+
+
+static func _steps(seconds: float) -> int:
+	return mini(255, ceili(seconds / PACK_SECONDS))
 
 
 ## Puts saved `fields` over `body`; parts and fields it doesn't know are left out.
@@ -107,6 +132,7 @@ static func hit(body: Dictionary, part: String, damage: float, kind: StringName,
 		state["gone"] = true
 		state["fracture"] = false
 		state["tourniquet"] = false
+		state["pain"] = float(cfg["wounds"]["pain_seconds"])
 		_bleed(state, Bleeding.HEAVY)
 	elif not bool(state["gone"]):
 		_wound(state, part, damage, kind, cfg["wounds"], rng)
@@ -245,7 +271,26 @@ static func can_treat(body: Dictionary, part: String, treatment: StringName) -> 
 			return in_pain(body)
 		SURGERY:
 			return float(state["health"]) <= 0.0 and (not bool(state["gone"]) or how != Bleeding.NONE)
+		FIRST_AID:
+			return how == Bleeding.LIGHT or (float(state["health"]) > 0.0 and float(state["health"]) < float(state["most"]) - 0.01)
 	return false
+
+
+## The part `treatment` is most needed on: `with_limbs` are the severed limbs at hand. "" when it
+## would do nothing anywhere.
+static func neediest(body: Dictionary, treatment: StringName, with_limbs: Array = []) -> String:
+	var best := ""
+	var least := INF
+	for part: String in body["parts"]:
+		var state: Dictionary = body["parts"][part]
+		var reattach := treatment == SURGERY and part in with_limbs and can_reattach(body, part)
+		if not reattach and not can_treat(body, part, treatment):
+			continue
+		var share := float(state["health"]) / float(state["most"]) - float(state["bleeding"]) - (4.0 if reattach else 0.0)
+		if share < least:
+			least = share
+			best = part
+	return best
 
 
 ## Whether surgery can put `part` back on: it is off, sealed or not.
@@ -255,9 +300,10 @@ static func can_reattach(body: Dictionary, part: String) -> bool:
 
 ## Treats `part`, changing `body`; false when it would do nothing. A tourniquet only holds
 ## the bleeding, and the limb is no use until a bandage or a dressing replaces it.
+## `strength`: the share of the body first aid heals, spread over the parts that need it.
 ## `with_limb`: the severed limb is at hand, so surgery puts it back on; without it surgery
 ## only seals the stump.
-static func treat(body: Dictionary, part: String, treatment: StringName, cfg: Dictionary, with_limb := false) -> bool:
+static func treat(body: Dictionary, part: String, treatment: StringName, cfg: Dictionary, with_limb := false, strength := 0.0) -> bool:
 	var state: Dictionary = body["parts"][part]
 	var reattach := treatment == SURGERY and with_limb and can_reattach(body, part)
 	if not reattach and not can_treat(body, part, treatment):
@@ -270,6 +316,13 @@ static func treat(body: Dictionary, part: String, treatment: StringName, cfg: Di
 			state["tourniquet"] = true
 		SPLINT:
 			state["fracture"] = false
+		FIRST_AID:
+			var most := 0.0
+			for other: String in body["parts"]:
+				most += float(body["parts"][other]["most"])
+				if int(body["parts"][other]["bleeding"]) == Bleeding.LIGHT:
+					body["parts"][other]["bleeding"] = Bleeding.NONE
+			heal(body, most * strength)
 		PAINKILLERS:
 			body["painkillers"] = float(cfg["painkiller_seconds"])
 		SURGERY:

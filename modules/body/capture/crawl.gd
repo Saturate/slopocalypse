@@ -34,3 +34,6 @@ func _ready() -> void:
 	camera.fov = 45.0
 	camera.global_position = ground + Vector3(-4.6, 1.9, 4.2)
 	camera.look_at(ground + Vector3(0.0, 0.6, 0.0))
+	if "--view=side" in OS.get_cmdline_user_args():
+		camera.global_position = ground + Vector3(0.6, 0.45, 2.1)
+		camera.look_at(ground + Vector3(0.6, 0.3, 0.0))

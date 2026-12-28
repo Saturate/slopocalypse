@@ -158,6 +158,12 @@ func item_model(item: String) -> Node3D:
 		var box := MeshInstance3D.new()
 		box.mesh = VoxGenerator.to_mesh(VoxAmmo.new().build({"calibre": round.x, "type": round.y, "seed": 1}))
 		return box
+	var medical := VoxMedical.kind_of(own)
+	if medical >= 0:
+		return _voxel_model(VoxMedical.new(), {"kind": medical, "seed": 1})
+	var limb := VoxLimb.MODELS.find(own.trim_suffix("_soldier"))
+	if limb >= 0:
+		return _voxel_model(VoxLimb.new(), {"kind": limb, "cloth": int(own.ends_with("_soldier")), "seed": 1})
 	var ask := {"item": item, "model": null}
 	EventBus.publish(&"inventory.item_model", ask)
 	return ask["model"] as Node3D
@@ -165,6 +171,12 @@ func item_model(item: String) -> Node3D:
 
 ## Client: the item's picture for its tile, or null until it is rendered (or if it has no
 ## model).
+static func _voxel_model(gen: VoxGenerator, values: Dictionary) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = VoxGenerator.to_mesh(gen.build(values))
+	return mesh
+
+
 func item_icon(item: String) -> Texture2D:
 	return _icons.icon(item) if _icons != null else null
 
@@ -872,6 +884,18 @@ func server_spawn_loot(item: String, at: Vector3, data: Dictionary = {}) -> Loot
 
 
 ## Runs on the server and, through the spawner, on every client.
+## Server: the same, on the ground under `at`.
+func server_drop_loot(item: String, at: Vector3, data: Dictionary = {}) -> LootItem:
+	return server_spawn_loot(item, _on_ground(at), data)
+
+
+## Server: takes away loot on the ground that has spoiled by `now` (`spoils_at` in its data).
+func server_clear_spoiled(now: float) -> void:
+	for child in get_children():
+		if child is LootItem and float((child.get_meta(&"data", {}) as Dictionary).get("spoils_at", INF)) <= now:
+			child.queue_free()
+
+
 func _make_loot(data: Variant) -> Node:
 	var info: Dictionary = data
 	var item := str(info["item"])
@@ -1589,9 +1613,11 @@ func server_use(peer: int, item: String) -> bool:
 	if use.has("event"):
 		if count(peer, item) <= 0:
 			return false
-		var ask := {"peer": peer, "item": item, "used": false}
+		var ask := {"peer": peer, "item": item, "used": false, "handled": false}
 		EventBus.publish(StringName(str(use["event"])), ask)
-		return bool(ask["used"])
+		# A medkit still heals when no module looks after bodies.
+		if bool(ask["used"]) or bool(ask["handled"]) or not use.has("heal"):
+			return bool(ask["used"])
 	var health := player.get_node_or_null("Health") as HealthComponent
 	if health == null or health.health >= health.max_health or _healing.has(player):
 		return false
@@ -1602,7 +1628,38 @@ func server_use(peer: int, item: String) -> bool:
 	return true
 
 
+## Server: spends one of the `uses` an `item` is good for, from the one most used up; the last
+## use takes the item. False when they have none.
+func server_spend_use(peer: int, item: String, uses: int) -> bool:
+	var best := {}
+	for placed: Dictionary in _carried(peer, func(p: Dictionary) -> bool: return str(p["item"]) == item):
+		var left := int(item_data(int(placed["uid"])).get("uses", uses))
+		if best.is_empty() or left < int(best["left"]):
+			best = {"uid": int(placed["uid"]), "left": left}
+	if best.is_empty():
+		return false
+	if int(best["left"]) <= 1:
+		return not server_take_uid(peer, int(best["uid"])).is_empty()
+	var data := item_data(int(best["uid"])).duplicate(true)
+	data["uses"] = int(best["left"]) - 1
+	server_set_item_data(peer, int(best["uid"]), data)
+	return true
+
+
+## Server: the uid of the first `item` they carry whose data passes `keep`, or -1.
+func server_find(peer: int, item: String, keep: Callable) -> int:
+	for placed: Dictionary in _carried(peer, func(p: Dictionary) -> bool: return str(p["item"]) == item):
+		if bool(keep.call(item_data(int(placed["uid"])))):
+			return int(placed["uid"])
+	return -1
+
+
 func request_use(item: String) -> void:
+	# A module may ask for more than the item (which part of whom to treat).
+	var ask := {"item": item, "asked": false}
+	EventBus.publish(&"inventory.using", ask)
+	if bool(ask["asked"]):
+		return
 	if multiplayer.is_server():
 		server_use(multiplayer.get_unique_id(), item)
 	else:

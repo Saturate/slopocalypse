@@ -124,6 +124,7 @@ func test_only_a_destroyed_limb_is_severed_and_only_by_a_blast_or_a_heavy_round(
 	assert_bool(BodyRules.hit(_body, "left_arm", 20.0, BodyRules.ROUND, _cfg, _rng)["severed"]).is_false()
 	assert_bool(BodyRules.hit(_body, "left_arm", 90.0, BodyRules.FALL, _cfg, _rng)["severed"]).is_false()
 	assert_bool(BodyRules.hit(_body, "left_arm", 5.0, BodyRules.BLAST, _cfg, _rng)["severed"]).is_true()
+	assert_bool(BodyRules.in_pain(_body)).is_true()
 	assert_int(_part("left_arm")["bleeding"]).is_equal(BodyRules.Bleeding.HEAVY)
 	assert_bool(BodyRules.hit(_body, "left_arm", 5.0, BodyRules.BLAST, _cfg, _rng)["severed"]).is_false()
 	_part("stomach")["health"] = 0.0
@@ -179,3 +180,20 @@ func test_healing_fills_hurt_parts_but_not_destroyed_ones() -> void:
 	assert_float(BodyRules.heal(_body, 1000.0)).is_equal_approx(80.0, 0.01)
 	assert_float(_part("chest")["health"]).is_equal(85.0)
 	assert_float(_part("left_arm")["health"]).is_equal(0.0)
+
+
+func test_a_body_survives_being_sent() -> void:
+	(_part("left_leg") as Dictionary).merge({"health": 0.0, "gone": true, "bleeding": BodyRules.Bleeding.HEAVY}, true)
+	(_part("right_arm") as Dictionary).merge({"health": 12.0, "fracture": true, "tourniquet": true, "pain": 20.0}, true)
+	_body["painkillers"] = 60.0
+	var bytes := BodyRules.pack(_body, _cfg)
+	assert_int(bytes.size()).is_less(32)
+	assert_dict(BodyRules.unpack(bytes, _cfg)).is_equal(_body)
+
+
+func test_first_aid_goes_to_a_hurt_part_and_never_a_destroyed_one() -> void:
+	_part("left_arm")["health"] = 0.0
+	assert_str(BodyRules.neediest(_body, BodyRules.FIRST_AID)).is_empty()
+	_part("chest")["health"] = 30.0
+	_part("head")["health"] = 30.0
+	assert_str(BodyRules.neediest(_body, BodyRules.FIRST_AID)).is_equal("chest")

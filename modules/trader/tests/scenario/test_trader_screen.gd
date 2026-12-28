@@ -147,7 +147,7 @@ func test_tabs_filter_goods_by_item_category() -> void:
 	assert_array(_screen.shown_goods()).contains(["mag_ar_30", "mag_pistol_15", "belt_mg_100"])
 	assert_array(_screen.shown_goods()).not_contains(["gun_rifle"])
 	_screen.set_category("medical")
-	assert_array(_screen.shown_goods()).contains_exactly(["medkit"])
+	assert_array(_screen.shown_goods()).contains_exactly_in_any_order(["medkit", "bandage", "tourniquet", "hemostatic", "splint", "painkillers", "surgery_kit"])
 	_screen.set_category("gear")
 	assert_array(_screen.shown_goods()).contains(["opt_reddot", "bag_large", "glowstick", "breach_charge"])
 	assert_array(_screen.shown_goods()).not_contains(["medkit", "gun_rifle", "mag_ar_30"])

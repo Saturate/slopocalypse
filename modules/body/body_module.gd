@@ -15,10 +15,15 @@ var _models: Dictionary[PlayerController, BodyModel] = {}
 ## Server: how fast each player in the air was falling last tick.
 var _falling: Dictionary[PlayerController, float] = {}
 ## Server: what was last told of each body.
-var _told: Dictionary[PlayerController, Dictionary] = {}
+var _told: Dictionary[PlayerController, PackedByteArray] = {}
+var _treating: Treating
 var _tell_left := 0.0
-## Client: my own body as the server last sent it; empty until then.
-var _mine: Dictionary = {}
+## Every player's body by peer, as the screens here show it.
+var _bodies: Dictionary[int, Dictionary] = {}
+## What my next medical item is for: a part ("" for the one that needs it most) of this peer.
+var picked_part := ""
+var picked_peer := 0
+var _panel: BodyPanel
 ## Peer or soldier id -> the limbs that are off, for everyone who has lost any.
 var _missing: Dictionary[int, Array] = {}
 
@@ -29,15 +34,35 @@ func _ready() -> void:
 		set_physics_process(false)
 		return
 	config = data
+	_treating = Treating.new()
+	_treating.name = "Treating"
+	_treating.config = config
+	_treating.model_of = model_of
+	_treating.changed.connect(_on_treating)
+	add_child(_treating)
+	EventBus.subscribe(&"body.treat", _on_treat_asked)
+	EventBus.subscribe(&"inventory.using", _on_using)
+	EventBus.subscribe(&"inventory.screen_built", _on_screen_built)
+	EventBus.subscribe(&"inventory.dropped_at", _on_dropped_at)
+	EventBus.subscribe(&"inventory.item_stats", _on_item_stats)
+	EventBus.subscribe(&"inventory.tile_tag", _on_tile_tag)
 	add_to_group(&"body_api")
 	EventBus.subscribe(&"player.spawned", _on_player_spawned)
 	EventBus.subscribe(&"body.limbs", _on_limbs)
+	EventBus.subscribe(&"body.changed", _on_changed)
 	Net.peer_joined.connect(_on_peer_joined)
 
 
 func _exit_tree() -> void:
+	EventBus.unsubscribe(&"body.treat", _on_treat_asked)
+	EventBus.unsubscribe(&"inventory.using", _on_using)
+	EventBus.unsubscribe(&"inventory.screen_built", _on_screen_built)
+	EventBus.unsubscribe(&"inventory.dropped_at", _on_dropped_at)
+	EventBus.unsubscribe(&"inventory.item_stats", _on_item_stats)
+	EventBus.unsubscribe(&"inventory.tile_tag", _on_tile_tag)
 	EventBus.unsubscribe(&"player.spawned", _on_player_spawned)
 	EventBus.unsubscribe(&"body.limbs", _on_limbs)
+	EventBus.unsubscribe(&"body.changed", _on_changed)
 	if Net.peer_joined.is_connected(_on_peer_joined):
 		Net.peer_joined.disconnect(_on_peer_joined)
 
@@ -51,6 +76,12 @@ func _on_player_spawned(p: Dictionary) -> void:
 	var health := player.get_node_or_null(^"Health") as HealthComponent if player != null else null
 	if health == null:
 		return
+	if bool(p.get("local", false)) and DisplayServer.get_name() != "headless":
+		var hud := BodyHud.new()
+		hud.name = "BodyHud"
+		hud.module = self
+		hud.player = player
+		player.add_child(hud)
 	if not multiplayer.is_server():
 		var id := int(player.get_meta(&"peer_id", 0))
 		_show_limbs(player, _missing.get(id, []))
@@ -60,11 +91,13 @@ func _on_player_spawned(p: Dictionary) -> void:
 	health.server_reset()
 	health.damaged.connect(func(_amount: float, source: Node) -> void:
 		model.last_source = source.get_instance_id() if source != null else 0)
+	model.severed.connect(func(part: String) -> void: _treating.drop_limb(player, part))
 	_models[player] = model
 	player.tree_exiting.connect(func() -> void:
 		_models.erase(player)
 		_falling.erase(player)
 		_told.erase(player)
+		_bodies.erase(int(player.get_meta(&"peer_id", 1)))
 		_missing.erase(int(player.get_meta(&"peer_id", 1))))
 
 
@@ -90,39 +123,35 @@ func _physics_process(delta: float) -> void:
 			_track_fall(player)
 		if telling:
 			_tell(player, model)
+	_treating.tick(delta)
 	Prof.stop(&"body/module:physics", prof)
 
 
-## Server: puts the body's state to work on `player`, and tells the owner all of it and everyone
-## which limbs are off, when it changed.
+## Server: puts the body's state to work on `player`, and tells the players how every player is
+## and everyone which limbs are off, when it changed.
 func _tell(player: PlayerController, model: BodyModel) -> void:
-	var fields := BodyRules.shown_fields(model.body)
-	var before: Dictionary = _told.get(player, {})
-	if fields == before:
+	var bytes := BodyRules.pack(model.body, config)
+	if _told.has(player) and _told[player] == bytes:
 		return
-	_told[player] = fields
+	_told[player] = bytes
 	apply_effects(player, BodyRules.effects(model.body, config))
 	var peer := int(player.get_meta(&"peer_id", 1))
 	var missing := BodyRules.missing(model.body)
 	if missing != player.limits.missing:
 		Net.server_broadcast(&"body.limbs", {"peer": peer, "missing": missing})
-	if peer == multiplayer.get_unique_id():
-		_mine = model.body
-		EventBus.publish(&"body.changed", {"player": player, "body": _mine})
-	elif multiplayer.get_peers().has(peer):
-		_receive_body.rpc_id(peer, fields)
+	if player.is_in_group(&"players"):
+		Net.server_broadcast(&"body.changed", {"peer": peer, "body": bytes})
 
 
-## Client: my own body, from the server.
-@rpc("authority", "call_remote", "reliable")
-func _receive_body(fields: Dictionary) -> void:
-	var player := _player_of(multiplayer.get_unique_id())
-	if player == null or config.is_empty():
+## Everywhere: how a player is now. The one who plays here is held back by it too.
+func _on_changed(p: Dictionary) -> void:
+	var peer := int(p["peer"])
+	_bodies[peer] = BodyRules.unpack(p["body"], config)
+	if multiplayer.is_server() or peer != multiplayer.get_unique_id():
 		return
-	_mine = BodyRules.fresh(config)
-	BodyRules.apply_fields(_mine, fields)
-	apply_effects(player, BodyRules.effects(_mine, config))
-	EventBus.publish(&"body.changed", {"player": player, "body": _mine})
+	var player := _player_of(peer)
+	if player != null:
+		apply_effects(player, BodyRules.effects(_bodies[peer], config))
 
 
 ## Everywhere: the limbs someone is without changed.
@@ -144,19 +173,159 @@ static func _show_limbs(player: PlayerController, missing: Array) -> void:
 
 
 func _on_peer_joined(peer: int) -> void:
-	if multiplayer.is_server() and not _missing.is_empty():
-		_catch_up.rpc_id(peer, _missing)
+	if not multiplayer.is_server():
+		return
+	var bodies := {}
+	for player: PlayerController in _told:
+		if player.is_in_group(&"players"):
+			bodies[int(player.get_meta(&"peer_id", 1))] = _told[player]
+	_catch_up.rpc_id(peer, _missing, bodies)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _catch_up(everyone: Dictionary) -> void:
-	for peer: int in everyone:
-		_on_limbs({"peer": peer, "missing": everyone[peer]})
+func _catch_up(limbs: Dictionary, bodies: Dictionary) -> void:
+	for peer: int in limbs:
+		_on_limbs({"peer": peer, "missing": limbs[peer]})
+	for peer: int in bodies:
+		_on_changed({"peer": peer, "body": bodies[peer]})
 
 
-## My own body on this instance (BodyRules), for the screens; empty while it is unknown.
-func mine() -> Dictionary:
-	return _mine
+# --- Treating -----------------------------------------------------------------------------
+
+## Server: starts `medic` (a peer) treating `patient` (a peer) with an item they carry; an empty
+## `part` is the one that needs it most. Returns whether it began.
+func server_treat(medic: int, patient: int, item: String, part: String = "") -> bool:
+	var by := _player_of(medic)
+	var why := _treating.start(by, _player_of(patient), item, part) if by != null else "not now"
+	if not why.is_empty() and by != null:
+		_tell_treating(medic, {"item": item, "refused": why})
+	return why.is_empty()
+
+
+## Client: treats whoever and whatever is picked (yourself, the part that needs it most,
+## unless the body panel says otherwise) with `item`.
+func request_treat(item: String) -> void:
+	# Only the open panel shows who and what is picked; a key press in the field is for yourself.
+	var picking := is_instance_valid(_panel) and _panel.is_visible_in_tree()
+	var patient := picked_or_me() if picking else multiplayer.get_unique_id()
+	var part := picked_part if picking else ""
+	if multiplayer.is_server():
+		server_treat(multiplayer.get_unique_id(), patient, item, part)
+	else:
+		_request_treat.rpc_id(1, patient, item, part)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_treat(patient: int, item: String, part: String) -> void:
+	if multiplayer.is_server():
+		server_treat(multiplayer.get_remote_sender_id(), patient, item, part)
+
+
+func _on_screen_built(p: Dictionary) -> void:
+	if bool(p["two_sided"]):
+		return
+	_panel = BodyPanel.new()
+	_panel.module = self
+	(p["sides"] as Control).add_child(_panel)
+
+
+## A medical item let go over the body figure treats the part under it.
+func _on_dropped_at(ask: Dictionary) -> void:
+	if not is_instance_valid(_panel) or not _panel.over_figure(ask["at"]):
+		return
+	ask["handled"] = true
+	if not bool(ask["theirs"]) and (config["treatments"] as Dictionary).has(str(ask["item"])):
+		picked_part = str(_panel.part_under(ask["at"]))
+		request_treat(str(ask["item"]))
+
+
+func picked_or_me() -> int:
+	return picked_peer if picked_peer != 0 else multiplayer.get_unique_id()
+
+
+## Me, then the teammates close enough to treat.
+func people_in_reach() -> Array[int]:
+	var out: Array[int] = [multiplayer.get_unique_id()]
+	var me := _player_of(out[0])
+	for node in get_tree().get_nodes_in_group(&"players"):
+		var mate := node as PlayerController
+		if me != null and mate != null and mate != me and not bool(mate.get_meta(&"dead", false)) \
+				and mate.global_position.distance_to(me.global_position) <= float(config["treating"]["reach"]):
+			out.append(int(mate.get_meta(&"peer_id", 0)))
+	return out
+
+
+func name_of(peer: int) -> String:
+	if peer == multiplayer.get_unique_id():
+		return "You"
+	var player := _player_of(peer)
+	return str(player.get_meta(&"player_name", "Teammate")) if player != null else "Teammate"
+
+
+## This instance is about to ask the server to use an item: a medical one goes with who and
+## which part it is for.
+func _on_using(ask: Dictionary) -> void:
+	if (config["treatments"] as Dictionary).has(str(ask["item"])):
+		ask["asked"] = true
+		request_treat(str(ask["item"]))
+
+
+func _on_treat_asked(ask: Dictionary) -> void:
+	ask["handled"] = true
+	ask["used"] = server_treat(int(ask["peer"]), int(ask["peer"]), str(ask["item"]))
+
+
+## Server: tells the medic, and a teammate being treated, how a treatment is going.
+func _on_treating(job: Dictionary) -> void:
+	var medic := int((job["medic"] as Node).get_meta(&"peer_id", 1))
+	var told := {"item": job["item"], "part": job["part"], "seconds": job["seconds"], "done": job["done"], "medic": medic}
+	_tell_treating(medic, told)
+	if is_instance_valid(job["patient"]) and job["patient"] != job["medic"]:
+		var patient := int((job["patient"] as Node).get_meta(&"peer_id", 1))
+		told["patient"] = patient
+		_tell_treating(patient, told)
+
+
+func _tell_treating(peer: int, news: Dictionary) -> void:
+	if peer == multiplayer.get_unique_id():
+		_receive_treating(news)
+	elif multiplayer.get_peers().has(peer):
+		_receive_treating.rpc_id(peer, news)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_treating(news: Dictionary) -> void:
+	EventBus.publish(&"body.treating", news)
+
+
+## How many uses a medical item has left, on its tile and in its details.
+func _uses_of(item: String, data: Dictionary) -> Vector2i:
+	var kind: Dictionary = (config["treatments"] as Dictionary).get(item, {})
+	var most := int(kind.get("uses", 0))
+	return Vector2i(int(data.get("uses", most)), most)
+
+
+func _on_item_stats(ask: Dictionary) -> void:
+	var item := str(ask.get("item", ""))
+	var kind: Dictionary = (config["treatments"] as Dictionary).get(item, {})
+	if kind.is_empty():
+		return
+	var rows: Array = ask["stats"]
+	var uses := _uses_of(item, ask.get("data", {}))
+	if uses.y > 1:
+		rows.append({"label": "Uses", "value": "%d of %d" % [uses.x, uses.y], "brief": true})
+	rows.append({"label": "Takes", "value": "%.1f s" % float(kind["seconds"]), "brief": true})
+
+
+func _on_tile_tag(ask: Dictionary) -> void:
+	var uses := _uses_of(str(ask.get("item", "")), ask.get("data", {}))
+	if uses.y > 1:
+		ask["tag"] = ["%d/%d" % [uses.x, uses.y], UiPalette.TEXT]
+
+
+## The body of the player `peer` (BodyRules) as this instance knows it; empty while unknown.
+func body_of(peer: int) -> Dictionary:
+	return _bodies.get(peer, {})
 
 
 static func apply_effects(player: PlayerController, effects: Dictionary) -> void:
@@ -224,6 +393,14 @@ func server_restore_body(player: PlayerController, fields: Dictionary) -> void:
 func server_body(player: PlayerController) -> Dictionary:
 	var model := model_of(player)
 	return model.body.duplicate(true) if model != null else {}
+
+
+## Server: sets one field of one part of `player` (playtests, the debug API).
+func server_set_part(player: PlayerController, part: String, field: String, value: float) -> void:
+	var model := model_of(player)
+	if model != null:
+		BodyRules.apply_fields(model.body, BodyRules.to_fields(model.body).merged({"%s.%s" % [part, field]: value}, true))
+		(player.get_node(^"Health") as HealthComponent).server_drained()
 
 
 ## Server: hurts one part of `player` (playtests, the debug API). Returns the damage dealt.

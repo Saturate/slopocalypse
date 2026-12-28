@@ -18,6 +18,17 @@
   "sever": { "round_from": 60.0, "chance": 0.35 },
   "surgery": { "max_loss": 0.25, "health_share": 0.3, "self_time": 2.0 },
   "painkiller_seconds": 180.0,
+  "treating": { "reach": 2.2, "still_speed": 0.6 },
+  "limb_decay_minutes": 15.0,
+  "treatments": {
+    "medkit": { "does": "first_aid", "seconds": 4.0, "heal": 0.5, "uses": 3.0 },
+    "bandage": { "does": "bandage", "seconds": 2.5, "uses": 1.0 },
+    "tourniquet": { "does": "tourniquet", "seconds": 1.5, "uses": 1.0 },
+    "hemostatic": { "does": "hemostatic", "seconds": 3.0, "uses": 1.0 },
+    "splint": { "does": "splint", "seconds": 5.0, "uses": 1.0 },
+    "painkillers": { "does": "painkillers", "seconds": 2.0, "uses": 4.0 },
+    "surgery_kit": { "does": "surgery", "seconds": 12.0, "uses": 1.0 }
+  },
   "effects": {
     "arm_sway": 2.0,
     "arm_handling": 1.6,

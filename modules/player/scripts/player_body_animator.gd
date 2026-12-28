@@ -33,8 +33,8 @@ const TURN_RATE := 10.0
 ## Crawling: the body lies forward by this (radians) with its feet this far back and up from
 ## where it stands, so the head stays by the eye; the back bends up again to aim. The legs drag
 ## at this share of a walk's swing.
-const CRAWL_TILT := deg_to_rad(-78.0)
-const CRAWL_BACK := Vector3(0.0, 0.2, 1.5)
+const CRAWL_TILT := deg_to_rad(-88.0)
+const CRAWL_BACK := Vector3(0.0, 0.13, 1.5)
 const CRAWL_STRIDE := 0.5
 ## Limb that is off -> the bones it takes with it, the cut first, and the bone left above it.
 const LIMB_BONES := {

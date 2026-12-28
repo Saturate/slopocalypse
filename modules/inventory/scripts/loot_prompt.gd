@@ -64,7 +64,7 @@ func _process(_delta: float) -> void:
 		prompts.set_line(&"loot", &"interact", "Search %s%s" % [what, " (empty)" if crate.get_meta(&"empty", false) else ""])
 	else:
 		prompts.clear_line(&"loot")
-	_meds.text = "Medkit x%d" % int(inventory.call(&"count", peer, "medkit"))
+	_meds.text = "First aid x%d" % int(inventory.call(&"count", peer, "medkit"))
 	var charges := int(inventory.call(&"count", peer, "breach_charge"))
 	_charges.text = "Charge x%d" % charges
 	_charges.visible = charges > 0

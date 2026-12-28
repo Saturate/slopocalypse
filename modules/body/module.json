@@ -1,7 +1,7 @@
 {
   "id": "body",
-  "depends_on": ["player"],
+  "depends_on": ["player", "inventory"],
   "flag": "body",
   "entry": "body_module.gd",
-  "debug_calls": ["server_body", "server_hurt"]
+  "debug_calls": ["server_body", "server_hurt", "server_treat", "server_set_part", "body_of"]
 }
