@@ -1,7 +1,8 @@
 extends Node3D
 ## Capture setup (#631): one view at rising wetness, a cell each, plus a full-size PNG of each
 ## beside the sheet. `--scene=` picks the view (SCENES), `--wet=0,0.5,1` the wetness. With
-## `--weather=heavy_rain` puts that weather over it. With
+## `--weather=heavy_rain` puts that weather over it, and `--strike=400` stops the moment lightning strikes that many
+## metres ahead (`--turn=` degrees to the side, `--look-up=` tilts the camera). With
 ## `--measure` it also logs what wet ground and its reflections cost in GPU time over dry,
 ## toggled in one run (needs `--driver vulkan` on macOS). It ends itself:
 ##   node tools/capture.ts --setup res://modules/weather/capture/wet_street.gd
@@ -30,6 +31,7 @@ var _camera := Camera3D.new()
 var _weather: Node
 var _environment: Environment
 var _clock: WeatherClock
+var _held := false
 
 
 func _ready() -> void:
@@ -67,7 +69,10 @@ func _ready() -> void:
 	_weather.set_process(false)
 	_weather.call(&"server_set_weather", _option("weather", "dry"))
 	_clock = _weather.call(&"clock")
+	EventBus.subscribe(&"weather.flash", func(p: Dictionary) -> void: lighting.flash(clock, p["direction"], p["level"]))
+	_camera.rotation_degrees.x += float(_option("look-up", "0"))
 	lighting.cloud = _clock.cloud
+	lighting.storm = _clock.storm
 	lighting.apply(clock)
 	(world.get_node("Scenery") as SceneryScatter).update_around([_camera.global_position], INF)
 	terrain.update_around([_camera.global_position], INF)
@@ -85,6 +90,9 @@ func _ready() -> void:
 	for i in levels.size():
 		_weather.call(&"server_set_wetness", levels[i])
 		await _frames(SETTLE_FRAMES)
+		if not _option("strike", "").is_empty():
+			_strike(float(_option("strike", "400")))
+			await _frames(4)
 		await RenderingServer.frame_post_draw
 		var image := get_viewport().get_texture().get_image()
 		image.convert(Image.FORMAT_RGBA8)
@@ -95,6 +103,23 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("--measure"):
 		await _measure()
 	get_tree().quit(0)
+
+
+## Rain, cloud and wind go on, while the weather itself holds still.
+func _process(delta: float) -> void:
+	if _clock == null or _held:
+		return
+	(_weather.get_node("Rain") as RainView).advance(delta, _clock.storm)
+	(_weather.get_node("Sky") as SkyView).show_sky(delta, _clock.cloud, _clock.storm, _weather.call(&"_sky_colour"))
+
+
+func _strike(distance: float) -> void:
+	var sky := _weather.get_node("Sky") as SkyView
+	var ahead := -_camera.global_basis.z
+	var way := Vector3(ahead.x, 0.0, ahead.z).normalized().rotated(Vector3.UP, deg_to_rad(float(_option("turn", "0"))))
+	sky.strike({"position": _camera.global_position + way * distance, "bolt": true, "seed": int(_option("seed", "5"))}, false)
+	sky.show_sky(float((sky.lightning.config["flash"] as Dictionary)["rise"]), _clock.cloud, _clock.storm, _weather.call(&"_sky_colour"))
+	_held = true
 
 
 func _city() -> CitySite:
@@ -143,8 +168,8 @@ func _shore(terrain: VoxelWorld) -> void:
 func _measure() -> void:
 	var view := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(view, true)
-	# Wetness, reflections, rain.
-	var states := {"dry": [0.0, false, 0.0], "wet": [1.0, false, 0.0], "wet, reflections": [1.0, true, 0.0], "wet, reflections, rain": [1.0, true, 1.0]}
+	# Wetness, reflections, rain, clouds.
+	var states := {"dry": [0.0, false, 0.0, false], "clouds": [0.0, false, 0.0, true], "wet, reflections": [1.0, true, 0.0, false], "wet, reflections, rain": [1.0, true, 1.0, false], "all of it": [1.0, true, 1.0, true], "all of it, in a flash": [1.0, true, 1.0, true]}
 	var over := {}
 	for state: String in states:
 		over[state] = []
@@ -154,11 +179,16 @@ func _measure() -> void:
 			_clock.rain = states[state][2]
 			_weather.call(&"server_set_wetness", states[state][0])
 			_environment.ssr_enabled = states[state][1]
+			_weather.get_node("Sky").set(&"visible", states[state][3])
 			await _frames(MEASURED_FRAMES / 2)
 			var sum := 0.0
 			for i in MEASURED_FRAMES:
+				if "flash" in state:
+					# A new level every frame, as in a real one.
+					EventBus.publish(&"weather.flash", {"direction": Vector3(0.3, -0.8, 0.5).normalized(), "level": 0.4 + 0.5 * i / MEASURED_FRAMES})
 				await get_tree().process_frame
 				sum += RenderingServer.viewport_get_measured_render_time_gpu(view)
+			EventBus.publish(&"weather.flash", {"direction": Vector3.DOWN, "level": 0.0})
 			var mean := sum / MEASURED_FRAMES
 			if state == "dry":
 				dry = mean

@@ -107,6 +107,9 @@ func test_data_that_cannot_work_is_refused() -> void:
 		func(d: Dictionary) -> void: d["kinds"]["dry"]["next"] = {},
 		func(d: Dictionary) -> void: d["kinds"]["dry"]["minutes"] = [5.0, 1.0],
 		func(d: Dictionary) -> void: d["rain"]["box"] = [1.0],
+		func(d: Dictionary) -> void: d["lightning"]["seconds"] = [5.0],
+		func(d: Dictionary) -> void: d["lightning"]["flash"] = {"level": 1.0, "rise": 0.0, "fade": 0.5},
+		func(d: Dictionary) -> void: d["sky"]["height"] = 0.0,
 		func(d: Dictionary) -> void: d["kinds"]["heavy_rain"]["rain"] = 2.0,
 		func(d: Dictionary) -> void: d["kinds"]["heavy_rain"]["cloud"] = 0.1,
 	]:
@@ -160,3 +163,73 @@ func test_rain_is_drawn_after_all_other_see_through_things() -> void:
 	var drops := view.get_node("Drops") as MeshInstance3D
 	assert_int((drops.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()).is_equal(80)
 	assert_float(drops.sorting_offset).is_greater(100000.0)
+
+
+func _sky() -> SkyView:
+	var camera: Camera3D = auto_free(Camera3D.new())
+	add_child(camera)
+	camera.current = true
+	var config: Dictionary = (load(MODULE) as GDScript).call(&"read_config", "res://modules/weather/data/weather.json")
+	var sky: SkyView = auto_free(SkyView.new())
+	sky.config = config["sky"]
+	sky.lightning = Lightning.new(config["lightning"])
+	add_child(sky)
+	return sky
+
+
+func test_a_strike_flashes_from_its_side_then_goes_dark() -> void:
+	var sky := _sky()
+	var heard := []
+	var listen := func(p: Dictionary) -> void: heard.append(p)
+	EventBus.subscribe(&"weather.flash", listen)
+	sky.strike({"position": Vector3(300.0, 0.0, 0.0), "bolt": true, "seed": 3}, false)
+	var bolt := sky.get_node("Bolt") as MeshInstance3D
+	assert_bool(bolt.visible).is_true()
+	for i in 60:
+		sky.show_sky(1.0 / 60.0, 1.0, 1.0, Color.GRAY)
+	EventBus.unsubscribe(&"weather.flash", listen)
+	assert_bool(bolt.visible).is_false()
+	assert_float((heard[1]["direction"] as Vector3).x).is_less(0.0)
+	assert_float(heard.map(func(p: Dictionary) -> float: return p["level"]).max()).is_greater(0.8)
+	assert_float(heard[-1]["level"]).is_equal(0.0)
+
+
+func test_softer_flashes_are_much_weaker() -> void:
+	var most := {}
+	for soft: bool in [false, true]:
+		var sky := _sky()
+		var levels := []
+		var listen := func(p: Dictionary) -> void: levels.append(p["level"])
+		EventBus.subscribe(&"weather.flash", listen)
+		sky.strike({"position": Vector3(300.0, 0.0, 0.0), "bolt": false, "seed": 3}, soft)
+		for i in 100:
+			sky.show_sky(1.0 / 60.0, 1.0, 1.0, Color.GRAY)
+		EventBus.unsubscribe(&"weather.flash", listen)
+		assert_bool((sky.get_node("Bolt") as MeshInstance3D).visible).is_false()
+		most[soft] = levels.max()
+	assert_float(most[true]).is_less(float(most[false]) * 0.3)
+
+
+func test_a_screen_never_flashes_twice_in_a_row_whatever_a_server_sends() -> void:
+	var sky := _sky()
+	assert_bool(sky.strike({"position": Vector3(300.0, 0.0, 0.0), "bolt": true, "seed": 3}, false)).is_true()
+	sky.show_sky(0.1, 1.0, 1.0, Color.GRAY)
+	var levels := []
+	var listen := func(p: Dictionary) -> void: levels.append(p["level"])
+	EventBus.subscribe(&"weather.flash", listen)
+	assert_bool(sky.strike({"position": Vector3(200.0, 0.0, 0.0), "bolt": true, "seed": 4}, false)).is_false()
+	for i in 60:
+		sky.show_sky(1.0 / 60.0, 1.0, 1.0, Color.GRAY)
+	EventBus.unsubscribe(&"weather.flash", listen)
+	for i in range(1, levels.size()):
+		assert_float(levels[i]).is_less_equal(levels[i - 1])
+	assert_int(sky.strikes).is_equal(1)
+
+
+func test_the_bolt_is_dimmer_in_a_softer_flash() -> void:
+	var bright := {}
+	for soft: bool in [false, true]:
+		var sky := _sky()
+		sky.strike({"position": Vector3(300.0, 0.0, 0.0), "bolt": true, "seed": 3}, soft)
+		bright[soft] = ((sky.get_node("Bolt") as MeshInstance3D).material_override as StandardMaterial3D).albedo_color.b
+	assert_float(bright[true]).is_less(float(bright[false]) * 0.3)

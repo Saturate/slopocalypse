@@ -6,6 +6,8 @@ uniform float sway = 0.07;
 uniform float speed = 1.4;
 uniform float blade_height = 0.35;
 
+global uniform float storm_wind;
+
 varying float height01;
 varying vec3 tint;
 
@@ -16,6 +18,9 @@ void vertex() {
 	float bend = height01 * height01;
 	VERTEX.x += (sin(t) + 0.4 * sin(t * 2.3)) * sway * bend;
 	VERTEX.z += cos(t * 0.8) * sway * 0.6 * bend;
+	// A storm presses it over and rattles it, in gusts that cross the field.
+	float gust = 0.6 + 0.4 * sin(TIME * 1.1 + wp.x * 0.05 + wp.z * 0.03);
+	VERTEX.xz += (vec2(0.16, 0.08) * gust + vec2(sin(TIME * 9.0 + wp.x), cos(TIME * 8.0 + wp.z)) * 0.03) * storm_wind * bend;
 	tint = COLOR.rgb;
 }
 

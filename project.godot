@@ -42,6 +42,14 @@ rain_amount={
 "type": "float",
 "value": 0.0
 }
+sky_flash={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+storm_wind={
+"type": "float",
+"value": 0.0
+}
 roof_heights={
 "type": "sampler2D",
 "value": ""

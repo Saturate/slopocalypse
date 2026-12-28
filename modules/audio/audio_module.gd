@@ -35,10 +35,16 @@ var _daylight := 1.0
 var _crickets: AudioStreamPlayer
 var _next_bird := 0.0
 var _rain: AudioStreamPlayer
+var _wind: AudioStreamPlayer
 var _muffler: AudioEffectLowPassFilter
 ## How hard it rains and how open the sky is overhead, both 0 to 1 (`weather.changed`).
 var _raining := 0.0
 var _open := 1.0
+## How much of a storm there is, 0 to 1, the thunder on its way: {wait, way, distance},
+## and what is rolling now: {voice, way}.
+var _storm := 0.0
+var _thunder: Array[Dictionary] = []
+var _rolling: Array[Dictionary] = []
 var _heard_open := 1.0
 
 
@@ -58,6 +64,7 @@ func _ready() -> void:
 	EventBus.subscribe(&"inventory.changed", _on_inventory_changed)
 	EventBus.subscribe(&"daytime.hour", _on_hour)
 	EventBus.subscribe(&"weather.changed", _on_weather)
+	EventBus.subscribe(&"weather.lightning", _on_lightning)
 	EventBus.subscribe(&"missions.surface_hit", _on_surface_hit)
 	EventBus.subscribe(&"weapons.rocket_launched", _on_rocket_launched)
 	EventBus.subscribe(&"missions.surface_broke", _on_surface_broke)
@@ -69,6 +76,10 @@ func _ready() -> void:
 	wind.volume_db = _volume("wind")
 	wind.autoplay = true
 	add_child(wind)
+	_wind = wind
+	# Made now, as making seconds of thunder mid-game would stutter.
+	SoundBank.get_sound("thunder_near")
+	SoundBank.get_sound("thunder_far")
 	_crickets = AudioStreamPlayer.new()
 	_crickets.name = "Crickets"
 	_crickets.stream = SoundBank.get_sound("crickets")
@@ -91,6 +102,7 @@ func _exit_tree() -> void:
 	EventBus.unsubscribe(&"inventory.changed", _on_inventory_changed)
 	EventBus.unsubscribe(&"daytime.hour", _on_hour)
 	EventBus.unsubscribe(&"weather.changed", _on_weather)
+	EventBus.unsubscribe(&"weather.lightning", _on_lightning)
 	EventBus.unsubscribe(&"missions.surface_hit", _on_surface_hit)
 	EventBus.unsubscribe(&"weapons.rocket_launched", _on_rocket_launched)
 	EventBus.unsubscribe(&"missions.surface_broke", _on_surface_broke)
@@ -285,6 +297,45 @@ func _add_rain() -> void:
 func _on_weather(p: Dictionary) -> void:
 	_raining = clampf(float(p.get("rain", 0.0)), 0.0, 1.0)
 	_open = clampf(float(p.get("open", 1.0)), 0.0, 1.0)
+	_storm = clampf(float(p.get("storm", 0.0)), 0.0, 1.0)
+
+
+## Thunder comes after the flash, later the farther off it was.
+func _on_lightning(p: Dictionary) -> void:
+	var listener := _listener()
+	var distance := float(p.get("distance", 0.0))
+	var speed := float((config.get("thunder", {}) as Dictionary).get("speed", 343.0))
+	var way := Vector3.FORWARD
+	if listener != null:
+		var at: Vector3 = p.get("position", Vector3.ZERO)
+		way = Vector3(at.x - listener.global_position.x, 0.0, at.z - listener.global_position.z).normalized()
+	_thunder.append({"wait": distance / maxf(speed, 1.0), "way": way, "distance": distance})
+
+
+## A crack and a roll when it was near, only the roll when far; from its side of the sky, and
+## through the rain's bus, so a roof dulls it too.
+func _hear_thunder(delta: float) -> void:
+	var ear := _listener()
+	var here := ear.global_position if ear != null else Vector3.ZERO
+	# It stays on its side of the sky however far you drive while it rolls.
+	_rolling.assign(_rolling.filter(func(r: Dictionary) -> bool: return is_instance_valid(r["voice"])))
+	for roll: Dictionary in _rolling:
+		(roll["voice"] as AudioStreamPlayer3D).global_position = here + (roll["way"] as Vector3) * 5.0
+	for i in range(_thunder.size() - 1, -1, -1):
+		var clap: Dictionary = _thunder[i]
+		clap["wait"] = float(clap["wait"]) - delta
+		if float(clap["wait"]) > 0.0:
+			continue
+		_thunder.remove_at(i)
+		var cfg := config.get("thunder", {}) as Dictionary
+		var distance := float(clap["distance"])
+		var voice := play_at("thunder_near" if distance < float(cfg.get("near", 700.0)) else "thunder_far", here + (clap["way"] as Vector3) * 5.0, 0.0)
+		if voice != null:
+			voice.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+			voice.bus = RAIN_BUS
+			_rolling.append({"voice": voice, "way": clap["way"]})
+			voice.volume_db += float(cfg.get("far_db", -14.0)) * clampf(distance / maxf(float(cfg.get("farthest", 2600.0)), 1.0), 0.0, 1.0)
+			voice.volume_db += lerpf(float((config.get("rain", {}) as Dictionary).get("indoor_db", -9.0)) * 0.5, 0.0, _heard_open)
 
 
 ## Louder the harder it rains; under a roof quieter and dull.
@@ -307,6 +358,8 @@ func _ambience(delta: float) -> void:
 	# Nothing sings in the rain.
 	_crickets.volume_db = maxf(cricket_db + linear_to_db(maxf(1.0 - _raining * 2.0, 0.001)), SILENT_DB)
 	_hear_rain(delta)
+	_hear_thunder(delta)
+	_wind.volume_db = _volume("wind") + float(config.get("storm_wind_db", 0.0)) * _storm
 	_next_bird -= delta
 	if _next_bird > 0.0:
 		return

@@ -72,6 +72,7 @@ void fragment() {
 	vec3 surface;
 	if (wet_ground(world_pos, world_normal, painted ? 1.0 : ground_soak, painted && !sloping, albedo, roughness, specular, surface) > 0.5) {
 		NORMAL = normalize((VIEW_MATRIX * vec4(surface, 0.0)).xyz);
+		EMISSION = puddle_flash(world_pos, surface, CAMERA_POSITION_WORLD);
 	}
 	ALBEDO = albedo;
 	SPECULAR = specular;

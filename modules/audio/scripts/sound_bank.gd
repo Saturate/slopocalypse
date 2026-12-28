@@ -167,6 +167,8 @@ static func generated(sound: String) -> AudioStreamWAV:
 		"break_brick": samples = _crumble(900.0, 0.8, 31)
 		"break_concrete": samples = _crumble(520.0, 1.0, 32)
 		"collapse": samples = _collapse()
+		"thunder_near": samples = _thunder(5.5, 1.0, 71)
+		"thunder_far": samples = _thunder(8.0, 0.0, 72)
 		"launch": samples = _launch()
 		"dive": samples = _dive()
 		"crack": samples = _crack()
@@ -617,6 +619,36 @@ static func _note(out: PackedFloat32Array, seconds: float, from_hz: float, to_hz
 static func _rest(out: PackedFloat32Array, seconds: float) -> void:
 	for i in int(seconds * RATE):
 		out.append(0.0)
+
+
+## Thunder: rolls of low noise that swell and die at random. `crack` (0 to 1) puts the tearing
+## crack of a close strike in front.
+static func _thunder(seconds: float, crack: float, seed_value: int) -> PackedFloat32Array:
+	var rng := _rng(seed_value)
+	var n := int(seconds * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var low := 0.0
+	var lower := 0.0
+	var sharp := 0.0
+	var swell := 0.0
+	var aim := 0.0
+	var a := _one_pole(lerpf(170.0, 420.0, crack))
+	var b := _one_pole(90.0)
+	var c := _one_pole(7000.0)
+	for i in n:
+		var t := float(i) / RATE
+		var white := rng.randf_range(-1.0, 1.0)
+		low += (white - low) * a
+		lower += (low - lower) * b
+		if i % (RATE / 5) == 0:
+			aim = rng.randf_range(0.25, 1.0)
+		swell += (aim - swell) * 0.00022
+		var body := (low * 2.6 + lower * 9.0) * swell * minf(1.0, t / lerpf(0.9, 0.05, crack)) * pow(1.0 - t / seconds, 1.4)
+		sharp += (white - sharp) * c
+		var tear := sharp * crack * (exp(-t * 9.0) + 0.7 * exp(-absf(t - 0.16) * 26.0) + 0.5 * exp(-absf(t - 0.34) * 20.0))
+		out[i] = clampf(body + tear * 0.9, -1.0, 1.0)
+	return out
 
 
 ## Rain on hard ground: a bright hiss with single drops ticking in it.

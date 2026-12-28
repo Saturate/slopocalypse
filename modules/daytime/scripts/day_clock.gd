@@ -100,8 +100,9 @@ func look(keys: Array = config["keys"]) -> Dictionary:
 
 
 ## `look` under cloud, 0 (clear) to 1 (closed): `overcast` in the data has a factor for each
-## number, how grey and how dim the colours go, and how dark shadows stay (`shadows`).
-func clouded(clear: Dictionary, cloud: float) -> Dictionary:
+## number, how grey and how dim the colours go, how dark shadows stay (`shadows`), and how
+## much of the sky and light is left in a full `storm`.
+func clouded(clear: Dictionary, cloud: float, storm := 0.0) -> Dictionary:
 	if cloud <= 0.0:
 		return clear
 	var over: Dictionary = config.get("overcast", {})
@@ -112,10 +113,12 @@ func clouded(clear: Dictionary, cloud: float) -> Dictionary:
 	var horizon: Color = clear["sky_horizon"]
 	var top: Color = clear["sky_top"]
 	var lid := (horizon.get_luminance() + top.get_luminance()) / 2.0 * float(over.get("dim", 1.0))
+	var left := lerpf(1.0, float(over.get("storm", 1.0)), storm)
+	out["light_energy"] = float(out["light_energy"]) * left
 	var tint: Array = over.get("tint", [1.0, 1.0, 1.0])
 	for field in COLOURS:
 		var c: Color = clear[field]
-		var level := lid if field in ["sky_top", "sky_horizon", "fog_color"] else c.get_luminance()
+		var level := lid * left if field in ["sky_top", "sky_horizon", "fog_color"] else c.get_luminance()
 		if field == "sky_top":
 			level *= float(over.get("top", 1.0))
 		out[field] = Color(c.lerp(_colour(tint) * level, cloud * float(over.get("grey", 1.0))), 1.0)

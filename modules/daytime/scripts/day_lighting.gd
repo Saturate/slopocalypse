@@ -16,9 +16,15 @@ var environment: Environment
 var shadows := true
 ## How closed the sky is, 0 to 1; seen at the next `apply`.
 var cloud := 0.0
+## How much of a storm there is, 0 to 1; seen at the next `apply`.
+var storm := 0.0
 
 var _sky: ProceduralSkyMaterial
 var _look: LightLook
+## The hour as last applied, and the flash over it.
+var _hour_look: Dictionary = {}
+var _flash_level := 0.0
+var _flash_way := Vector3.DOWN
 ## What the look's properties were before it changed them, by instance id, so another look starts
 ## from the world's own values.
 var _before: Dictionary = {}
@@ -83,12 +89,13 @@ func _override(object: Object, properties: Dictionary) -> void:
 
 
 func apply(clock: DayClock) -> void:
-	var look := clock.clouded(_look.at(clock) if _look != null else clock.look(), cloud)
+	var look := clock.clouded(_look.at(clock) if _look != null else clock.look(), cloud, storm)
+	_hour_look = look
 	if sun != null:
 		sun.basis = clock.light_basis()
 		sun.light_color = look["light_color"]
 		sun.light_energy = look["light_energy"]
-		sun.shadow_opacity = lerpf(1.0, float((clock.config.get("overcast", {}) as Dictionary).get("shadows", 1.0)), cloud)
+		sun.shadow_opacity = _shadow_opacity(clock)
 	if environment == null:
 		return
 	# A dark night sky gives almost no ambient light by itself, so part of it comes from a
@@ -107,6 +114,40 @@ func apply(clock: DayClock) -> void:
 		_sky.ground_horizon_color = look["sky_horizon"]
 		_sky.ground_bottom_color = look["ground"]
 		_sky.sky_cover_modulate = Color(1.0, 1.0, 1.0, float(look["stars"]))
+	# The hour moves on under a flash without putting it out for a frame.
+	if _flash_level > 0.0:
+		_put_flash(clock)
+
+
+## Lightning, for as long as `level` is over 0: the sun or moon stands in for it, so its
+## shadows are right and it costs no light of its own. `direction` is the way the light goes.
+func flash(clock: DayClock, direction: Vector3, level: float) -> void:
+	_flash_level = level
+	_flash_way = direction
+	if level <= 0.0 or _hour_look.is_empty():
+		apply(clock)
+	else:
+		_put_flash(clock)
+
+
+func _put_flash(clock: DayClock) -> void:
+	var bright: Dictionary = clock.config.get("flash", {})
+	var rgb: Array = bright.get("color", [1.0, 1.0, 1.0])
+	var colour := Color(float(rgb[0]), float(rgb[1]), float(rgb[2]))
+	if sun != null:
+		var energy := float(bright.get("energy", 0.0)) * _flash_level
+		var wins := energy > float(_hour_look["light_energy"])
+		sun.basis = Basis.looking_at(_flash_way, Vector3.RIGHT if absf(_flash_way.y) > 0.99 else Vector3.UP) if wins else clock.light_basis()
+		sun.light_color = colour if wins else _hour_look["light_color"]
+		sun.light_energy = energy if wins else float(_hour_look["light_energy"])
+		sun.shadow_opacity = 1.0 if wins else _shadow_opacity(clock)
+	if environment != null:
+		environment.ambient_light_energy = float(_hour_look["ambient"]) + float(bright.get("ambient", 0.0)) * _flash_level
+		environment.ambient_light_color = (_hour_look["ambient_color"] as Color).lerp(colour, _flash_level)
+
+
+func _shadow_opacity(clock: DayClock) -> float:
+	return lerpf(1.0, float((clock.config.get("overcast", {}) as Dictionary).get("shadows", 1.0)), cloud)
 
 
 ## A starfield for the sky cover: faint dots, a few bright ones, the same every run.

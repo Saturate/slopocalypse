@@ -12,6 +12,8 @@ var kind := ""
 var cloud := 0.0
 var rain := 0.0
 var wetness := 0.0
+## How much of a storm it is: wind, dark cloud and, near 1, lightning.
+var storm := 0.0
 ## Seconds of this kind left; the server's alone.
 var left := 0.0
 
@@ -29,11 +31,13 @@ func turn(to: String, at_once := false) -> void:
 	if at_once:
 		cloud = _wanted("cloud")
 		rain = _wanted("rain")
+		storm = _wanted("storm")
 
 
 func advance(delta: float) -> void:
 	left -= delta
 	cloud = move_toward(cloud, _wanted("cloud"), delta / float(pace["cloud_seconds"]))
+	storm = move_toward(storm, _wanted("storm"), delta / float(pace["storm_seconds"]))
 	# Rain waits for the cloud to close, and stops before it opens.
 	var falls := _wanted("rain") if cloud >= float(pace["rain_cloud"]) else 0.0
 	rain = move_toward(rain, falls, delta / float(pace["rain_seconds"]))
@@ -69,16 +73,17 @@ func stay(rng: RandomNumberGenerator) -> void:
 
 ## What clients need to run the same weather.
 func state() -> Array:
-	return [kind, cloud, rain, wetness]
+	return [kind, cloud, rain, wetness, storm]
 
 
 func take(from: Array) -> void:
-	if from.size() != 4 or not from[0] is String or not kinds.has(from[0]) or not from.slice(1).all(func(v: Variant) -> bool: return v is float and is_finite(v)):
+	if from.size() != 5 or not from[0] is String or not kinds.has(from[0]) or not from.slice(1).all(func(v: Variant) -> bool: return v is float and is_finite(v)):
 		return
 	kind = from[0]
 	cloud = clampf(from[1], 0.0, 1.0)
 	rain = clampf(from[2], 0.0, 1.0)
 	wetness = clampf(from[3], 0.0, 1.0)
+	storm = clampf(from[4], 0.0, 1.0)
 
 
 func _wanted(what: String) -> float:

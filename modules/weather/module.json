@@ -3,8 +3,9 @@
   "depends_on": ["world"],
   "flag": "weather",
   "entry": "weather_module.gd",
-  "debug_calls": ["server_set_wetness", "server_set_weather", "report"],
+  "debug_calls": ["server_set_wetness", "server_set_weather", "server_strike", "report"],
   "settings": [
-    {"key": "wet_reflections", "type": "bool", "default": true, "label": "Reflections on wet ground", "order": 60}
+    {"key": "wet_reflections", "type": "bool", "default": true, "label": "Reflections on wet ground", "order": 60},
+    {"key": "soft_lightning", "type": "bool", "default": false, "label": "Softer lightning flashes", "order": 61}
   ]
 }

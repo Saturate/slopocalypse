@@ -14,6 +14,8 @@
     "bird": -14.0,
     "crickets": -24.0,
     "rain": -13.0,
+    "thunder_near": 4.0,
+    "thunder_far": 0.0,
     "dive": -2.0,
     "rotor": -8.0,
     "hit_wood": -10.0,
@@ -79,6 +81,13 @@
     "outdoor_hz": 16000.0,
     "roof_seconds": 0.6
   },
+  "thunder": {
+    "speed": 343.0,
+    "near": 700.0,
+    "far_db": -14.0,
+    "farthest": 2600.0
+  },
+  "storm_wind_db": 11.0,
   "bolt_cycle": {
     "start_share": 0.3,
     "reference_seconds": 0.95,

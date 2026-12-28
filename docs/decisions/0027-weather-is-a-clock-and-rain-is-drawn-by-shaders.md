@@ -20,7 +20,15 @@ touches things several modules own: light, sound, ground, the sky.
   random numbers and the time, wrapped round the camera, and hide it below the roof map of
   decision 0026.
 
+- Lightning is picked by the server alone and sent as a place, a seed and whether it is a bolt,
+  so everyone sees the same strike. A flash is the sun or moon standing in for it for half a
+  second: its shadows are right, and no light is added that every frame would pay for. Flashes
+  rise once and fade, and are at least three seconds apart: the server keeps to it whatever the
+  data says, and each client refuses a sooner one whatever its server sends.
+
 ## Alternatives
+- A light of its own for lightning: a second directional light with shadows halves the shadow
+  map's share for the sun and has to be paid for while it is on.
 - `GPUParticles3D` with a height field collider: it would need its own picture of the roofs,
   drawn again as the player moves, beside the map wet ground already uses.
 - Weather worked out from the time and a seed, with nothing sent: an admin could not change it,

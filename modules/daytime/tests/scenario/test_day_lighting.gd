@@ -78,3 +78,26 @@ func test_shadows_fade_under_cloud_and_come_back() -> void:
 	lighting.cloud = 0.0
 	lighting.apply(clock)
 	assert_float(sun.shadow_opacity).is_equal(1.0)
+
+
+func test_a_flash_takes_over_the_light_and_gives_it_back() -> void:
+	var parts := _world_parts()
+	var lighting: DayLighting = auto_free(DayLighting.new())
+	lighting.attach(parts[0], parts[1])
+	var clock := DayClock.from_data()
+	clock.set_hour(23.0)
+	lighting.cloud = 1.0
+	lighting.storm = 1.0
+	lighting.apply(clock)
+	var sun: DirectionalLight3D = parts[0]
+	var night := [sun.light_energy, sun.basis, sun.shadow_opacity, (parts[1] as Environment).ambient_light_energy]
+	var way := Vector3(1.0, -1.0, 0.0).normalized()
+	lighting.flash(clock, way, 1.0)
+	assert_float(sun.light_energy).is_greater(float(night[0]) * 5.0)
+	assert_bool((-sun.basis.z).is_equal_approx(way)).is_true()
+	# The clock's own update in the middle of a flash must not put it out for a frame.
+	var bright := sun.light_energy
+	lighting.apply(clock)
+	assert_float(sun.light_energy).is_equal(bright)
+	lighting.flash(clock, way, 0.0)
+	assert_array([sun.light_energy, sun.basis, sun.shadow_opacity, (parts[1] as Environment).ambient_light_energy]).is_equal(night)
