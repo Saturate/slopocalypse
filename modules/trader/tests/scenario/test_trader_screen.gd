@@ -38,6 +38,9 @@ class HeldTrader extends Node:
 	func worn_value(item: String, held: int, data: Dictionary) -> int:
 		return int(real.call(&"worn_value", item, held, data))
 
+	func rounds_value(rounds: Array) -> int:
+		return int(real.call(&"rounds_value", rounds))
+
 	func appraise(item: String, data: Dictionary) -> Dictionary:
 		return real.call(&"appraise", item, data)
 
@@ -307,3 +310,11 @@ func test_showing_a_detail_keeps_it() -> void:
 	_screen.show_detail("gun_rifle", false)
 	assert_str(str(_screen.detail()["item"])).is_equal("gun_rifle")
 	assert_bool(bool(_screen.detail()["selling"])).is_false()
+
+
+func test_a_stack_of_rounds_is_tagged_with_what_the_whole_stack_sells_for() -> void:
+	_inventory.call(&"server_give", PEER, "ammo_556", {"count": 60})
+	var stack: Dictionary = (_inventory.call(&"grid_of", PEER) as InventoryGear).all_items().filter(func(i: Dictionary) -> bool: return str(i["item"]) == "ammo_556")[0]
+	var shown := int(str(_screen.call(&"_offer_for", stack)))
+	assert_int(shown).is_equal(int(_trader.call(&"sell_value", "ammo_556", 60)))
+	assert_int(shown).is_greater(1)

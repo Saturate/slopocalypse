@@ -3,7 +3,8 @@ extends Node3D
 ## light helmet, a heavy carrier with a light helmet, and the heaviest armour with the visor
 ## helmet, the last three as soldiers. Frames 1 to 60 from the front, then from the side
 ## (`--frames 120 --sheet 2`). `--dead` drops them as corpses instead;
-## `--coarse` shows the stand-ins drawn further off.
+## `--close` looks at the two in heavy
+## armour from above; `--coarse` shows the stand-ins drawn further off.
 
 const PLAYER := "res://modules/player/scenes/player.tscn"
 const WEARS: Array[Dictionary] = [
@@ -51,22 +52,33 @@ func _ready() -> void:
 			body.set_meta(&"faction", FACTIONS[i])
 		PlayerController.hold_still(body)
 		add_child(body)
-		body.global_position = Vector3((i - 2) * 0.95, 0.0, 0.0)
+		body.global_position = Vector3((i - 2) * (2.2 if OS.get_cmdline_user_args().has("--dead") else 0.95), 0.0, 0.0)
 		body.rotation.y = PI + deg_to_rad(15.0)
 		WornArmour.show_on(body, WEARS[i])
 		if OS.get_cmdline_user_args().has("--dead"):
 			_drop.call_deferred(body)
-	_look(Vector3(0.0, 1.5, 5.4))
+	_look(Vector3(0.0, 8.0, 5.0) if OS.get_cmdline_user_args().has("--dead") else Vector3(0.0, 1.5, 5.4))
 
 
 func _drop(body: PlayerController) -> void:
-	Corpse.from_body(body, Vector3(0.0, 0.0, -2.0))
+	var corpse := Corpse.from_body(body, Vector3(0.0, 0.0, -2.0))
+	if corpse != null:
+		WornArmour.show_on_corpse(corpse.skeleton)
 	body.visible = false
+
+
+func _close_up() -> void:
+	_camera.fov = 14.0
+	_camera.global_position = Vector3(3.0, 8.0, 3.0)
+	_camera.look_at(Vector3(3.2, 0.0, -1.0))
 
 
 func _process(_delta: float) -> void:
 	_ticks += 1
-	if _ticks > SIDE_FROM:
+	if OS.get_cmdline_user_args().has("--close"):
+		_close_up()
+		return
+	if _ticks > SIDE_FROM and not OS.get_cmdline_user_args().has("--dead"):
 		_look(Vector3(4.6, 1.7, 3.4))
 
 

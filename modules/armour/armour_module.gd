@@ -7,6 +7,8 @@ extends Node
 
 const CONFIG := "res://modules/armour/data/armour.json"
 const REQUIRED := {"items": TYPE_DICTIONARY, "rules": TYPE_DICTIONARY, "zones": TYPE_DICTIONARY, "repair": TYPE_DICTIONARY, "soldiers": TYPE_DICTIONARY}
+## How much of its worn depth a vest on the ground keeps.
+const EMPTY_VEST_DEPTH := 0.35
 const SLOTS: Array[String] = ["armour", "helmet"]
 
 var config: Dictionary = {}
@@ -33,6 +35,8 @@ func _ready() -> void:
 	EventBus.subscribe(&"weapon.hit_body", _on_hit_body)
 	EventBus.subscribe(&"trader.appraise", _on_appraise)
 	EventBus.subscribe(&"armour.worn", _on_worn)
+	EventBus.subscribe(&"inventory.loot_spawned", _on_loot_spawned)
+	EventBus.subscribe(&"player.corpse_fell", _on_corpse_fell)
 	Net.peer_joined.connect(_on_peer_joined)
 
 
@@ -46,6 +50,8 @@ func _exit_tree() -> void:
 	EventBus.unsubscribe(&"weapon.hit_body", _on_hit_body)
 	EventBus.unsubscribe(&"trader.appraise", _on_appraise)
 	EventBus.unsubscribe(&"armour.worn", _on_worn)
+	EventBus.unsubscribe(&"inventory.loot_spawned", _on_loot_spawned)
+	EventBus.unsubscribe(&"player.corpse_fell", _on_corpse_fell)
 	if Net.peer_joined.is_connected(_on_peer_joined):
 		Net.peer_joined.disconnect(_on_peer_joined)
 
@@ -224,6 +230,25 @@ func _on_item_model(ask: Dictionary) -> void:
 		ask["model"] = WornArmour.model_of(str(ask["item"]))
 
 
+## Armour on the ground: a vest lies on its back, collapsed with nobody in
+## it, a helmet stands.
+func _on_loot_spawned(p: Dictionary) -> void:
+	var loot := p.get("loot") as LootItem
+	var item := str(p.get("item", ""))
+	if DisplayServer.get_name() == "headless" or loot == null or piece(item).is_empty():
+		return
+	var model := WornArmour.model_of(item)
+	if str(piece(item)["slot"]) == "armour":
+		model.rotation.x = PI / 2.0
+		model.scale = Vector3(1.0, 1.0, EMPTY_VEST_DEPTH)
+		model.position = Vector3(0.0, 0.06, -0.2)
+	loot.set_visual(model)
+
+
+func _on_corpse_fell(p: Dictionary) -> void:
+	WornArmour.show_on_corpse((p["corpse"] as Corpse).skeleton)
+
+
 func _on_item_stats(ask: Dictionary) -> void:
 	var item := str(ask.get("item", ""))
 	var kind := piece(item)
@@ -249,7 +274,7 @@ func _on_tile_tag(ask: Dictionary) -> void:
 		return
 	var now := condition(item, ask.get("data", {}))
 	var low := float(now["left"]) < float(now["most"]) * 0.3
-	ask["tag"] = ["C%d %s" % [int(kind["class"]), durability_text(now)], UiPalette.BAD if low else UiPalette.TEXT]
+	ask["tag"] = ["Cl.%d %s" % [int(kind["class"]), durability_text(now)], UiPalette.BAD if low else UiPalette.TEXT]
 
 
 ## The trader asks what `{item, data}` is worth as it is (`share` of its price) and what

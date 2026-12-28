@@ -8,7 +8,7 @@ extends CanvasLayer
 ## a while. All of it hides while you are dead.
 
 ## Hits armour stopped, on them and on you: steel blue against white and red.
-const STOPPED_COLOUR := Color(0.55, 0.78, 1.0)
+const STOPPED_COLOUR := Color(0.66, 0.86, 1.0)
 const HIT_MARKER_SECONDS := 0.18
 const DAMAGE_ARC_SECONDS := 1.6
 ## Half the width of a damage arc, in radians.
@@ -30,8 +30,8 @@ var _magazine := Label.new()
 var _size := Label.new()
 var _name := Label.new()
 var _hit_timer := 0.0
-## Whether the last hit was stopped by armour.
-var _hit_stopped := false
+## What armour made of the last hit (HitscanWeapon.ARMOUR_*).
+var _hit_armour := 0
 ## Starts at zero so the readout shows when you spawn, then fades.
 var _since_fired := 0.0
 var _reload_for := -1.0
@@ -183,9 +183,9 @@ func _on_fired(p: Dictionary) -> void:
 		_since_fired = 0.0
 		if float(p["damage"]) > 0.0:
 			_hit_timer = HIT_MARKER_SECONDS
-			_hit_stopped = int(p.get("armour", 0)) == HitscanWeapon.ARMOUR_STOPPED
+			_hit_armour = int(p.get("armour", 0))
 	elif p.get("target") == local_player and float(p.get("damage", 0.0)) > 0.0:
-		_arcs.append({"angle": angle_to(p.get("from", local_player.global_position)), "left": DAMAGE_ARC_SECONDS, "stopped": int(p.get("armour", 0)) == HitscanWeapon.ARMOUR_STOPPED})
+		_arcs.append({"angle": angle_to(p.get("from", local_player.global_position)), "left": DAMAGE_ARC_SECONDS, "armour": int(p.get("armour", 0))})
 
 
 ## Where `from` is around the player, in radians clockwise from straight ahead.
@@ -205,13 +205,30 @@ func _on_respawned(p: Dictionary) -> void:
 		_dead = false
 
 
+## The arc towards who hit you: red, blue in three pieces when your armour held, red with a
+## blue rim when it was there and the round got through.
+func _draw_hurt_arc(c: Vector2, middle: float, fade: float, armour: int) -> void:
+	var from := middle - DAMAGE_ARC_HALF
+	if armour == HitscanWeapon.ARMOUR_STOPPED:
+		var piece := DAMAGE_ARC_HALF * 2.0 / 3.0
+		for i in 3:
+			var start := from + piece * (i + 0.12)
+			var end := from + piece * (i + 0.88)
+			_hud.draw_arc(c, DAMAGE_ARC_RADIUS, start, end, 10, Color(0, 0, 0, 0.5 * fade), 16.0)
+			_hud.draw_arc(c, DAMAGE_ARC_RADIUS, start, end, 10, Color(STOPPED_COLOUR, fade), 10.0)
+		return
+	_hud.draw_arc(c, DAMAGE_ARC_RADIUS, from, middle + DAMAGE_ARC_HALF, 24, Color(0, 0, 0, 0.5 * fade), 16.0)
+	_hud.draw_arc(c, DAMAGE_ARC_RADIUS, from, middle + DAMAGE_ARC_HALF, 24, Color(UiPalette.BAD, fade), 10.0)
+	if armour == HitscanWeapon.ARMOUR_THROUGH:
+		_hud.draw_arc(c, DAMAGE_ARC_RADIUS + 11.0, from, middle + DAMAGE_ARC_HALF, 24, Color(STOPPED_COLOUR, fade), 4.0)
+
+
 func _draw_hud() -> void:
 	var c := _hud.size / 2.0
 	for arc: Dictionary in _arcs:
 		var a := -PI / 2.0 + float(arc["angle"])
 		var fade := float(arc["left"]) / DAMAGE_ARC_SECONDS
-		_hud.draw_arc(c, DAMAGE_ARC_RADIUS, a - DAMAGE_ARC_HALF, a + DAMAGE_ARC_HALF, 24, Color(0, 0, 0, 0.5 * fade), 16.0)
-		_hud.draw_arc(c, DAMAGE_ARC_RADIUS, a - DAMAGE_ARC_HALF, a + DAMAGE_ARC_HALF, 24, Color(STOPPED_COLOUR if bool(arc.get("stopped", false)) else UiPalette.BAD, fade), 10.0)
+		_draw_hurt_arc(c, a, fade, int(arc["armour"]))
 	if _reload_for >= 0.0 and _weapon != null:
 		var share := clampf(_reload_for / maxf(float(_weapon.stats.get("reload_seconds", 1.0)), 0.01), 0.0, 1.0)
 		# Loading a round at a time, the bar is how full the cylinder is.
@@ -236,9 +253,9 @@ func _draw_hud() -> void:
 		for d: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			var n := d.normalized()
 			_hud.draw_line(c + n * 12.0, c + n * 24.0, Color(0, 0, 0, 0.6 * a), 6.0)
-			_hud.draw_line(c + n * 12.0, c + n * 24.0, Color(STOPPED_COLOUR if _hit_stopped else Color.WHITE, a), 3.0)
-			if _hit_stopped:
-				# A bar across each arm's end: the round hit a plate and went no further.
-				var across := n.orthogonal() * 6.0
+			_hud.draw_line(c + n * 12.0, c + n * 24.0, Color(STOPPED_COLOUR if _hit_armour == HitscanWeapon.ARMOUR_STOPPED else Color.WHITE, a), 3.0)
+			if _hit_armour != 0:
+				# A bar across each arm's end: there is armour there. Blue: it held.
+				var across := n.orthogonal() * 8.0
 				_hud.draw_line(c + n * 24.0 - across, c + n * 24.0 + across, Color(0, 0, 0, 0.6 * a), 6.0)
-				_hud.draw_line(c + n * 24.0 - across, c + n * 24.0 + across, Color(STOPPED_COLOUR, a), 3.0)
+				_hud.draw_line(c + n * 24.0 - across, c + n * 24.0 + across, Color(STOPPED_COLOUR if _hit_armour == HitscanWeapon.ARMOUR_STOPPED else Color.WHITE, a), 3.0)

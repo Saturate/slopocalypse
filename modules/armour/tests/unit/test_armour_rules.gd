@@ -62,3 +62,12 @@ func test_each_repair_costs_tokens_and_lowers_the_maximum() -> void:
 	assert_int(fixed["tokens"]).is_equal(51)
 	assert_dict(ArmourRules.repair(55.0, 60.0, 3.0, rules)).is_empty()
 	assert_dict(ArmourRules.repair(0.0, 1.0, 3.0, rules)).is_empty()
+
+
+func test_soldiers_wear_more_the_further_out_and_their_faction_shifts_the_class() -> void:
+	var items := {"a1": {"slot": "armour", "class": 1.0}, "a3": {"slot": "armour", "class": 3.0}, "h2": {"slot": "helmet", "class": 2.0}}
+	var soldiers := {"bands": [[100.0, 0.0, 0.0, 1.0, 1.0], [1000.0, 1.0, 1.0, 2.0, 2.0]], "faction_class": {"strong": 1.0, "weak": -1.0}}
+	var rng := RandomNumberGenerator.new()
+	assert_dict(ArmourRules.soldier_wears(soldiers, items, 50.0, "strong", rng)).is_empty()
+	assert_dict(ArmourRules.soldier_wears(soldiers, items, 500.0, "strong", rng)).is_equal({"armour": "a3", "helmet": "h2"})
+	assert_dict(ArmourRules.soldier_wears(soldiers, items, 500.0, "weak", rng)).is_equal({"armour": "a1", "helmet": "h2"})

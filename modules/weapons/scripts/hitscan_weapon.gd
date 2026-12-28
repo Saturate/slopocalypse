@@ -288,16 +288,16 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 				headshot = is_headshot(target, hit_point)
 				if not round.is_empty() and not health.is_dead():
 					# Armour answers with what reaches the body and what became of the round.
-					var ask := {"target": target, "point": hit_point, "headshot": headshot, "round": round, "damage": carried, "armour": 0}
+					var ask := {"target": target, "point": hit_point, "headshot": headshot, "round": round, "damage": carried * damage_scale, "armour": 0}
 					EventBus.publish(&"weapon.hit_body", ask)
-					carried = float(ask["damage"])
+					carried = float(ask["damage"]) / maxf(damage_scale, 0.0001)
 					armour = int(ask["armour"])
 				var stopped := armour == ARMOUR_STOPPED
 				if not stopped and not round.is_empty() and _recoil_rng.randf() < float(round.get("fragment_chance", 0.0)):
 					# A fragmenting round on flesh: the data's multiplier on top.
 					carried *= fragment_multiplier()
 				damage = health.server_apply_damage(_damage_for(target, headshot and not stopped, health, carried) * damage_scale, holder)
-				if damage > 0.0 and health.is_dead() and headshot:
+				if damage > 0.0 and health.is_dead() and headshot and not stopped:
 					# Server-local: a kill through the head, for kill stats.
 					EventBus.publish(&"weapon.headshot_kill", {"holder": holder, "target": target})
 		var target_path := String(target.get_path()) if target != null else ""

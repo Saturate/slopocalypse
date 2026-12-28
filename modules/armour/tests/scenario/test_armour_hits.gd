@@ -159,6 +159,8 @@ func test_soldiers_deep_in_the_map_wear_worn_armour() -> void:
 
 
 func test_repairing_what_you_looted_never_pays() -> void:
+	if not ResourceLoader.exists(TRADER):
+		return
 	var trader: Node = auto_free((load(TRADER) as GDScript).new())
 	add_child(trader)
 	var items: Dictionary = _armour.get(&"config")["items"]
@@ -178,3 +180,37 @@ func test_every_piece_is_an_item_that_fits_its_slot() -> void:
 	for item: String in items:
 		assert_str(str((_inventory.call(&"item_info", item) as Dictionary).get("kind", ""))).is_equal(str(items[item]["slot"]))
 		assert_object(auto_free(_inventory.call(&"item_model", item))).is_not_null()
+
+
+class HalvingWall extends StaticBody3D:
+	func bullet_exit(point: Vector3, direction: Vector3, _damage: float, _penetration: float) -> Dictionary:
+		return {"exit": point + direction * 0.4, "scale": 0.5}
+
+
+func _wear_of_a_shot() -> float:
+	var before := float(_condition("armour")["left"])
+	await _shoot(_guard.global_position + VEST)
+	return before - float(_condition("armour")["left"])
+
+
+func test_a_round_slowed_by_a_wall_wears_the_vest_less() -> void:
+	_wear("armour", "armour_6")
+	var straight := await _wear_of_a_shot()
+	_rifle.rules.start_reload_to(30)
+	await get_tree().create_timer(3.0).timeout
+	var wall: HalvingWall = auto_free(HalvingWall.new())
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(4.0, 4.0, 0.2)
+	shape.shape = box
+	wall.add_child(shape)
+	add_child(wall)
+	wall.global_position = Vector3(0.0, 1.0, -3.0)
+	assert_float(await _wear_of_a_shot()).is_equal_approx(straight * 0.5, 0.01)
+
+
+func test_a_late_joiner_sees_and_slows_people_who_appear_after_the_news() -> void:
+	_armour.call(&"_catch_up", {94: {"armour": "armour_6"}})
+	var late := _person(94, &"players")
+	EventBus.publish(&"player.spawned", {"player": late, "local": false})
+	assert_float(late.worn_speed_multiplier).is_equal_approx(0.82, 0.001)

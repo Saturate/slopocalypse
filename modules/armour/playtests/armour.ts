@@ -69,7 +69,19 @@ export default playtest({ title: "Armour: a vest stops rounds, wears down, shows
 			await t.expect.poll(() => bo.node(corpse).get("_settled"), { what: "Bo's game: the body at rest", timeout: 10_000 }).toBe(true);
 			const at = parseVec3(await ana.node(corpse).get("global_position"));
 			if (at !== undefined) await s.lookAt("Ana", at);
+			await s.teleport("Ana", await s.onGround(home[0], home[2] - RANGE + 3));
+			if (at !== undefined) await s.lookAt("Ana", at);
 			await ana.screenshot("fallen-soldier", { expect: "The soldier lies on the ground ahead, still in the bulky grey armour and the helmet." });
+		});
+
+		await t.step("Ana falls in her armour in her own game", async () => {
+			const before = new Set((await ana.find("*Corpse*", "Node3D", 10)).map((f) => f.path));
+			await s.server.node(`${me.path}/Health`).set("invulnerable", false);
+			await s.kill("Ana");
+			const mine = await t.expect.poll(async () => (await ana.find("*Corpse*", "Node3D", 10)).find((f) => !before.has(f.path) && !f.path.includes("Skeleton"))?.path ?? "", { what: "Ana's game: her own body", timeout: 10_000 }).toSatisfy((v) => v !== "", "to be there");
+			const meshes = await ana.find(`${mine}/*Worn_armour*`, "MeshInstance3D", 5);
+			// The fine model, its stand-in further off, and the shadow; her living body has only the last.
+			t.expect(meshes.length, "Ana's game: the meshes of the vest on her own body").toBe(3);
 		});
 	}
 });

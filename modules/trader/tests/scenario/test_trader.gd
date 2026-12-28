@@ -134,9 +134,23 @@ func test_a_loaded_magazine_sells_with_its_rounds() -> void:
 	assert_int(_tokens()).is_equal(int(_trader.call(&"sell_price", "mag_bolt_5")) + int(_trader.call(&"sell_value", "ammo_762", 5)))
 
 
+## Stands in for whichever module knows about worn things (armour).
+func _appraise(ask: Dictionary) -> void:
+	var data: Dictionary = ask["data"]
+	if not data.has("durability"):
+		return
+	ask["share"] = float(data["durability"]) / 60.0
+	if float(data["durability"]) < 52.0:
+		ask["tokens"] = 51
+		ask["mended"] = {"durability": 52.0, "most": 52.0}
+
+
+func after_test() -> void:
+	EventBus.unsubscribe(&"trader.appraise", _appraise)
+
+
 func _worn_vest() -> int:
-	var armour: Node = auto_free((load("res://modules/armour/armour_module.gd") as GDScript).new())
-	add_child(armour)
+	EventBus.subscribe(&"trader.appraise", _appraise)
 	assert_bool(_inventory.call(&"server_wear", 81, "armour", "armour_3", {"durability": 10.0, "most": 60.0})).is_true()
 	return int(_inventory.call(&"slot_item", 81, "armour")["uid"])
 

@@ -1,10 +1,10 @@
 extends Node3D
 ## Capture setup (#565): the shooter's hit marker and the arc that shows where you were hit
-## from, first for a hit on the body, then for one armour stopped (`--frames 60 --sheet 2`).
+## from, first for a hit on the body, then for one that went through armour, then for one armour
+## stopped (`--frames 88 --sheet 3`).
 
 const PLAYER := "res://modules/player/scenes/player.tscn"
 const RIFLE := "res://modules/weapons/scenes/rifle.tscn"
-const SECOND_AT := 31
 
 var _player: PlayerController
 var _rifle: HitscanWeapon
@@ -34,7 +34,7 @@ func _process(_delta: float) -> void:
 	# Late in each half only: arcs last longer than a half, and would pile up.
 	if _ticks % 30 != 20:
 		return
-	var armour := 0 if _ticks < SECOND_AT else 1
+	var armour: int = [0, HitscanWeapon.ARMOUR_THROUGH, HitscanWeapon.ARMOUR_STOPPED][mini(_ticks / 30, 2)]
 	var ahead := {"weapon": _rifle, "holder": _player, "target": self, "damage": 6.0, "armour": armour}
 	EventBus.publish(&"weapon.fired", ahead)
 	EventBus.publish(&"weapon.fired", {"weapon": null, "holder": null, "from": Vector3(8.0, 1.0, -3.0), "target": _player, "damage": 6.0, "armour": armour})
@@ -50,5 +50,5 @@ func _hold_marker() -> void:
 	for child in get_children():
 		if child is ShotFeedback:
 			child.set(&"_hit_timer", ShotFeedback.HIT_MARKER_SECONDS)
-			if _ticks >= SECOND_AT and (child.get(&"_arcs") as Array).size() > 1:
+			if (child.get(&"_arcs") as Array).size() > 1:
 				(child.get(&"_arcs") as Array).pop_front()

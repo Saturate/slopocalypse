@@ -61,7 +61,11 @@ func build(values: Dictionary) -> VoxelModel:
 			for side: float in [-1.0, 1.0]:
 				var x := side * (HEAD.x + 0.03)
 				m.fill_box(Vector3(minf(x, x + side * 0.025), HEAD_MIDDLE - 0.07, -0.05), Vector3(maxf(x, x + side * 0.025), HEAD_MIDDLE + 0.04, 0.05), BLACK.lightened(0.1), 0.04, seed + 2)
-			m.fill_box(Vector3(-HEAD.x - 0.02, HEAD_MIDDLE - 0.07, -HEAD.z - 0.05), Vector3(HEAD.x + 0.02, HEAD_MIDDLE + 0.045, -HEAD.z - 0.03), VISOR, 0.02, seed + 3)
+			# The visor wraps back to the ear cups, so it never reads as a plate hung in the air.
+			m.fill_box(Vector3(-HEAD.x - 0.02, HEAD_MIDDLE - 0.07, -HEAD.z - 0.035), Vector3(HEAD.x + 0.02, HEAD_MIDDLE + 0.045, -HEAD.z - 0.015), VISOR, 0.02, seed + 3)
+			for side: float in [-1.0, 1.0]:
+				var x := side * (HEAD.x + 0.02)
+				m.fill_box(Vector3(minf(x, x - side * 0.014), HEAD_MIDDLE - 0.05, -HEAD.z - 0.02), Vector3(maxf(x, x - side * 0.014), HEAD_MIDDLE + 0.045, -0.04), VISOR, 0.02, seed + 3)
 	# Room for the head itself.
 	m.carve_ellipsoid(middle, HEAD)
 	return m

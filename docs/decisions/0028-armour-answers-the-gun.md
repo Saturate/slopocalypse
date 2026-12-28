@@ -23,6 +23,7 @@ in the state they were in, and be possible to leave out of the game.
 - Soldiers are dressed by the armour module when they spawn, not by the enemies module.
 - The trader asks `trader.appraise` what a worn item is worth and what mending it takes, and
   does the paying. A repair always costs more than it adds to the sale price (a test holds it).
+- There is no item weight in the game, so what a piece weighs is its `slowdown`.
 
 ## Alternatives
 - Lowering damage in `HealthComponent`: it knows neither the round nor where it hit, and
