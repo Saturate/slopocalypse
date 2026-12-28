@@ -106,6 +106,9 @@ func params() -> Array[Dictionary]:
 		param("depth", "Depth (m)", 8.0, 13.0, 0.25, 10.0),
 		param("windows", "Windows per flat", 1.0, 3.0, 1.0, 2.0),
 		choice("interior", "Inside", INTERIORS, 2),
+		param("covered_width", "Neighbour's width at the courtyard ends (m)", 0.0, 13.0, 0.25, 0.0),
+		param("covered_left", "Storeys covered at the left end", 0.0, 8.0, 1.0, 0.0),
+		param("covered_right", "Storeys covered at the right end", 0.0, 8.0, 1.0, 0.0),
 		voxel_param(0.1, 0.25, 0.15),
 	]
 
@@ -414,6 +417,7 @@ func _windows(m: VoxelModel, p: Dictionary, plan: Dictionary, v: float) -> void:
 	var wall: float = plan["wall"]
 	var levels: Array = plan["levels"]
 	var flats: Array = plan["flats"]
+	var length: float = plan["length"]
 	for f in flats.size():
 		var flat: Vector2 = flats[f]
 		for k in count:
@@ -422,8 +426,9 @@ func _windows(m: VoxelModel, p: Dictionary, plan: Dictionary, v: float) -> void:
 				# The balcony door takes this window's place.
 				if k == balcony_window(f, count) and _has_balconies(p, side):
 					continue
-				for level: float in levels:
-					_window(m, Vector3(cx, level + WINDOW_SILL, side * z), WINDOW, side, wall, v, true)
+				for i in levels.size():
+					if not is_covered(p, length, cx, WINDOW.x / 2.0 + maxf(v, 0.1), side, i):
+						_window(m, Vector3(cx, float(levels[i]) + WINDOW_SILL, side * z), WINDOW, side, wall, v, true)
 			if int(p["basement"]) == 1:
 				_window(m, Vector3(cx, 0.25, -z), BASEMENT_WINDOW, -1.0, wall, v, false)
 	for bay: Vector2 in plan["bays"]:
@@ -433,7 +438,8 @@ func _windows(m: VoxelModel, p: Dictionary, plan: Dictionary, v: float) -> void:
 			# with the flats' windows (and clears the door canopy on the ground floor).
 			var y := float(levels[i]) + STAIR_WINDOW_SILL
 			for side: float in [-1.0, 1.0]:
-				_window(m, Vector3(cx, y, side * z), STAIR_WINDOW, side, wall, v, false)
+				if not is_covered(p, length, cx, STAIR_WINDOW.x / 2.0 + maxf(v, 0.1), side, i):
+					_window(m, Vector3(cx, y, side * z), STAIR_WINDOW, side, wall, v, false)
 
 
 ## A window whose bottom middle is `at` on the wall facing `side` (-1 street, +1 courtyard).
@@ -498,7 +504,10 @@ func _balconies(m: VoxelModel, p: Dictionary, plan: Dictionary, rng: RandomNumbe
 			if not _has_balconies(p, side):
 				continue
 			var face := side * z
-			for level: float in levels:
+			for i in levels.size():
+				if is_covered(p, float(plan["length"]), cx, half, side, i):
+					continue
+				var level := float(levels[i])
 				match style:
 					1:
 						var out := face + side * BALCONY.y
@@ -529,6 +538,15 @@ static func window_x(flat: Vector2, count: int, k: int) -> float:
 ## a section have their balconies side by side.
 static func balcony_window(flat_index: int, count: int) -> int:
 	return count - 1 if flat_index % 2 == 0 else 0
+
+
+## Whether an opening `half` to each side of `x` on `storey` has a neighbour's wall right
+## outside it: other blocks can stand against the ends of the courtyard side (+Z).
+static func is_covered(p: Dictionary, length: float, x: float, half: float, side: float, storey: int) -> bool:
+	if side < 0.0:
+		return false
+	var width := float(p["covered_width"])
+	return (storey < int(p["covered_left"]) and x - half < -length / 2.0 + width) or (storey < int(p["covered_right"]) and x + half > length / 2.0 - width)
 
 
 func _has_balconies(p: Dictionary, side: float) -> bool:

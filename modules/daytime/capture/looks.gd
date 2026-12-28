@@ -106,7 +106,7 @@ func _street(site: Node3D) -> void:
 	_camera.look_at(site.global_transform * Vector3(street.get_center().x, 3.0, street.end.y - 20.0))
 
 
-## The biggest room one floor up with a window toward the sun, seen from its far corner.
+## The biggest room one floor up with a window toward the sun and no neighbour against it, seen from its far corner.
 func _flat(site: Node3D) -> void:
 	var toward_sun := (_world.get_node("Sun") as Node3D).global_basis.z
 	var best := -INF
@@ -118,6 +118,9 @@ func _flat(site: Node3D) -> void:
 			for side: float in [-1.0, 1.0]:
 				var edge := r.end.y if side > 0.0 else -r.position.y
 				if edge < out_z - 0.3:
+					continue
+				var params: Dictionary = block.get(&"params")
+				if side > 0.0 and absf(r.get_center().x) + r.size.x / 2.0 > float(plan["length"]) / 2.0 - float(params.get("covered_width", 0.0)):
 					continue
 				var score := (block.global_basis.z * side).dot(toward_sun) * 100.0 + r.get_area()
 				if score <= best:
