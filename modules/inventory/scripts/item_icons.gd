@@ -112,15 +112,16 @@ func _render(item: String) -> void:
 
 ## Turns the model for its tile, tilts it a little, then sizes the camera to fit. In a square
 ## tile it stands upright (gear: a pack, a medkit) with its broader side to the camera, front
-## (-Z) first. In a long tile it lies along the tile's long side, broadest face to the
+## (-Z) first; a model with the `icon_front` meta shows its front whatever its shape. In a long tile it lies along the tile's long side, broadest face to the
 ## camera, front (a muzzle) pointing right or up.
 func _frame(holder: Node3D, model: Node3D, cells: Vector2i) -> void:
 	var box := _bounds(model, Transform3D.IDENTITY)
 	model.position = -box.get_center()
 	var size := box.size
 	var turn: Basis
-	if cells.x == cells.y and size.y > minf(size.x, size.z):
-		if size.z <= size.x:
+	var front := model.has_meta(&"icon_front")
+	if cells.x == cells.y and (front or size.y > minf(size.x, size.z)):
+		if front or size.z <= size.x:
 			# Front to the camera: turned half round.
 			turn = Basis(Vector3.LEFT, Vector3.UP, Vector3.FORWARD)
 		else:

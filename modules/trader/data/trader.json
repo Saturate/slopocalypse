@@ -166,6 +166,30 @@
       "price": 60
     },
     {
+      "item": "armour_1",
+      "price": 25
+    },
+    {
+      "item": "armour_2",
+      "price": 45
+    },
+    {
+      "item": "armour_3",
+      "price": 90
+    },
+    {
+      "item": "armour_4",
+      "price": 150
+    },
+    {
+      "item": "helmet_light",
+      "price": 35
+    },
+    {
+      "item": "helmet_heavy",
+      "price": 95
+    },
+    {
       "item": "mag_bolt_5",
       "price": 10
     },

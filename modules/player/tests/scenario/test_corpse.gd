@@ -218,3 +218,39 @@ func test_a_corpse_drops_what_only_the_living_wear() -> void:
 	var corpse := Corpse.from_body(_player, Vector3.ZERO)
 	assert_object(corpse.get_node_or_null("Body/Skeleton/Glowstick")).is_null()
 	assert_object(corpse.get_node_or_null("Body/Skeleton/Band")).is_not_null()
+
+
+## How much of the left arm, shoulder to wrist, lies inside the space a heavy vest fills.
+func _arm_in_vest(corpse: Corpse) -> float:
+	var skeleton := corpse.skeleton
+	var chest := skeleton.get_bone_global_pose(skeleton.find_bone("Chest")).affine_inverse()
+	var joints: Array[Vector3] = []
+	for bone in ["UpperArm_L", "LowerArm_L", "Hand_L"]:
+		joints.append(chest * skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin)
+	var vest := AABB(Vector3(-0.17, -0.26, -0.18), Vector3(0.34, 0.4, 0.34))
+	var inside := 0
+	for i in 20:
+		var along := i / 10.0
+		var at := joints[0].lerp(joints[1], along) if along < 1.0 else joints[1].lerp(joints[2], along - 1.0)
+		if vest.has_point(at):
+			inside += 1
+	return inside / 20.0
+
+
+func test_an_opened_support_arm_ends_up_on_the_ground_beside_the_chest_however_the_body_falls() -> void:
+	var open: Array[Corpse] = []
+	for i in 8:
+		var push := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 8.0) * 1.5 + Vector3.UP * 0.6
+		var corpse := Corpse.from_body(_player, push)
+		corpse.open_support_arm(1.3, 30.0)
+		open.append(corpse)
+	await _frames(int(Corpse.config()["settle_seconds"] * 60.0) + 20)
+	var shares: Array[float] = []
+	for corpse in open:
+		assert_bool(corpse.is_settled()).is_true()
+		assert_float(corpse.lying_at().y).is_between(-0.1, 0.6)
+		shares.append(_arm_in_vest(corpse))
+		var hand := corpse.skeleton.global_transform * corpse.skeleton.get_bone_global_pose(corpse.skeleton.find_bone("Hand_L"))
+		assert_float(hand.origin.y).override_failure_message("a hand hangs %.2f m up" % hand.origin.y).is_less(0.2)
+	for share in shares:
+		assert_float(share).override_failure_message("arm in the vest: %s" % [shares]).is_less(0.25)

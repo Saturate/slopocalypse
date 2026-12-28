@@ -6,6 +6,9 @@ extends Node3D
 ## Fire rules (rate, magazine, reload, the bolt after each shot, spread) run in Rust
 ## (`WeaponRules`).
 
+## What armour made of a hit, as `weapon.hit_body` answers and `weapon.fired` tells.
+const ARMOUR_STOPPED := 1
+const ARMOUR_THROUGH := 2
 const CONFIG := "res://modules/weapons/data/weapons.json"
 const ROUNDS := "res://modules/weapons/data/rounds.json"
 const REQUIRED := {
@@ -269,6 +272,7 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 		var hit_point := to
 		var damage := 0.0
 		var headshot := false
+		var armour := 0
 		var target: Node = null
 		var collider: Object = null
 		var carried := base_damage
@@ -282,11 +286,18 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 			if health != null:
 				target = health.get_parent()
 				headshot = is_headshot(target, hit_point)
-				if not round.is_empty() and _recoil_rng.randf() < float(round.get("fragment_chance", 0.0)):
+				if not round.is_empty() and not health.is_dead():
+					# Armour answers with what reaches the body and what became of the round.
+					var ask := {"target": target, "point": hit_point, "headshot": headshot, "round": round, "damage": carried * damage_scale, "armour": 0}
+					EventBus.publish(&"weapon.hit_body", ask)
+					carried = float(ask["damage"]) / maxf(damage_scale, 0.0001)
+					armour = int(ask["armour"])
+				var stopped := armour == ARMOUR_STOPPED
+				if not stopped and not round.is_empty() and _recoil_rng.randf() < float(round.get("fragment_chance", 0.0)):
 					# A fragmenting round on flesh: the data's multiplier on top.
 					carried *= fragment_multiplier()
-				damage = health.server_apply_damage(_damage_for(target, headshot, health, carried) * damage_scale, holder)
-				if damage > 0.0 and health.is_dead() and headshot:
+				damage = health.server_apply_damage(_damage_for(target, headshot and not stopped, health, carried) * damage_scale, holder)
+				if damage > 0.0 and health.is_dead() and headshot and not stopped:
 					# Server-local: a kill through the head, for kill stats.
 					EventBus.publish(&"weapon.headshot_kill", {"holder": holder, "target": target})
 		var target_path := String(target.get_path()) if target != null else ""
@@ -295,11 +306,11 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 		# craters. A client the shooter isn't sent to (too far away) hasn't got this node.
 		# What the round carried here, before what was left of the target's health cut it short.
 		var round_damage := carried * damage_scale
-		_replay_shot(from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot, tracer)
+		_replay_shot(from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot, tracer, armour)
 		var peers := replay_peers(holder)
 		for peer in peers:
-			_replay_shot.rpc_id(peer, from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot, tracer)
-		NetStats.add(&"rpc/shot", NetStats.size_of([from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot, tracer]) * peers.size())
+			_replay_shot.rpc_id(peer, from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot, tracer, armour)
+		NetStats.add(&"rpc/shot", NetStats.size_of([from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot, tracer, armour]) * peers.size())
 		if target != null or collider == null or not collider.has_method(&"bullet_exit"):
 			return
 		var exit: Variant = collider.call(&"bullet_exit", hit_point, dir, carried * damage_scale, penetration)
@@ -379,8 +390,9 @@ static func fragment_multiplier() -> float:
 ## (a manual action with rounds left). `headshot`: the server judged it a hit on the head, so
 ## clients show it as one without judging it again from their own copy of the body.
 ## `tracer`: the round is a tracer, so the stretch draws its streak.
+## `armour`: what armour made of the hit: 0 none in the way, ARMOUR_STOPPED, ARMOUR_THROUGH.
 @rpc("authority", "call_local", "reliable")
-func _replay_shot(origin: Vector3, hit_point: Vector3, damage: float, target_path: String, collider_path: String, through: bool = false, round_damage: float = -1.0, cycles: bool = false, headshot: bool = false, tracer: bool = false) -> void:
+func _replay_shot(origin: Vector3, hit_point: Vector3, damage: float, target_path: String, collider_path: String, through: bool = false, round_damage: float = -1.0, cycles: bool = false, headshot: bool = false, tracer: bool = false, armour: int = 0) -> void:
 	var target: Node = get_node_or_null(target_path) if not target_path.is_empty() else null
 	var collider: Node = get_node_or_null(collider_path) if not collider_path.is_empty() else null
 	if not through:
@@ -388,12 +400,12 @@ func _replay_shot(origin: Vector3, hit_point: Vector3, damage: float, target_pat
 	# `collider` lets other modules react to what was hit (the world digs into terrain).
 	# `damage` is what the hit dealt; `round_damage` what the round carried (gore judges a
 	# killing shot by it, not by the health that happened to be left), -1 when not sent.
-	EventBus.publish(&"weapon.fired", {"weapon": self, "holder": holder, "from": origin, "to": hit_point, "target": target, "collider": collider, "damage": damage, "through": through, "round_damage": round_damage, "cycles": cycles, "headshot": headshot, "tracer": tracer})
+	EventBus.publish(&"weapon.fired", {"weapon": self, "holder": holder, "from": origin, "to": hit_point, "target": target, "collider": collider, "damage": damage, "through": through, "round_damage": round_damage, "cycles": cycles, "headshot": headshot, "tracer": tracer, "armour": armour})
 
 
 ## A shot's damage: `base` (the round's damage times the gun's factor, the fragmenting roll
 ## already in), unless it hit the head. Headshots kill the teams listed in weapons.json
-## `headshot.kills` outright (guards, for now: no helmets yet) and multiply the damage for
+## `headshot.kills` outright (soldiers, unless a helmet stops the round) and multiply the damage for
 ## everyone else.
 func _damage_for(target: Node, headshot: bool, health: HealthComponent, base: float) -> float:
 	if not headshot:

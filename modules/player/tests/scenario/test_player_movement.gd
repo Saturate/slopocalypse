@@ -123,6 +123,16 @@ func test_a_heavy_load_in_the_hands_slows_walking() -> void:
 	assert_float(_player.horizontal_speed()).is_equal_approx(expected, expected * 0.08)
 
 
+func test_heavy_armour_slows_walking_on_top_of_a_heavy_gun() -> void:
+	await _landed()
+	_player.carry_speed_multiplier = 0.8
+	_player.worn_speed_multiplier = 0.75
+	_player.intent().move = Vector2(0.0, 1.0)
+	await get_tree().create_timer(1.0).timeout
+	var expected: float = float(_player.config["walk_speed"]) * 0.6
+	assert_float(_player.horizontal_speed()).is_equal_approx(expected, expected * 0.08)
+
+
 func test_leaning_moves_the_eye_out_to_the_side() -> void:
 	await _landed()
 	_player.intent().lean = 1

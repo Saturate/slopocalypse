@@ -83,6 +83,19 @@ func sell_value(item: String, held: int) -> int:
 	return sell_price(item)
 
 
+## What a module says about one item as it is, by `data` (how worn it is): `share` of its
+## price, and `tokens` and `mended` (its data afterwards) when it can be repaired.
+func appraise(item: String, data: Dictionary) -> Dictionary:
+	var ask := {"item": item, "data": data, "share": 1.0, "tokens": 0, "mended": {}}
+	EventBus.publish(&"trader.appraise", ask)
+	return ask
+
+
+## What `held` of `item` with this `data` sells for: worn things for less.
+func worn_value(item: String, held: int, data: Dictionary) -> int:
+	return maxi(1, roundi(sell_value(item, held) * float(appraise(item, data)["share"])))
+
+
 ## What the rounds loaded in a magazine or gun sell for, by the round as loose ones do.
 func rounds_value(rounds: Array) -> int:
 	var by_kind := {}
@@ -205,11 +218,12 @@ func server_sell(peer: int, uid: int) -> bool:
 		return false
 	var held := int(inventory.call(&"count_of", uid))
 	var loaded: Array = (inventory.call(&"rounds_of", uid) as Array).duplicate()
+	var data: Dictionary = (inventory.call(&"data_of", uid) as Dictionary).duplicate(true)
 	var item := str(inventory.call(&"server_take_uid", peer, uid))
 	if item.is_empty():
 		EventBus.publish(&"trader.refused", {"peer": peer, "uid": uid, "reason": "cannot sell that"})
 		return false
-	var pay := sell_value(item, held) + rounds_value(loaded)
+	var pay := worn_value(item, held, data) + rounds_value(loaded)
 	missions.call(&"server_set_tokens", peer, int(missions.call(&"server_tokens_of", peer)) + pay)
 	EventBus.publish(&"trader.sold", {"peer": peer, "item": item, "tokens": pay})
 	return true
@@ -236,3 +250,42 @@ func _on_player_spawned(p: Dictionary) -> void:
 	screen.trader = self
 	screen.peer = int((p["player"] as Node).get_meta(&"peer_id", 1))
 	add_child(screen)
+
+
+## Client: has the item `uid` from this player's gear repaired.
+func request_repair(uid: int) -> void:
+	if multiplayer.is_server():
+		server_repair(multiplayer.get_unique_id(), uid)
+	else:
+		_request_repair.rpc_id(1, uid)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_repair(uid: int) -> void:
+	if multiplayer.is_server():
+		server_repair(multiplayer.get_remote_sender_id(), uid)
+
+
+## Server: repairs the item `uid` in `peer`'s own gear for tokens, if it can be, they are at
+## the stall and have them.
+func server_repair(peer: int, uid: int) -> bool:
+	var missions := get_tree().get_first_node_in_group(&"missions_api")
+	var inventory := get_tree().get_first_node_in_group(&"inventory_api")
+	var why := ""
+	var offer := {}
+	if missions == null or inventory == null or not _near(_player_of(peer)):
+		why = "not at the stall"
+	else:
+		var item := str(inventory.call(&"item_of", peer, uid))
+		offer = appraise(item, inventory.call(&"data_of", uid)) if not item.is_empty() else {}
+		if (offer.get("mended", {}) as Dictionary).is_empty():
+			why = "nothing to repair"
+		elif int(missions.call(&"server_tokens_of", peer)) < int(offer["tokens"]):
+			why = "not enough tokens"
+	if not why.is_empty():
+		EventBus.publish(&"trader.refused", {"peer": peer, "uid": uid, "reason": why})
+		return false
+	missions.call(&"server_set_tokens", peer, int(missions.call(&"server_tokens_of", peer)) - int(offer["tokens"]))
+	inventory.call(&"server_set_item_data", peer, uid, offer["mended"])
+	EventBus.publish(&"trader.repaired", {"peer": peer, "item": offer["item"], "tokens": offer["tokens"]})
+	return true

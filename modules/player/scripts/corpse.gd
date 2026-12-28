@@ -193,6 +193,31 @@ func remove_limb(bones: Array[StringName], collapse_bone: StringName) -> void:
 		_collapsed.append(bone)
 
 
+## Swings the left arm, held across the chest to support the gun, outwards by `angle` radians
+## about the shoulder, and keeps it within `slack` degrees of there: free, the fall swings it
+## straight back.
+func open_support_arm(angle: float, slack: float) -> void:
+	var upper := simulator.get_node_or_null(^"UpperArm_L") as PhysicalBone3D if is_instance_valid(simulator) else null
+	if upper == null:
+		return
+	var chest := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("Chest"))
+	var shoulder := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("UpperArm_L")).origin
+	var turn := Transform3D(Basis(chest.basis.y.normalized(), angle), Vector3.ZERO)
+	var about := Transform3D(Basis.IDENTITY, shoulder) * turn * Transform3D(Basis.IDENTITY, -shoulder)
+	for bone_name: NodePath in [^"UpperArm_L", ^"LowerArm_L"]:
+		var physical := simulator.get_node_or_null(bone_name) as PhysicalBone3D
+		if physical != null:
+			physical.global_transform = about * physical.global_transform
+	for bone_name: NodePath in [^"UpperArm_L", ^"LowerArm_L"]:
+		var physical := simulator.get_node_or_null(bone_name) as PhysicalBone3D
+		if physical != null:
+			# A joint's limits are measured from the pose it was made in, so make it again.
+			physical.joint_type = PhysicalBone3D.JOINT_TYPE_NONE
+			physical.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
+			physical.set(&"joint_constraints/swing_span", slack)
+			physical.set(&"joint_constraints/twist_span", slack)
+
+
 ## Where the body lies now: the middle of its bones, wherever it has rolled. Read from the
 ## physics bodies while they simulate (the skeleton never sees them), from the skeleton once
 ## settled (the bodies are gone then).

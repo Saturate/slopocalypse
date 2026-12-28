@@ -1,7 +1,7 @@
 class_name GearPanel
 extends HBoxContainer
 ## One side of the gear screens: the equipment slots on the left (primary gun, sidearm,
-## rig, backpack), the grids on the right
+## helmet, armour, rig, backpack), the grids on the right
 ## (pockets, then the grids the worn rig and backpack open; a crate shows its one grid).
 ## Draws itself from an `InventoryGear`; the screen that owns it handles dragging and asks
 ## `target_at` what is under the mouse.
@@ -110,7 +110,7 @@ static func _slot_cells(slot: String) -> Vector2i:
 
 ## Guns first, then what you wear.
 static func _slot_rank(slot: String) -> int:
-	var order := ["primary", "secondary", "rig", "backpack"]
+	var order := ["primary", "secondary", "helmet", "armour", "rig", "backpack"]
 	return order.find(slot) if order.has(slot) else order.size()
 
 

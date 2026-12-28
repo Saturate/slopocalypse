@@ -3,6 +3,7 @@ extends Node3D
 ## open with too few tokens for the dearest goods. `-- --view=` picks what it shows:
 ## `hover` (a good's details, its tile lit), `guns` (the Guns tab, the details of a medkit
 ## you carry with what it sells for), `sell` (one of your items dragged over the goods),
+## `repair` (the details of the worn vest you wear, with what mending it costs),
 ## `drag` (a 30 round magazine dragged from the goods over your backpack). `--size=1600x900` resizes the window first.
 
 const WORLD := "res://modules/world/scenes/world.tscn"
@@ -11,7 +12,7 @@ const INVENTORY := "res://modules/inventory/inventory_module.gd"
 const MISSIONS := "res://modules/missions/missions_module.gd"
 const TRADER := "res://modules/trader/trader_module.gd"
 ## Loaded as in the game: they supply the pictures and numbers of guns, parts and sticks.
-const SUPPLIERS := ["res://modules/weapons/weapons_module.gd", "res://modules/glowsticks/glowsticks_module.gd"]
+const SUPPLIERS := ["res://modules/weapons/weapons_module.gd", "res://modules/glowsticks/glowsticks_module.gd", "res://modules/armour/armour_module.gd"]
 const OPEN_AT := 60
 ## A frame later the view is set up, so the screen has laid itself out.
 const VIEW_AT := OPEN_AT + 2
@@ -87,6 +88,14 @@ func _set_view(screen: TraderScreen) -> void:
 			screen.set_category("guns")
 			var medkit: Dictionary = _first(&"rig", "medkit")
 			screen.call(&"_move_to", _cell_centre(screen, "rig", medkit))
+		"repair":
+			var gear := get_tree().get_first_node_in_group(&"inventory_api")
+			gear.call(&"server_wear", 1, "armour", "armour_3", {"durability": 14.0, "most": 60.0})
+			gear.call(&"server_wear", 1, "helmet", "helmet_light")
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var vest: Control = (screen.get(&"_gear") as GearPanel).view_of({"slot": "armour"})
+			screen.call(&"_move_to", vest.get_global_rect().get_center())
 		"sell":
 			var item: Dictionary = _gear().items("backpack")[0]
 			screen.pick_mine({"grid": "backpack", "x": int(item["x"]), "y": int(item["y"])})

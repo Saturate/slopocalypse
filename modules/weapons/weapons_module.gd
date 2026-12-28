@@ -192,6 +192,8 @@ func _on_slot_changed(p: Dictionary) -> void:
 	if not multiplayer.is_server():
 		return
 	var slot := str(p.get("slot", ""))
+	if not WEAPON_SLOTS.has(slot):
+		return
 	var item := str(p.get("item", ""))
 	var build := build_of_item(item, p.get("data", {})) if GUN_ITEMS.has(item) else {}
 	Net.server_broadcast(&"weapons.build_changed", {"peer": int(p.get("peer", 0)), "slot": slot, "build": build})

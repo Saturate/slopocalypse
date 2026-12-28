@@ -233,21 +233,28 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _dragging.is_empty():
 		var hit := _hit((event as InputEventMouseMotion).global_position)
 		var placed := item_at(hit["theirs"], hit["place"]) if not hit.is_empty() else {}
-		_show_info(str(placed.get("item", "")))
+		_show_info(str(placed.get("item", "")), int(placed.get("uid", -1)))
 
 
 ## The line under the grids: the hovered item's name and, for guns, magazines and rounds,
-## its calibre. Worked out once per item hovered, not per mouse move.
-func _show_info(item: String) -> void:
-	if item == _info_item:
+## its calibre; for armour its class and wear (stats rows marked `brief`). Worked out once per
+## item hovered, not per mouse move.
+func _show_info(item: String, uid := -1) -> void:
+	var key := "%s#%d" % [item, uid]
+	if key == _info_item:
 		return
-	_info_item = item
+	_info_item = key
 	if item.is_empty():
 		_info.text = ""
 		return
 	var name_shown := str((inventory.call(&"item_info", item) as Dictionary).get("name", ""))
-	var calibre := str(inventory.call(&"calibre_shown", item))
-	_info.text = name_shown if calibre.is_empty() else "%s  ·  %s" % [name_shown, calibre]
+	var parts := PackedStringArray([name_shown])
+	for row: Dictionary in inventory.call(&"item_stats", item, inventory.call(&"data_of", uid)):
+		if str(row["label"]) == "Calibre":
+			parts.append(str(row["value"]))
+		elif bool(row.get("brief", false)):
+			parts.append("%s %s" % [row["label"], row["value"]])
+	_info.text = "  ·  ".join(parts)
 
 
 func _close_requested() -> void:

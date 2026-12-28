@@ -90,6 +90,8 @@ func test_armour_is_hollow_where_the_torso_goes() -> void:
 		# One piece: nothing hangs loose beside the vest on the ground or on an icon.
 		var pieces := _pieces(m)
 		assert_int(pieces).override_failure_message("%s is in %d pieces" % [VoxArmour.KINDS[kind], pieces]).is_equal(1)
+		# The stand-in drawn far off and in shadows (WornArmour) is built from bigger voxels.
+		assert_int(_pieces(VoxArmour.new().build({"kind": kind, "voxel": 0.03}))).override_failure_message("%s falls apart far off" % VoxArmour.KINDS[kind]).is_equal(1)
 
 
 func test_helmets_are_hollow_where_the_head_goes() -> void:

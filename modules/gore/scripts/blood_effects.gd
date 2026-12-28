@@ -132,7 +132,8 @@ func _process_tick(delta: float) -> void:
 
 
 func on_fired(p: Dictionary) -> void:
-	if spray == null or not blood_on():
+	# A round armour stopped draws no blood.
+	if spray == null or not blood_on() or int(p.get("armour", 0)) == 1:
 		return
 	var target: Variant = p.get("target")
 	if not is_instance_valid(target) or not target is Node3D or not _bleeds(target as Node):

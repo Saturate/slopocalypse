@@ -1,5 +1,5 @@
 extends GdUnitTestSuite
-## Headshots: a guard hit in the head dies on the spot (no helmets yet); a body shot does
+## Headshots: a guard hit in the head dies on the spot (unless a helmet stops it, see modules/armour); a body shot does
 ## the gun's damage. Between players a headshot only multiplies the damage.
 
 const PLAYER := "res://modules/player/scenes/player.tscn"

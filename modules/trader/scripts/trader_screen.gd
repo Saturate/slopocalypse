@@ -382,11 +382,17 @@ func _end_drag() -> void:
 func detail_of(item: String, selling: bool, uid := -1) -> Dictionary:
 	var inventory := _inventory()
 	var info: Dictionary = inventory.call(&"item_info", item) if inventory != null else {}
-	var stats: Array = inventory.call(&"item_stats", item) if inventory != null else []
+	var stats: Array = inventory.call(&"item_stats", item, inventory.call(&"data_of", uid)) if inventory != null else []
 	var price := int(trader.call(&"sell_price" if selling else &"price_of", item))
 	if selling and uid >= 0 and inventory != null:
-		price = int(trader.call(&"sell_value", item, int(inventory.call(&"count_of", uid)))) + int(trader.call(&"rounds_value", inventory.call(&"rounds_of", uid)))
+		price = _worth(item, uid)
+	var repair := {}
+	if selling and uid >= 0 and inventory != null:
+		var offer: Dictionary = trader.call(&"appraise", item, inventory.call(&"data_of", uid))
+		if not (offer["mended"] as Dictionary).is_empty():
+			repair = {"tokens": int(offer["tokens"]), "most": int(offer["mended"]["most"])}
 	return {
+		"repair": repair,
 		"item": item,
 		"uid": uid,
 		"name": str(info.get("name", item)),
@@ -424,6 +430,10 @@ func _fill_detail() -> void:
 	for row: Dictionary in _detail["stats"]:
 		_stats.add_child(_label(str(row["label"]), 17, DIM))
 		_stats.add_child(_label(str(row["value"]), 17, TEXT))
+	var repair: Dictionary = _detail.get("repair", {})
+	if not repair.is_empty():
+		_stats.add_child(_label("Repair (R)", 17, DIM))
+		_stats.add_child(_label(("%d tokens, up to %d" if tokens() >= int(repair["tokens"]) else "%d tokens (you have %d)") % [repair["tokens"], repair["most"] if tokens() >= int(repair["tokens"]) else tokens()], 17, TEXT if tokens() >= int(repair["tokens"]) else UiPalette.BAD))
 	var price := int(_detail["price"])
 	if bool(_detail["selling"]):
 		_price.text = "Trader pays %d tokens" % price
@@ -456,6 +466,24 @@ func _on_changed(p: Dictionary) -> void:
 	_place_bought()
 	if is_open():
 		_gear.refresh()
+		# What it says about one of your own changes with it (just repaired).
+		var shown := int(_detail.get("uid", -1))
+		if shown >= 0:
+			var still_mine := not str(_inventory().call(&"item_of", peer, shown)).is_empty()
+			_detail = {} if not still_mine else detail_of(str(_detail["item"]), bool(_detail["selling"]), int(_detail["uid"]))
+			_fill_detail()
+
+
+## Asks for a repair of your own item the details show; the line below says why not.
+func repair_shown() -> bool:
+	var repair: Dictionary = _detail.get("repair", {})
+	if repair.is_empty():
+		return false
+	if tokens() < int(repair["tokens"]):
+		say("Not enough tokens to repair it: %d needed." % int(repair["tokens"]), UiPalette.BAD)
+		return false
+	trader.call(&"request_repair", int(_detail["uid"]))
+	return true
 
 
 func _process(delta: float) -> void:
@@ -495,6 +523,8 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.is_pressed() and not event.is_echo():
 		if (event as InputEventKey).keycode == KEY_R and _drag.has("good"):
 			_drag_rotated = not _drag_rotated
+			get_viewport().set_input_as_handled()
+		elif (event as InputEventKey).keycode == KEY_R and _drag.is_empty() and repair_shown():
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
@@ -724,7 +754,7 @@ func _build_ui() -> void:
 	head.add_child(spacer)
 	_tokens = _label("", 20, TEXT)
 	head.add_child(_tokens)
-	col.add_child(_label("Click or drag a good to buy  ·  Drag your item onto the goods, right click or Ctrl+click it to sell  ·  Esc closes", 14, DIM))
+	col.add_child(_label("Click or drag a good to buy  ·  Drag your item onto the goods, right click or Ctrl+click it to sell  ·  R repairs worn armour  ·  Esc closes", 14, DIM))
 	var sides := HBoxContainer.new()
 	sides.add_theme_constant_override("separation", 28)
 	col.add_child(sides)
@@ -735,7 +765,7 @@ func _build_ui() -> void:
 	_gear = GearPanel.new()
 	_gear.inventory = _inventory()
 	_gear.gear_source = func() -> InventoryGear: return _inventory().call(&"grid_of", peer)
-	_gear.tag_for = func(placed: Dictionary) -> Array: return [_offer_of(str(placed["item"])), UiPalette.GOOD]
+	_gear.tag_for = func(placed: Dictionary) -> Array: return [_offer_for(placed), UiPalette.GOOD]
 	mine.add_child(_gear)
 	_build_goods(sides)
 	_build_detail(sides)
@@ -854,6 +884,25 @@ static func _tab_style(b: Button) -> StyleBox:
 	if style is SteelPlate:
 		(style as SteelPlate).fill = ACCENT
 	return style
+
+
+## What the trader pays for one of your own as it is: a stack by its rounds, a loaded magazine
+## with its rounds, a worn vest for less.
+func _worth(item: String, uid: int) -> int:
+	var inventory := _inventory()
+	var held := int(inventory.call(&"count_of", uid))
+	return int(trader.call(&"worn_value", item, held, inventory.call(&"data_of", uid))) + int(trader.call(&"rounds_value", inventory.call(&"rounds_of", uid)))
+
+
+func _offer_for(placed: Dictionary) -> String:
+	var item := str(placed["item"])
+	var data: Dictionary = _inventory().call(&"data_of", int(placed["uid"]))
+	if data.is_empty():
+		return _offer_of(item)
+	var key := "%s#%d" % [item, data.hash()]
+	if not _offers.has(key):
+		_offers[key] = str(_worth(item, int(placed["uid"])))
+	return _offers[key]
 
 
 func _offer_of(item: String) -> String:

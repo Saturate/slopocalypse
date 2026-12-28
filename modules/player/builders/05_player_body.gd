@@ -7,7 +7,7 @@ extends SceneTree
 ##
 ## Low poly, not cartoon: a head about an eighth of the height, long legs, a torso no
 ## wider than the shoulders, tapered faceted limbs and small bevels so edges stay crisp.
-## Gear (plate carrier, pouches, knee pads, headset) carries the soldier read.
+## Gear (chest rig, pouches, knee pads) carries the soldier read; armour is worn over it.
 ##
 ## Every part is weighted fully to one bone: rigid segments keep joints from smearing.
 ## Clips are generated from pose functions sampled over the cycle; grounded clips solve
@@ -25,7 +25,8 @@ const VEST := Color(0.4, 0.37, 0.28)
 const POUCH := Color(0.35, 0.32, 0.24)
 const STRAP := Color(0.13, 0.13, 0.12)
 const SKIN := Color(0.7, 0.54, 0.43)
-const HELMET := Color(0.32, 0.33, 0.27)
+const HAIR := Color(0.2, 0.14, 0.1)
+const CAP := Color(0.2, 0.21, 0.22)
 const GLOVE := Color(0.14, 0.13, 0.12)
 const BOOT := Color(0.21, 0.17, 0.13)
 const SOLE := Color(0.09, 0.09, 0.09)
@@ -161,16 +162,15 @@ func _build_mesh() -> void:
 	_weight(st, "Chest")
 	_box(st, "Chest", Vector3(0.36, 0.3, 0.23), 0.025, Vector3(0, 0.04, 0), SHIRT)
 	_box(st, "Chest", Vector3(0.38, 0.08, 0.19), 0.025, Vector3(0, 0.15, 0), SHIRT)
-	# Plate carrier: front and back plates, side panels, cummerbund, straps and pouches.
-	_box(st, "Chest", Vector3(0.3, 0.3, 0.05), 0.012, Vector3(0, 0.02, -0.135), VEST)
-	_box(st, "Chest", Vector3(0.26, 0.26, 0.022), 0.006, Vector3(0, 0.03, 0.123), VEST)
-	for x in [-0.17, 0.17]:
-		_box(st, "Chest", Vector3(0.04, 0.2, 0.2), 0.01, Vector3(x, -0.03, 0), VEST)
-		_box(st, "Chest", Vector3(0.05, 0.03, 0.26), 0.008, Vector3(x * 0.6, 0.17, 0), STRAP)
-	_box(st, "Chest", Vector3(0.35, 0.08, 0.27), 0.012, Vector3(0, -0.1, 0), VEST)
+	# A bare chest rig over the shirt: straps and pouches. Vests are worn on top (WornArmour), so
+	# nothing here may look like one.
+	for x in [-0.1, 0.1]:
+		_box(st, "Chest", Vector3(0.045, 0.03, 0.245), 0.008, Vector3(x, 0.185, 0), STRAP)
+		_box(st, "Chest", Vector3(0.045, 0.26, 0.012), 0.004, Vector3(x, 0.055, -0.119), STRAP)
+		_box(st, "Chest", Vector3(0.045, 0.26, 0.012), 0.004, Vector3(x, 0.055, 0.119), STRAP)
+	_box(st, "Chest", Vector3(0.372, 0.05, 0.242), 0.01, Vector3(0, -0.07, 0), VEST)
 	for x in [-0.085, 0.0, 0.085]:
-		_box(st, "Chest", Vector3(0.08, 0.14, 0.08), 0.01, Vector3(x, -0.07, -0.195), POUCH)
-	_box(st, "Chest", Vector3(0.2, 0.08, 0.04), 0.008, Vector3(0, 0.1, -0.175), POUCH)
+		_box(st, "Chest", Vector3(0.08, 0.14, 0.07), 0.01, Vector3(x, -0.07, -0.16), POUCH)
 	_box(st, "Chest", Vector3(0.2, 0.05, 0.2), 0.01, Vector3(0, 0.2, 0), SHIRT.darkened(0.1))
 	_tube(st, "Chest", 0.19, 0.29, 0.056, 0.05, SKIN)
 
@@ -179,13 +179,12 @@ func _build_mesh() -> void:
 	_box(st, "Head", Vector3(0.03, 0.045, 0.03), 0.006, Vector3(0, 0.07, -0.11), SKIN.darkened(0.12))
 	for x in [-0.036, 0.036]:
 		_box(st, "Head", Vector3(0.03, 0.014, 0.01), 0.002, Vector3(x, 0.095, -0.103), STRAP)
-	# Helmet sits close on the head, with a rim, a mount at the front and a headset under it.
-	_box(st, "Head", Vector3(0.21, 0.11, 0.24), 0.04, Vector3(0, 0.18, 0.005), HELMET)
-	_box(st, "Head", Vector3(0.22, 0.03, 0.25), 0.01, Vector3(0, 0.135, 0.005), HELMET.darkened(0.15))
-	_box(st, "Head", Vector3(0.045, 0.04, 0.02), 0.005, Vector3(0, 0.17, -0.125), STRAP)
-	for x in [-0.1, 0.1]:
-		_box(st, "Head", Vector3(0.04, 0.07, 0.07), 0.01, Vector3(x, 0.085, 0.01), STRAP)
-		_box(st, "Head", Vector3(0.012, 0.09, 0.012), 0.002, Vector3(x * 0.85, 0.03, -0.03), STRAP)
+	_box(st, "Head", Vector3(0.178, 0.1, 0.05), 0.012, Vector3(0, 0.115, 0.076), HAIR)
+	for x in [-0.083, 0.083]:
+		_box(st, "Head", Vector3(0.012, 0.06, 0.09), 0.003, Vector3(x, 0.125, 0.025), HAIR)
+	# A knit cap, close enough to the head to sit inside any helmet worn over it (WornArmour).
+	_box(st, "Head", Vector3(0.182, 0.075, 0.212), 0.03, Vector3(0, 0.183, -0.003), CAP)
+	_box(st, "Head", Vector3(0.19, 0.035, 0.22), 0.01, Vector3(0, 0.148, -0.003), CAP.darkened(0.2))
 
 	# The arms are their own mesh: in first person the player sees their own arms holding
 	# the rifle while the rest of the body only casts a shadow.
