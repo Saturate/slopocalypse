@@ -54,6 +54,23 @@ static func draw(canvas: CanvasItem, condition: StringName, centre: Vector2, siz
 		for point in shape:
 			points.append(centre + point * half)
 		canvas.draw_colored_polygon(points, colour)
+	for line in cuts(condition):
+		var points := PackedVector2Array()
+		for point in line:
+			points.append(centre + point * half)
+		canvas.draw_polyline(points, Color(PLATE, alpha), maxf(1.5, size * 0.085))
+
+
+## Lines drawn into the sign in the plate's colour: a face screwed up in pain. (A lightning bolt
+## means energy to most people, and energy has a sign of its own.)
+static func cuts(condition: StringName) -> Array[PackedVector2Array]:
+	if condition != PAIN:
+		return []
+	return [
+		PackedVector2Array([Vector2(-0.5, -0.38), Vector2(-0.16, -0.18), Vector2(-0.5, 0.02)]),
+		PackedVector2Array([Vector2(0.5, -0.38), Vector2(0.16, -0.18), Vector2(0.5, 0.02)]),
+		PackedVector2Array([Vector2(-0.42, 0.44), Vector2(-0.21, 0.28), Vector2(0.0, 0.44), Vector2(0.21, 0.28), Vector2(0.42, 0.44)]),
+	]
 
 
 ## The sign's outlines, in a square from -1 to 1 with y down.
@@ -66,7 +83,7 @@ static func shapes(condition: StringName) -> Array[PackedVector2Array]:
 		FRACTURE:
 			return _broken_bone()
 		PAIN:
-			return [PackedVector2Array([Vector2(0.18, -0.78), Vector2(-0.48, 0.1), Vector2(-0.06, 0.1), Vector2(-0.2, 0.78), Vector2(0.48, -0.16), Vector2(0.06, -0.16)])]
+			return [_circle(Vector2.ZERO, 0.78)]
 		LOW_ENERGY:
 			return _fork_and_knife()
 		LOW_HYDRATION:
@@ -86,27 +103,27 @@ static func _drop(middle: Vector2, scale: float) -> PackedVector2Array:
 static func _broken_bone() -> Array[PackedVector2Array]:
 	var out: Array[PackedVector2Array] = []
 	for side: float in [-1.0, 1.0]:
-		var turn := Transform2D(-PI / 4.0, Vector2(0.09, 0.09) * side)
-		var shaft := PackedVector2Array([Vector2(0.62, -0.13), Vector2(0.62, 0.13), Vector2(0.04, 0.13), Vector2(0.2, 0.0), Vector2(0.1, -0.13)])
+		var turn := Transform2D(-PI / 4.0, Vector2(0.1, 0.1) * side)
+		var shaft := PackedVector2Array([Vector2(0.56, -0.15), Vector2(0.56, 0.15), Vector2(0.05, 0.15), Vector2(0.2, 0.0), Vector2(0.08, -0.15)])
 		var half := PackedVector2Array()
 		for point in shaft:
 			half.append(turn * (point * side))
 		out.append(half)
 		for knob: float in [-0.17, 0.17]:
-			out.append(_circle(turn * (Vector2(0.7, knob) * side), 0.2))
+			out.append(_circle(turn * (Vector2(0.66, knob) * side), 0.2))
 	return out
 
 
 static func _fork_and_knife() -> Array[PackedVector2Array]:
 	var out: Array[PackedVector2Array] = [
-		_rect(-0.45, -0.1, -0.29, 0.76),
-		_rect(-0.61, -0.26, -0.13, -0.08),
+		_rect(-0.5, -0.1, -0.26, 0.8),
+		_rect(-0.72, -0.26, -0.04, -0.06),
 		# The knife: a broad blade curving to its point, on a thinner handle.
-		PackedVector2Array([Vector2(0.24, -0.76), Vector2(0.46, -0.6), Vector2(0.56, -0.3), Vector2(0.56, 0.12), Vector2(0.24, 0.12)]),
-		_rect(0.24, 0.12, 0.42, 0.76),
+		PackedVector2Array([Vector2(0.2, -0.8), Vector2(0.48, -0.62), Vector2(0.64, -0.3), Vector2(0.64, 0.12), Vector2(0.2, 0.12)]),
+		_rect(0.2, 0.12, 0.46, 0.8),
 	]
-	for x: float in [-0.61, -0.43, -0.25]:
-		out.append(_rect(x, -0.76, x + 0.12, -0.2))
+	for x: float in [-0.72, -0.46, -0.2]:
+		out.append(_rect(x, -0.8, x + 0.16, -0.2))
 	return out
 
 

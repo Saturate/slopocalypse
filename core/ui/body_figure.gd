@@ -93,9 +93,9 @@ static func _signs_at(part: StringName) -> Array[Vector2]:
 		HEAD:
 			return [Vector2(22, 12), Vector2.RIGHT]
 		CHEST:
-			return [Vector2(0, 50), Vector2.ZERO]
+			return [Vector2(0, 59), Vector2.ZERO]
 		STOMACH:
-			return [Vector2(0, 86), Vector2.ZERO]
+			return [Vector2(0, 94), Vector2.ZERO]
 		RIGHT_ARM:
 			return [Vector2(-50, 58), Vector2.DOWN]
 		LEFT_ARM:
@@ -122,14 +122,14 @@ func _draw() -> void:
 			for i in points.size():
 				draw_dashed_line(points[i], closed[i + 1], UiPalette.DIM, maxf(1.0, pixel), 4.0 * pixel)
 		else:
-			_draw_part(points, closed, clampf(float(how.get("left", 1.0)), 0.0, 1.0), pixel)
+			_draw_part(part, points, closed, clampf(float(how.get("left", 1.0)), 0.0, 1.0), pixel)
 		if part == lit:
 			draw_polyline(closed, LIT, maxf(2.0, 2.0 * pixel), true)
 	for part in PARTS:
 		_draw_signs(part, (state.get(part, {}) as Dictionary).get("conditions", []), to, pixel)
 
 
-func _draw_part(points: PackedVector2Array, closed: PackedVector2Array, left: float, pixel: float) -> void:
+func _draw_part(part: StringName, points: PackedVector2Array, closed: PackedVector2Array, left: float, pixel: float) -> void:
 	var box := Rect2(points[0], Vector2.ZERO)
 	for point in points:
 		box = box.expand(point)
@@ -140,8 +140,11 @@ func _draw_part(points: PackedVector2Array, closed: PackedVector2Array, left: fl
 		for piece in Geometry2D.intersect_polygons(points, filled):
 			draw_colored_polygon(piece, colour_for(left))
 	else:
+		var reach := maxf(minf(box.size.x, box.size.y) * 0.26, 7.0 * pixel)
 		var middle := box.get_center()
-		var reach := minf(box.size.x, box.size.y) * 0.32
+		if part == CHEST or part == STOMACH:
+			# High up, clear of the signs that stand low on the trunk.
+			middle.y = box.position.y + reach + 4.0 * pixel
 		for way: Vector2 in [Vector2(1, 1), Vector2(1, -1)]:
 			draw_line(middle - way * reach, middle + way * reach, UiPalette.BAD.lightened(0.25), 3.0 * pixel, true)
 	draw_polyline(closed, EDGE, maxf(1.0, 1.4 * pixel), true)

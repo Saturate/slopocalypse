@@ -2,7 +2,7 @@ class_name VoxMedical
 extends VoxGenerator
 ## Medical supplies as small voxel models (#572), for inventory icons and items lying on the
 ## ground: each stands on its bottom edge with its front towards -Z. They are told apart by
-## shape first, then colour: a roll, a looped strap, a torn-open sachet, a frame of slats, a
+## shape first, then colour: a roll, a looped strap, a torn-open sachet, bound boards, a
 ## card of tablets, an open tray of instruments and a red bag. Sizes are real-world metres.
 
 const KINDS: Array[String] = ["Bandage", "Tourniquet", "Hemostatic dressing", "Splint", "Painkillers", "Surgery kit", "First-aid kit"]
@@ -12,7 +12,7 @@ const RED := Color(0.72, 0.14, 0.12)
 const WHITE := Color(0.93, 0.92, 0.88)
 const BLACK := Color(0.12, 0.12, 0.13)
 ## Straps: light enough to read on a dark inventory tile.
-const WEBBING := Color(0.4, 0.42, 0.46)
+const WEBBING := Color(0.52, 0.55, 0.6)
 const ORANGE := Color(0.9, 0.42, 0.1)
 const FOIL := Color(0.68, 0.7, 0.74)
 const STEEL := Color(0.75, 0.77, 0.8)
@@ -105,31 +105,46 @@ func _tourniquet(m: VoxelModel, seed: int) -> void:
 	m.fill_box(middle + Vector3(-0.075, 0.058, -0.045), middle + Vector3(0.075, 0.074, -0.028), ORANGE, 0.0, seed)
 
 
-## A flat foil sachet with a torn corner, a red drop on it and gauze coming out of the top.
+## A flat foil sachet torn open, a red drop on it and gauze folded out over the front.
 func _hemostatic(m: VoxelModel, seed: int) -> void:
 	m.fill_box(Vector3(-0.055, 0.0, -0.012), Vector3(0.055, 0.13, 0.012), GREEN, 0.04, seed)
-	for y: float in [0.0, 0.12]:
+	for y: float in [0.0, 0.106]:
 		m.fill_box(Vector3(-0.055, y, -0.014), Vector3(0.055, y + 0.01, 0.014), FOIL, 0.02, seed)
-	m.carve_box(Vector3(0.02, 0.108, -0.03), Vector3(0.06, 0.14, 0.03))
-	m.fill_box(Vector3(0.016, 0.095, -0.008), Vector3(0.05, 0.15, 0.008), GAUZE, 0.05, seed)
-	m.fill_box(Vector3(0.026, 0.14, -0.008), Vector3(0.066, 0.158, 0.008), GAUZE, 0.05, seed)
+	# Torn right across the top, with the gauze drawn out and hanging over the front.
+	m.carve_box(Vector3(-0.07, 0.118, -0.03), Vector3(0.07, 0.14, 0.03))
+	m.fill_box(Vector3(-0.044, 0.1, -0.01), Vector3(0.044, 0.138, 0.01), GAUZE, 0.05, seed)
+	m.fill_box(Vector3(-0.044, 0.126, -0.028), Vector3(0.012, 0.138, 0.0), GAUZE, 0.05, seed)
+	m.fill_box(Vector3(-0.044, 0.07, -0.028), Vector3(0.012, 0.138, -0.018), GAUZE, 0.05, seed)
+	for y: float in [0.084, 0.1, 0.116]:
+		m.fill_box(Vector3(-0.044, y, -0.029), Vector3(0.012, y + 0.004, -0.027), GAUZE.darkened(0.25), 0.0, seed)
 	# A white panel with a drop: this one is for blood.
-	m.fill_box(Vector3(-0.036, 0.022, -0.016), Vector3(0.036, 0.098, -0.012), WHITE, 0.0, seed)
-	var drop := Vector3(0.0, 0.048, -0.016)
+	m.fill_box(Vector3(-0.036, 0.012, -0.016), Vector3(0.036, 0.068, -0.012), WHITE, 0.0, seed)
+	var drop := Vector3(0.0, 0.034, -0.016)
 	for i in 12:
 		var up := i / 11.0
 		var half := 0.02 * (sqrt(maxf(0.0, 1.0 - pow(1.0 - up * 2.6, 2.0))) if up < 0.385 else 1.0 - (up - 0.385) / 0.615)
-		m.fill_box(drop + Vector3(-half - 0.002, -0.02 + up * 0.056, -0.004), drop + Vector3(half + 0.002, -0.015 + up * 0.056, 0.0), RED, 0.0, seed)
+		m.fill_box(drop + Vector3(-half - 0.002, -0.02 + up * 0.046, -0.004), drop + Vector3(half + 0.002, -0.015 + up * 0.046, 0.0), RED, 0.0, seed)
 
 
-## Two padded boards side by side, tied together by three straps.
+## Two broad padded boards bound together with gauze: wide uneven wraps with a knot, so it never
+## reads as a ladder.
 func _splint(m: VoxelModel, seed: int) -> void:
-	for x: float in [-0.052, 0.018]:
-		m.fill_box(Vector3(x, 0.0, -0.01), Vector3(x + 0.034, 0.28, 0.01), ORANGE, 0.05, seed)
-		m.fill_box(Vector3(x + 0.005, 0.01, -0.014), Vector3(x + 0.029, 0.27, -0.01), ORANGE.lightened(0.25), 0.03, seed)
-	for y: float in [0.035, 0.13, 0.225]:
-		m.fill_box(Vector3(-0.062, y, -0.02), Vector3(0.062, y + 0.022, 0.016), WEBBING, 0.03, seed)
-		m.fill_box(Vector3(-0.012, y - 0.003, -0.026), Vector3(0.012, y + 0.025, -0.02), STEEL, 0.0, seed)
+	for board: Array in [[-0.056, 0.0, 0.25], [0.004, 0.03, 0.285]]:
+		var x: float = board[0]
+		m.fill_box(Vector3(x, board[1], -0.012), Vector3(x + 0.052, board[2], 0.012), ORANGE, 0.05, seed)
+		m.fill_box(Vector3(x + 0.008, float(board[1]) + 0.01, -0.017), Vector3(x + 0.044, float(board[2]) - 0.01, -0.012), ORANGE.lightened(0.25), 0.03, seed)
+	for wrap: Array in [[0.045, 0.05], [0.165, 0.065]]:
+		var y: float = wrap[0]
+		var height: float = wrap[1]
+		m.fill_box(Vector3(-0.064, y, -0.024), Vector3(0.064, y + height, 0.02), GAUZE, 0.05, seed + 1)
+		# The turns of the bandage, slanting across the wrap.
+		for turn in 2:
+			for step in 8:
+				var x := -0.064 + step * 0.016
+				var at := y + height * (0.2 + turn * 0.4) + step * 0.0016
+				m.fill_box(Vector3(x, at, -0.025), Vector3(x + 0.016, at + 0.004, -0.024), GAUZE.darkened(0.35), 0.0, seed)
+	m.fill_box(Vector3(0.012, 0.18, -0.036), Vector3(0.036, 0.202, -0.024), GAUZE.darkened(0.12), 0.0, seed)
+	m.fill_box(Vector3(0.03, 0.155, -0.032), Vector3(0.042, 0.186, -0.024), GAUZE.darkened(0.12), 0.0, seed)
 
 
 ## A card of tablets, two rows of four, one already pushed out.

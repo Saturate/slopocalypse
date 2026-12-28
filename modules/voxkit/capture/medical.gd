@@ -66,7 +66,7 @@ func _draw_panel() -> void:
 	_panel.add_child(back)
 	var icons := ItemIcons.new()
 	add_child(icons)
-	var cells: Dictionary[String, Vector2i] = {"splint": Vector2i(1, 2), "surgery_kit": Vector2i(2, 2), "first_aid": Vector2i(2, 2), "limb_arm": Vector2i(1, 2), "limb_leg": Vector2i(1, 2)}
+	var cells: Dictionary[String, Vector2i] = {"splint": Vector2i(1, 2), "surgery_kit": Vector2i(2, 2), "first_aid": Vector2i(2, 2), "limb_arm": Vector2i(1, 2), "limb_leg": Vector2i(2, 2)}
 	icons.model_for = func(item: String) -> Node3D:
 		var mesh := MeshInstance3D.new()
 		var limb := VoxLimb.kind_of(item)

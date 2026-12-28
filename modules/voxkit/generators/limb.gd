@@ -9,9 +9,9 @@ const MODELS: Array[String] = ["limb_arm", "limb_leg"]
 const SLEEVE := Color(0.3, 0.32, 0.25)
 const TROUSER := Color(0.31, 0.33, 0.27)
 const GLOVE := Color(0.14, 0.13, 0.12)
-const BOOT := Color(0.21, 0.17, 0.13)
+const BOOT := Color(0.15, 0.115, 0.085)
 const SOLE := Color(0.09, 0.09, 0.09)
-const PAD := Color(0.2, 0.21, 0.18)
+const SKIN := Color(0.7, 0.54, 0.43)
 const FLESH := Color(0.55, 0.08, 0.07)
 const SOAKED := Color(0.32, 0.06, 0.05)
 const BONE := Color(0.9, 0.86, 0.74)
@@ -52,13 +52,13 @@ func build(values: Dictionary) -> VoxelModel:
 
 
 func _arm(m: VoxelModel, seed: int, cloth: Color) -> void:
-	# A slack hand: a palm, four curled fingers and a thumb.
-	m.fill_box(Vector3(-0.042, 0.045, -0.024), Vector3(0.042, 0.11, 0.024), GLOVE, 0.05, seed)
+	# A slack hand in a fingerless glove: bare fingers a little apart, and a thumb.
+	m.fill_box(Vector3(-0.044, 0.06, -0.024), Vector3(0.044, 0.11, 0.024), GLOVE.lightened(0.1), 0.05, seed)
 	for i in 4:
-		var x := -0.042 + i * 0.0215
-		var reach := [0.012, 0.0, 0.004, 0.018][i] as float
-		m.fill_box(Vector3(x, reach, -0.03), Vector3(x + 0.017, 0.05, -0.004), GLOVE.lightened(0.05), 0.04, seed + i)
-	m.fill_box(Vector3(0.042, 0.05, -0.034), Vector3(0.062, 0.095, -0.01), GLOVE.lightened(0.05), 0.04, seed)
+		var x := -0.044 + i * 0.024
+		var reach := [0.014, 0.0, 0.004, 0.02][i] as float
+		m.fill_box(Vector3(x, reach, -0.018), Vector3(x + 0.016, 0.062, 0.006), SKIN, 0.04, seed + i)
+	m.fill_box(Vector3(0.044, 0.045, -0.03), Vector3(0.062, 0.09, -0.008), SKIN, 0.04, seed)
 	m.fill_capsule(Vector3(0.0, 0.13, 0.0), Vector3(0.0, 0.31, 0.0), 0.04, 0.05, cloth, 0.07, seed)
 	m.fill_box(Vector3(-0.045, 0.1, -0.045), Vector3(0.045, 0.125, 0.045), cloth.darkened(0.25), 0.04, seed)
 	_stump(m, 0.31, 0.046, seed)
@@ -71,7 +71,6 @@ func _leg(m: VoxelModel, seed: int, cloth: Color) -> void:
 	for y: float in [0.075, 0.1, 0.125]:
 		m.fill_box(Vector3(-0.02, y, -0.062), Vector3(0.02, y + 0.008, -0.05), SOLE, 0.0, seed)
 	m.fill_capsule(Vector3(0.0, 0.17, 0.005), Vector3(0.0, 0.36, 0.005), 0.05, 0.066, cloth, 0.07, seed)
-	m.fill_box(Vector3(-0.045, 0.3, -0.082), Vector3(0.045, 0.37, -0.05), PAD, 0.05, seed)
 	_stump(m, 0.37, 0.062, seed)
 
 
