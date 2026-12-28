@@ -30,6 +30,20 @@ const GRIP_HOLD := 0.5
 const REACH_CLEAR := 0.08
 ## How quickly the body turns to face the ladder and back, per second.
 const TURN_RATE := 10.0
+## Crawling: the body lies forward by this (radians) with its feet this far back and up from
+## where it stands, so the head stays by the eye; the back bends up again to aim. The legs drag
+## at this share of a walk's swing.
+const CRAWL_TILT := deg_to_rad(-78.0)
+const CRAWL_BACK := Vector3(0.0, 0.2, 1.5)
+const CRAWL_STRIDE := 0.5
+## Limb that is off -> the bones it takes with it, the cut first, and the bone left above it.
+const LIMB_BONES := {
+	&"left_arm": [&"LowerArm_L", &"Hand_L", &"UpperArm_L"],
+	&"right_arm": [&"LowerArm_R", &"Hand_R", &"UpperArm_R"],
+	&"left_leg": [&"LowerLeg_L", &"UpperLeg_L"],
+	&"right_leg": [&"LowerLeg_R", &"UpperLeg_R"],
+}
+const STUMP_RED := Color(0.42, 0.05, 0.04)
 ## The held gun's turn on its socket while climbing (radians, Euler): muzzle down and across
 ## the body, so it hangs clear of the rungs while both hands are on the rails.
 const SLUNG := Vector3(-1.2, 0.35, 0.0)
@@ -66,6 +80,9 @@ var _crouch := 0.0
 var _air := 0.0
 var _slide := 0.0
 var _climb := 0.0
+var _crawl := 0.0
+## Limb -> the stump drawn where it came off.
+var _stumps: Dictionary[StringName, Node3D] = {}
 ## How far through the climb cycle the body is (whole cycles count up the ladder).
 var _climb_phase := 0.0
 ## The body's height when last posed. A body posed less often climbs by how far it rose since,
@@ -173,7 +190,13 @@ func _process_tick(delta: float) -> void:
 	var sliding := player.is_sliding()
 	var traversing := player.mode == PlayerController.Mode.MANTLE or player.mode == PlayerController.Mode.VAULT
 	var on_ladder := player.climbing
-	_crouch = lerpf(_crouch, 1.0 if player.intent().crouch else 0.0, blend)
+	var crawling := player.limits.crawling
+	_crouch = lerpf(_crouch, 1.0 if player.intent().crouch and not crawling else 0.0, blend)
+	if player.limits.missing.size() != _stumps.size():
+		_show_missing_limbs()
+	_crawl = lerpf(_crawl, 1.0 if crawling else 0.0, blend)
+	_body.rotation.x = CRAWL_TILT * _crawl
+	_body.position = CRAWL_BACK * _crawl
 	_air = lerpf(_air, 1.0 if player.airborne() or traversing else 0.0, blend)
 	_slide = lerpf(_slide, 1.0 if sliding else 0.0, blend)
 	_climb = lerpf(_climb, 1.0 if on_ladder else 0.0, blend)
@@ -185,19 +208,49 @@ func _process_tick(delta: float) -> void:
 	_face_ladder(delta)
 	if _socket != null:
 		_socket.rotation = _socket.rotation.lerp(SLUNG if on_ladder else Vector3.ZERO, blend)
-	_tree.set(&"parameters/loco/blend_position", speed)
+	_tree.set(&"parameters/loco/blend_position", speed * lerpf(1.0, CRAWL_STRIDE, _crawl))
 	_tree.set(&"parameters/crouch_loco/blend_position", speed)
 	_tree.set(&"parameters/crouch/blend_amount", _crouch)
 	_tree.set(&"parameters/air/blend_amount", _air)
 	_tree.set(&"parameters/slide/blend_amount", _slide)
 	var pitch: float = _aim.get(&"pitch")
 	# On a ladder the body faces the rungs whatever the view does.
-	var aim_pitch := 0.0 if on_ladder else _head.rotation.x
+	var aim_pitch := 0.0 if on_ladder else _head.rotation.x - CRAWL_TILT * _crawl
 	_aim.set(&"pitch", lerpf(pitch, aim_pitch, 1.0 - exp(-AIM_RATE * delta)))
 	# The body rolls further than the camera so the visible head ends up where the eye went.
 	_aim.set(&"lean", player.lean_amount() * deg_to_rad(float(player.config.get("lean_body_degrees", 0.0))))
 	_update_ads(delta)
 	_update_hands()
+
+
+## Hides the limbs that are off, with a stump over each cut. Every part of the body is weighted
+## to one bone, and no clip scales bones, so shrinking the bone hides exactly that part.
+func _show_missing_limbs() -> void:
+	for limb: StringName in LIMB_BONES:
+		var off := limb in player.limits.missing
+		if off == _stumps.has(limb):
+			continue
+		var bones: Array = LIMB_BONES[limb]
+		for bone: StringName in bones.slice(0, -1):
+			_skeleton.set_bone_pose_scale(_skeleton.find_bone(bone), Vector3.ONE * (0.001 if off else 1.0))
+		if not off:
+			_stumps[limb].queue_free()
+			_stumps.erase(limb)
+			continue
+		var holder := BoneAttachment3D.new()
+		holder.bone_name = bones[-1]
+		var stump := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.12, 0.05, 0.12) if limb.ends_with("leg") else Vector3(0.085, 0.05, 0.085)
+		var red := StandardMaterial3D.new()
+		red.albedo_color = STUMP_RED
+		red.roughness = 0.6
+		mesh.material = red
+		stump.mesh = mesh
+		stump.position = _skeleton.get_bone_rest(_skeleton.find_bone(bones[0])).origin
+		holder.add_child(stump)
+		_skeleton.add_child(holder)
+		_stumps[limb] = holder
 
 
 ## Eases into and out of aiming over `ads_seconds`, and tells the aim modifier where the

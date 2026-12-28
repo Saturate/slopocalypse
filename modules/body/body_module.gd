@@ -19,8 +19,8 @@ var _told: Dictionary[PlayerController, Dictionary] = {}
 var _tell_left := 0.0
 ## Client: my own body as the server last sent it; empty until then.
 var _mine: Dictionary = {}
-## Client: peer or soldier id -> true for everyone who can only crawl.
-var _crawling: Dictionary[int, bool] = {}
+## Peer or soldier id -> the limbs that are off, for everyone who has lost any.
+var _missing: Dictionary[int, Array] = {}
 
 
 func _ready() -> void:
@@ -31,13 +31,13 @@ func _ready() -> void:
 	config = data
 	add_to_group(&"body_api")
 	EventBus.subscribe(&"player.spawned", _on_player_spawned)
-	EventBus.subscribe(&"body.crawling", _on_crawling)
+	EventBus.subscribe(&"body.limbs", _on_limbs)
 	Net.peer_joined.connect(_on_peer_joined)
 
 
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"player.spawned", _on_player_spawned)
-	EventBus.unsubscribe(&"body.crawling", _on_crawling)
+	EventBus.unsubscribe(&"body.limbs", _on_limbs)
 	if Net.peer_joined.is_connected(_on_peer_joined):
 		Net.peer_joined.disconnect(_on_peer_joined)
 
@@ -52,7 +52,8 @@ func _on_player_spawned(p: Dictionary) -> void:
 	if health == null:
 		return
 	if not multiplayer.is_server():
-		player.limits.crawling = _crawling.get(int(player.get_meta(&"peer_id", 0)), false)
+		var id := int(player.get_meta(&"peer_id", 0))
+		_show_limbs(player, _missing.get(id, []))
 		return
 	var model := BodyModel.new(player, config, health.max_health / 100.0, _rng)
 	health.model = model
@@ -63,7 +64,8 @@ func _on_player_spawned(p: Dictionary) -> void:
 	player.tree_exiting.connect(func() -> void:
 		_models.erase(player)
 		_falling.erase(player)
-		_told.erase(player))
+		_told.erase(player)
+		_missing.erase(int(player.get_meta(&"peer_id", 1))))
 
 
 func _physics_process(delta: float) -> void:
@@ -92,19 +94,18 @@ func _physics_process(delta: float) -> void:
 
 
 ## Server: puts the body's state to work on `player`, and tells the owner all of it and everyone
-## who can only crawl, when it changed.
+## which limbs are off, when it changed.
 func _tell(player: PlayerController, model: BodyModel) -> void:
 	var fields := BodyRules.shown_fields(model.body)
 	var before: Dictionary = _told.get(player, {})
 	if fields == before:
 		return
 	_told[player] = fields
-	var crawled := player.limits.crawling
 	apply_effects(player, BodyRules.effects(model.body, config))
 	var peer := int(player.get_meta(&"peer_id", 1))
-	if player.limits.crawling != crawled:
-		_crawling[peer] = player.limits.crawling
-		Net.server_broadcast(&"body.crawling", {"peer": peer, "crawling": player.limits.crawling})
+	var missing := BodyRules.missing(model.body)
+	if missing != player.limits.missing:
+		Net.server_broadcast(&"body.limbs", {"peer": peer, "missing": missing})
 	if peer == multiplayer.get_unique_id():
 		_mine = model.body
 		EventBus.publish(&"body.changed", {"player": player, "body": _mine})
@@ -124,24 +125,33 @@ func _receive_body(fields: Dictionary) -> void:
 	EventBus.publish(&"body.changed", {"player": player, "body": _mine})
 
 
-## Everywhere: someone else can only crawl now, or can stand again.
-func _on_crawling(p: Dictionary) -> void:
+## Everywhere: the limbs someone is without changed.
+func _on_limbs(p: Dictionary) -> void:
 	var peer := int(p["peer"])
-	_crawling[peer] = bool(p["crawling"])
+	var missing: Array = p["missing"]
+	if missing.is_empty():
+		_missing.erase(peer)
+	else:
+		_missing[peer] = missing
 	var player := _player_of(peer)
 	if player != null:
-		player.limits.crawling = _crawling[peer]
+		_show_limbs(player, missing)
+
+
+static func _show_limbs(player: PlayerController, missing: Array) -> void:
+	player.limits.missing.assign(missing)
+	player.limits.crawling = BodyRules.LEGS.any(func(leg: String) -> bool: return StringName(leg) in player.limits.missing)
 
 
 func _on_peer_joined(peer: int) -> void:
-	if multiplayer.is_server():
-		_catch_up.rpc_id(peer, _crawling)
+	if multiplayer.is_server() and not _missing.is_empty():
+		_catch_up.rpc_id(peer, _missing)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _catch_up(crawling: Dictionary) -> void:
-	for peer: int in crawling:
-		_on_crawling({"peer": peer, "crawling": crawling[peer]})
+func _catch_up(everyone: Dictionary) -> void:
+	for peer: int in everyone:
+		_on_limbs({"peer": peer, "missing": everyone[peer]})
 
 
 ## My own body on this instance (BodyRules), for the screens; empty while it is unknown.

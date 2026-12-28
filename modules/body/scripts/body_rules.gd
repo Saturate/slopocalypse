@@ -180,6 +180,15 @@ static func in_pain(body: Dictionary) -> bool:
 	return false
 
 
+## The limbs that are off.
+static func missing(body: Dictionary) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for limb: String in ARMS + LEGS:
+		if bool(body["parts"][limb]["gone"]):
+			out.append(StringName(limb))
+	return out
+
+
 ## Whether `part` does its job: not destroyed, severed or tied off.
 static func works(body: Dictionary, part: String) -> bool:
 	var state: Dictionary = body["parts"][part]

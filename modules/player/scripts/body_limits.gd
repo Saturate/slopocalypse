@@ -13,5 +13,7 @@ var crawling := false
 var spread := 1.0
 ## How many times longer reloading and loading magazines take.
 var handling := 1.0
+## Limbs that are off (BodyZones names), for the drawn body.
+var missing: Array[StringName] = []
 ## Only a sidearm can be held.
 var one_handed := false

@@ -16,6 +16,7 @@ const RAGDOLL_CONFIG := "res://modules/player/data/ragdoll.json"
 const REQUIRED := {
 	"stand_centre": TYPE_ARRAY,
 	"crouch_centre": TYPE_ARRAY,
+	"crawl_centre": TYPE_ARRAY,
 	"aim_offset": TYPE_ARRAY,
 	"lean_radius": TYPE_FLOAT,
 	"pitch_radius": TYPE_FLOAT,
@@ -51,7 +52,8 @@ static func transform_of(body: Node3D) -> Transform3D:
 		aim = controller.aim_amount()
 		var head := controller.get_node_or_null(^"Head") as Node3D
 		pitch = head.rotation.x if head != null and not controller.climbing else 0.0
-	var centre := _vec(_cfg["stand_centre"]).lerp(_vec(_cfg["crouch_centre"]), crouch)
+	var low := "crawl_centre" if controller != null and controller.limits.crawling else "crouch_centre"
+	var centre := _vec(_cfg["stand_centre"]).lerp(_vec(_cfg[low]), crouch)
 	centre += _vec(_cfg["aim_offset"]) * aim
 	# Looking up tips the head back (+Z, the body faces -Z) about a point below it.
 	var tip := Basis(Vector3.RIGHT, pitch * float(_cfg["pitch_share"]))
