@@ -8,8 +8,14 @@ const SIGN_GAP := 6.0
 ## Right of the health bar.
 const LEFT := HudLayout.MARGIN.x + 214.0
 const BAR := Vector2(260, 6)
+## From the middle of the screen: over the crosshair, clear of the gun and the prompts.
+const LINE_Y := -190.0
+const PLATE_PAD := Vector2(16, 8)
 const REFUSED_SECONDS := 2.0
 const MARKER := 24.0
+## Metres over the capsule; a crawler's head is lower than their capsule.
+const MARKER_STANDING := 0.45
+const MARKER_LYING := 0.1
 const MARKER_RANGE := 60.0
 const PAIN_ALPHA := 0.55
 const FADE_RATE := 3.0
@@ -39,8 +45,8 @@ func _ready() -> void:
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_line.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	_line.anchor_right = 1.0
-	_line.offset_top = 200.0
-	_line.offset_bottom = 226.0
+	_line.offset_top = LINE_Y
+	_line.offset_bottom = LINE_Y + 26.0
 	_canvas.add_child(_line)
 	var fade := Gradient.new()
 	fade.set_color(0, Color(0.0, 0.0, 0.0, 0.0))
@@ -56,6 +62,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"body.treating", _on_treating)
+	PromptStack.of(get_tree()).clear_line(&"treat")
 
 
 func _on_treating(news: Dictionary) -> void:
@@ -67,8 +74,9 @@ func _on_treating(news: Dictionary) -> void:
 		_left = float(news["seconds"])
 		var part: String = BodyScreen.NAMES[str(news["part"])]
 		var me := int(player.get_meta(&"peer_id", 1))
-		var whose := part.to_lower()
-		if int(news.get("patient", me)) == me and int(news["medic"]) != me:
+		var patient := int(news.get("patient", me))
+		var whose := ("your %s  ·  keep still" if patient == me else str(module.call(&"name_of", patient)).replace("%", "") + "'s %s  ·  keep still") % part.to_lower()
+		if patient == me and int(news["medic"]) != me:
 			whose = "%s is treating your %s" % [module.call(&"name_of", int(news["medic"])), part.to_lower()]
 		_line.text = "%s: %s" % [_item_name(str(news["item"])), whose]
 		_line_left = INF
@@ -97,6 +105,11 @@ func _process(delta: float) -> void:
 	_left = maxf(0.0, _left - delta)
 	_line_left -= delta
 	_line.visible = _line_left > 0.0 and not _dead()
+	var mate: int = module.call(&"hurt_in_reach") if _treating.is_empty() and not _dead() else 0
+	if mate != 0:
+		PromptStack.of(get_tree()).set_line(&"treat", &"inventory", "Treat %s" % module.call(&"name_of", mate), 1)
+	else:
+		PromptStack.of(get_tree()).clear_line(&"treat")
 	_canvas.queue_redraw()
 	Prof.stop(&"body/hud:frame", prof)
 
@@ -118,7 +131,10 @@ func _draw() -> void:
 			ConditionIcons.draw(_canvas, sign, at, SIGN)
 			at.x += SIGN + SIGN_GAP
 	if not _treating.is_empty():
-		var bar := Rect2(Vector2(size.x * 0.5 - BAR.x * 0.5, size.y * 0.5 + 232.0), BAR)
+		var bar := Rect2(Vector2(size.x * 0.5 - BAR.x * 0.5, size.y * 0.5 + LINE_Y + 32.0), BAR)
+		var plate := Rect2(bar.position - Vector2(0, 32), Vector2(BAR.x, BAR.y + 32))
+		var wide := maxf(0.0, _line.get_minimum_size().x - BAR.x) * 0.5
+		_canvas.draw_rect(plate.grow_individual(PLATE_PAD.x + wide, PLATE_PAD.y, PLATE_PAD.x + wide, PLATE_PAD.y), ConditionIcons.PLATE)
 		_canvas.draw_rect(bar.grow(1.0), Color(0, 0, 0, 0.5))
 		_canvas.draw_rect(Rect2(bar.position, Vector2(BAR.x * (1.0 - _left / float(_treating["seconds"])), BAR.y)), UiPalette.ACCENT)
 	_draw_teammates()
@@ -133,7 +149,7 @@ func _draw_teammates() -> void:
 		if mate == null or mate == player or bool(mate.get_meta(&"dead", false)):
 			continue
 		var body: Dictionary = module.call(&"body_of", int(mate.get_meta(&"peer_id", 0)))
-		var above := mate.global_position + Vector3.UP * (mate.height() + 0.65)
+		var above := mate.global_position + Vector3.UP * (mate.height() + (MARKER_LYING if mate.limits.crawling else MARKER_STANDING))
 		if body.is_empty() or camera.is_position_behind(above) or camera.global_position.distance_to(above) > MARKER_RANGE:
 			continue
 		var signs := BodyScreen.all_signs(body)

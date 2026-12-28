@@ -786,7 +786,7 @@
       "about": "A surgery kit can put it back on its owner while it is fresh."
     },
     "limb_arm_soldier": {
-      "name": "Soldier's arm",
+      "name": "Severed arm",
       "short": "Arm",
       "size": [
         1,
@@ -808,7 +808,7 @@
       "about": "A surgery kit can put it back on its owner while it is fresh."
     },
     "limb_leg_soldier": {
-      "name": "Soldier's leg",
+      "name": "Severed leg",
       "short": "Leg",
       "size": [
         1,

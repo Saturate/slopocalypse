@@ -206,6 +206,16 @@ static func in_pain(body: Dictionary) -> bool:
 	return false
 
 
+## Whether time changes this body: bleeding, fading pain, painkillers wearing off.
+static func restless(body: Dictionary) -> bool:
+	if float(body["painkillers"]) > 0.0:
+		return true
+	for part: String in body["parts"]:
+		if int(body["parts"][part]["bleeding"]) != Bleeding.NONE or float(body["parts"][part]["pain"]) > 0.0:
+			return true
+	return false
+
+
 ## The limbs that are off.
 static func missing(body: Dictionary) -> Array[StringName]:
 	var out: Array[StringName] = []

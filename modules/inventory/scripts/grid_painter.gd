@@ -26,6 +26,9 @@ static func draw_tile(canvas: Control, inventory: Node, placed: Dictionary, at: 
 	if icon != null:
 		_draw_icon(canvas, icon, rect, bool(placed.get("rotated", false)), alpha)
 	canvas.draw_rect(rect, Color(colour, alpha), false, 1.5)
+	# One cell is too small for a medical item's picture and its name; the picture says more.
+	if icon != null and w == 1 and h == 1 and str(info.get("kind", "")) == "med":
+		return
 	# Tiles carry the short name, top left, small over the picture; the full name on hover.
 	var label := str(info.get("short", info.get("name", item)))
 	canvas.draw_string(canvas.get_theme_default_font(), rect.position + Vector2(4, 14), label, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 6, 14, Color(TEXT, alpha * 0.9))

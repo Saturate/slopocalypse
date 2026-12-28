@@ -896,6 +896,11 @@ func server_clear_spoiled(now: float) -> void:
 			child.queue_free()
 
 
+## Whether `model` (an item's `model`) is one this module makes itself.
+static func has_own_model(model: String) -> bool:
+	return VoxGear.kind_of(model) >= 0 or VoxAmmo.round_of(model).x >= 0 or VoxMedical.kind_of(model) >= 0 or VoxLimb.MODELS.has(model.trim_suffix("_soldier"))
+
+
 func _make_loot(data: Variant) -> Node:
 	var info: Dictionary = data
 	var item := str(info["item"])
@@ -912,7 +917,7 @@ func _make_loot(data: Variant) -> Node:
 	loot.rotation.y = float(int(info["index"]) * 37 % 360) * PI / 180.0
 	# Gear with its own model lies on the ground as that model.
 	var own_model := str(def.get("model", ""))
-	if DisplayServer.get_name() != "headless" and (VoxGear.kind_of(own_model) >= 0 or VoxAmmo.round_of(own_model).x >= 0):
+	if DisplayServer.get_name() != "headless" and has_own_model(own_model):
 		var model := item_model(item)
 		if model != null:
 			loot.set_visual(model)

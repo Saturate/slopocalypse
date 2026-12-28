@@ -8,9 +8,10 @@ const LIGHT_BLEEDING := &"light_bleeding"
 const HEAVY_BLEEDING := &"heavy_bleeding"
 const FRACTURE := &"fracture"
 const PAIN := &"pain"
+const LOST_LIMB := &"lost_limb"
 const LOW_ENERGY := &"low_energy"
 const LOW_HYDRATION := &"low_hydration"
-const ALL: Array[StringName] = [LIGHT_BLEEDING, HEAVY_BLEEDING, FRACTURE, PAIN, LOW_ENERGY, LOW_HYDRATION]
+const ALL: Array[StringName] = [LIGHT_BLEEDING, HEAVY_BLEEDING, FRACTURE, PAIN, LOST_LIMB, LOW_ENERGY, LOW_HYDRATION]
 
 const BLOOD := Color("ff5a45")
 const BONE := Color("f4ead0")
@@ -24,7 +25,7 @@ static func colour_of(condition: StringName) -> Color:
 	match condition:
 		LIGHT_BLEEDING, HEAVY_BLEEDING:
 			return BLOOD
-		FRACTURE:
+		FRACTURE, LOST_LIMB:
 			return BONE
 		PAIN:
 			return PAIN_COLOUR
@@ -84,6 +85,8 @@ static func shapes(condition: StringName) -> Array[PackedVector2Array]:
 			return _broken_bone()
 		PAIN:
 			return [_circle(Vector2.ZERO, 0.78)]
+		LOST_LIMB:
+			return _cut_leg()
 		LOW_ENERGY:
 			return _fork_and_knife()
 		LOW_HYDRATION:
@@ -112,6 +115,14 @@ static func _broken_bone() -> Array[PackedVector2Array]:
 		for knob: float in [-0.17, 0.17]:
 			out.append(_circle(turn * (Vector2(0.66, knob) * side), 0.2))
 	return out
+
+
+## A leg cut through above the knee, the boot half fallen away from the thigh.
+static func _cut_leg() -> Array[PackedVector2Array]:
+	return [
+		PackedVector2Array([Vector2(-0.5, -0.82), Vector2(0.06, -0.82), Vector2(0.02, -0.34), Vector2(-0.46, -0.12)]),
+		PackedVector2Array([Vector2(-0.3, 0.14), Vector2(0.2, -0.1), Vector2(0.2, 0.44), Vector2(0.72, 0.58), Vector2(0.72, 0.82), Vector2(-0.3, 0.82)]),
+	]
 
 
 static func _fork_and_knife() -> Array[PackedVector2Array]:

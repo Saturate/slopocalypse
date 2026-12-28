@@ -46,8 +46,19 @@ export default playtest({ title: "Wounded: a leg lost, crawling, a teammate's he
 		await s.teleport("Bo", await s.onGround(home[0] + 3, home[2] - 2));
 		await s.lookAt("Bo", [at[0], at[1] + 0.3, at[2]]);
 		await sleep(800);
-		await bo.screenshot("crawling", { expect: "A person lying face down on the ground a few metres away, propped to crawl, with one leg ending in a stump, and the severed leg lying near them. A small sign with red drops floats over them." });
-		await ana.screenshot("wounded-view", { expect: "The view from low over the ground. Beside the health bar at the bottom left are small signs: red drops for bleeding and a face in pain. The screen's edges are darker than the middle." });
+		await bo.screenshot("crawling", { expect: "A person lying face down on the ground a few metres away, propped to crawl, with one leg ending in a stump. A small sign with red drops floats just over them." });
+		await ana.screenshot("wounded-view", { expect: "The view from low over the ground. Beside the health bar at the bottom left are small signs: red drops for bleeding, a face in pain and a leg cut in two. The screen's edges are darker than the middle." });
+		await s.teleport("Bo", beside);
+		await s.lookAt("Bo", [at[0], at[1] + 0.3, at[2]]);
+		await sleep(600);
+		await bo.screenshot("treat-prompt", { expect: "Close beside the crawling person. Under the crosshair a key cap with the words Treat Ana." });
+		const leg = (await legs(bo))[0];
+		const lies = leg === undefined ? undefined : parseVec3(await bo.node(leg).get("global_position"));
+		if (lies === undefined) throw new Error("no leg in Bo's game");
+		await s.teleport("Bo", await s.onGround(lies[0] + 0.7, lies[2] + 0.7));
+		await s.lookAt("Bo", lies);
+		await sleep(600);
+		await bo.screenshot("dropped-leg", { expect: "Looking down at a severed lower leg with a boot lying on the ground, red at the cut, with a prompt to pick it up." });
 		await s.teleport("Bo", beside);
 	});
 
@@ -89,7 +100,7 @@ export default playtest({ title: "Wounded: a leg lost, crawling, a teammate's he
 		await t.expect.poll(() => treat("surgery_kit"), { what: "Bo starts the surgery" }).toBe(true);
 		if (!t.headless) {
 			await sleep(3000);
-			await bo.screenshot("surgery", { expect: "Under the middle of the screen a line says the surgery kit is being used on a left leg, over a bar that is partly filled." });
+			await bo.screenshot("surgery", { expect: "Above the middle of the screen a dark plate says the surgery kit is being used on Ana's left leg and to keep still, over a bar that is partly filled." });
 		}
 		await t.expect.poll(() => part("left_leg", "gone"), { what: "Ana's leg is back", timeout: 16_000 }).toBe(false);
 		t.expect(await s.count("Bo", "limb_leg"), "legs Bo still carries").toBe(0);

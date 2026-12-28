@@ -695,6 +695,10 @@ func _evaluate_fear(delta: float) -> void:
 	if target == null:
 		mood = Fortitude.FIGHT
 		return
+	# Soldiers carry only a rifle, and that takes two hands.
+	if (body as PlayerController).limits.one_handed:
+		server_surrender()
+		return
 	_evaluate_in -= delta
 	if _evaluate_in > 0.0:
 		return

@@ -10,6 +10,8 @@ extends CanvasLayer
 ## nothing has hurt you for a while.
 
 const FLASH_SECONDS := 0.35
+## Losing more than this in one frame is a hit; bleeding takes far less and does not flash.
+const HIT_DROP := 0.25
 const BAR_SIZE := Vector2(200, HudLayout.HEALTH_BAR_HEIGHT)
 ## Below this share of health the edges pulse red, stronger the lower it gets.
 const LOW_SHARE := 0.35
@@ -110,7 +112,7 @@ func _process_tick(delta: float) -> void:
 	if _health == null:
 		return
 	_clock += delta
-	if _last >= 0.0 and _health.health < _last - 0.01:
+	if _last >= 0.0 and _health.health < _last - HIT_DROP:
 		_flash = FLASH_SECONDS
 		_since_hit = 0.0
 	_last = _health.health

@@ -40,4 +40,10 @@ working with body parts switched off.
 - A crawling player still has an upright capsule, lower than a crouched one, so legs trailing
   behind it can't be hit.
 - A destroyed stomach reports a `drain` that nothing uses until food and water (#568).
-- Dying mends the body, so limbs lost before it no longer fit anyone.
+- The one health number is never better than the worst part that can kill, so soldiers and the
+  HUD still know when someone is close to death.
+- A soldier who loses an arm surrenders: they carry only a rifle, and that takes two hands.
+- Dying mends the body. A limb lost before it still fits its owner until it spoils, should they
+  lose the same one again.
+- With the body module off, only the first-aid kit works; the other medical items are still
+  found and sold but do nothing.

@@ -11,6 +11,9 @@ signal changed(job: Dictionary)
 
 const LIMB_ITEMS := {"left_arm": "limb_arm", "right_arm": "limb_arm", "left_leg": "limb_leg", "right_leg": "limb_leg"}
 
+## Metres behind its owner that a lost leg lands.
+const LEG_BEHIND := 1.1
+
 var config: Dictionary
 ## PlayerController -> BodyModel (the module's).
 var model_of: Callable
@@ -29,6 +32,8 @@ func start(medic: PlayerController, patient: PlayerController, item: String, par
 		return "nothing to treat"
 	if _unfit(medic) or _unfit(patient):
 		return "not now"
+	if not patient.is_in_group(&"players"):
+		return "not one of yours"
 	if medic != patient and not _in_reach(medic, patient):
 		return "too far away"
 	if int(_inventory().call(&"count", _peer(medic), item)) <= 0:
@@ -57,6 +62,11 @@ func stop(medic: PlayerController, done := false) -> void:
 	var job: Dictionary = _jobs[medic]
 	_jobs.erase(medic)
 	changed.emit({"medic": medic, "patient": job["patient"], "item": job["item"], "part": job["part"], "seconds": 0.0, "done": done})
+
+
+## `person` is leaving: a freed medic left in the list would break every treatment after.
+func forget(person: PlayerController) -> void:
+	_jobs.erase(person)
 
 
 func is_treating(medic: PlayerController) -> bool:
@@ -111,14 +121,17 @@ func drop_limb(owner: PlayerController, part: String) -> void:
 	var spoils_at := Time.get_unix_time_from_system() + float(config["limb_decay_minutes"]) * 60.0
 	var item: String = LIMB_ITEMS[part] + ("_soldier" if soldier else "")
 	var side := 0.5 if part.begins_with("right") else -0.5
-	var at := owner.global_position + owner.global_basis.x * side
+	# Whoever loses a leg goes down forwards, so it is left behind them.
+	var back := LEG_BEHIND if part in BodyRules.LEGS else 0.0
+	var at := owner.global_position + owner.global_basis.x * side + owner.global_basis.z * back
 	inventory.call(&"server_drop_loot", item, at, {"owner": owner_id(owner), "part": part, "spoils_at": spoils_at})
 
 
 ## Who a limb belongs to: the player's name, which stays theirs between visits.
 static func owner_id(person: PlayerController) -> String:
 	var shown := str(person.get_meta(&"player_name", ""))
-	return shown if not shown.is_empty() else str(person.get_meta(&"peer_id", 1))
+	# Saves know people by name whatever its case.
+	return shown.to_lower() if not shown.is_empty() else str(person.get_meta(&"peer_id", 1))
 
 
 func _limbs_at_hand(medic: PlayerController, patient: PlayerController) -> Array:

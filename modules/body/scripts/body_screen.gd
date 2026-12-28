@@ -32,6 +32,8 @@ static func all_signs(body: Dictionary) -> Array[StringName]:
 				break
 	if BodyRules.in_pain(body):
 		out.append(ConditionIcons.PAIN)
+	if not BodyRules.missing(body).is_empty():
+		out.append(ConditionIcons.LOST_LIMB)
 	return out
 
 

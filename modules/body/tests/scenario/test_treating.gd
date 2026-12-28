@@ -123,10 +123,9 @@ func _sever(who: PlayerController, part: String) -> Node:
 
 
 func test_a_severed_leg_drops_and_surgery_puts_it_back() -> void:
-	assert_object(_sever(_bo, "left_leg")).is_not_null()
+	var leg := _sever(_bo, "left_leg")
 	_inventory.call(&"server_restore_items", ANA, [])
-	var spoils := Time.get_unix_time_from_system() + 600.0
-	_give(ANA, "limb_leg", {"owner": "Bo", "part": "left_leg", "spoils_at": spoils})
+	_give(ANA, "limb_leg", leg.get_meta(&"data"))
 	_give(ANA, "surgery_kit")
 	assert_bool(_module.call(&"server_treat", ANA, BO, "surgery_kit")).is_true()
 	_run(13.0)
@@ -161,5 +160,44 @@ func test_someone_elses_leg_or_a_spoiled_one_does_not_fit() -> void:
 	_give(ANA, "limb_leg", {"owner": "Cy", "part": "left_leg", "spoils_at": fresh})
 	assert_bool(_module.call(&"server_treat", ANA, BO, "surgery_kit")).is_false()
 	_inventory.call(&"server_take", ANA, "limb_leg")
-	_give(ANA, "limb_leg", {"owner": "Bo", "part": "left_leg", "spoils_at": 5.0})
+	_give(ANA, "limb_leg", {"owner": Treating.owner_id(_bo), "part": "left_leg", "spoils_at": 5.0})
 	assert_bool(_module.call(&"server_treat", ANA, BO, "surgery_kit")).is_false()
+
+
+func test_a_medic_who_leaves_does_not_stop_everyone_elses_treatment() -> void:
+	_part(_bo, "chest")["bleeding"] = BodyRules.Bleeding.LIGHT
+	_part(_ana, "chest")["bleeding"] = BodyRules.Bleeding.LIGHT
+	assert_bool(_module.call(&"server_treat", ANA, BO, "bandage")).is_true()
+	assert_bool(_module.call(&"server_treat", BO, BO, "bandage")).is_true()
+	_run(0.5)
+	_ana.free()
+	_run(3.0)
+	assert_int(_part(_bo, "chest")["bleeding"]).is_equal(BodyRules.Bleeding.NONE)
+
+
+func test_only_players_are_treated() -> void:
+	_bo.remove_from_group(&"players")
+	_bo.add_to_group(&"enemies")
+	_part(_bo, "chest")["bleeding"] = BodyRules.Bleeding.LIGHT
+	assert_bool(_module.call(&"server_treat", ANA, BO, "bandage")).is_false()
+
+
+func test_a_used_kit_and_a_limb_sell_for_less() -> void:
+	var kit := {"item": "medkit", "data": {"uses": 1}, "share": 1.0}
+	var limb := {"item": "limb_leg", "data": {}, "share": 1.0}
+	EventBus.publish(&"trader.appraise", kit)
+	EventBus.publish(&"trader.appraise", limb)
+	assert_float(kit["share"]).is_equal_approx(1.0 / 3.0, 0.001)
+	assert_float(limb["share"]).is_equal(0.0)
+
+
+func test_every_medical_item_and_limb_has_a_model_on_the_ground() -> void:
+	for item: String in ["medkit", "bandage", "tourniquet", "hemostatic", "splint", "painkillers", "surgery_kit", "limb_arm", "limb_leg", "limb_arm_soldier", "limb_leg_soldier"]:
+		var info: Dictionary = _inventory.call(&"item_info", item)
+		assert_bool(_inventory.call(&"has_own_model", str(info["model"]))).override_failure_message(item).is_true()
+
+
+func test_health_follows_the_worst_part_that_can_kill() -> void:
+	var health := _ana.get_node(^"Health") as HealthComponent
+	health.server_apply_damage(60.0, null, &"chest", &"other")
+	assert_float(health.health).is_less(35.0)

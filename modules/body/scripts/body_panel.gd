@@ -9,6 +9,7 @@ const FIGURE := Vector2(260, 400)
 var module: Node
 
 var _figure: BodyFigure
+var _title: Label
 var _people: HBoxContainer
 var _about: Label
 var _hover := &""
@@ -17,7 +18,9 @@ var _shown_people: Array[int] = []
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 8)
-	add_child(UiText.label("BODY", 24, UiPalette.ACCENT))
+	_title = UiText.label("", 24, UiPalette.ACCENT)
+	add_child(_title)
+	visibility_changed.connect(_on_shown)
 	_people = HBoxContainer.new()
 	add_child(_people)
 	_figure = BodyFigure.new()
@@ -30,6 +33,13 @@ func _ready() -> void:
 	_about.custom_minimum_size = Vector2(FIGURE.x, 66)
 	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_about)
+
+
+## Opens on the hurt teammate beside you, as the prompt offered; otherwise on yourself.
+func _on_shown() -> void:
+	if is_visible_in_tree():
+		module.set(&"picked_peer", module.call(&"hurt_in_reach"))
+		module.set(&"picked_part", "")
 
 
 ## The part under `global`, or "".
@@ -53,6 +63,8 @@ func _process(_delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	_list_people()
+	var whose: int = module.call(&"picked_or_me")
+	_title.text = "YOUR BODY" if whose == multiplayer.get_unique_id() else "%s'S BODY" % str(module.call(&"name_of", whose)).to_upper()
 	var body: Dictionary = module.call(&"body_of", module.call(&"picked_or_me"))
 	if body.is_empty():
 		return

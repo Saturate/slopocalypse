@@ -9,6 +9,8 @@ signal severed(part: String)
 var body: Dictionary
 ## Who hurt them last, for a death by bleeding: an instance id, as they may be gone by then.
 var last_source := 0
+## Something wears off or bleeds. A body at rest, nearly all of them, needs no ticking.
+var restless := false
 
 var _cfg: Dictionary
 var _rng: RandomNumberGenerator
@@ -60,10 +62,17 @@ func restore(share_left: float) -> void:
 
 
 func share() -> float:
-	return 0.0 if BodyRules.is_dead(body, _cfg) else clampf(BodyRules.total(body) / _most(), 0.0, 1.0)
+	if BodyRules.is_dead(body, _cfg):
+		return 0.0
+	# No better than the worst part that can kill, so the one number says how close death is.
+	var left := BodyRules.total(body) / _most()
+	for part: String in _cfg["vital"]:
+		left = minf(left, float(body["parts"][part]["health"]) / (float(_cfg["parts"][part]) * _scale))
+	return clampf(left, 0.0, 1.0)
 
 
 func _hit(part: String, amount: float, kind: StringName) -> float:
+	restless = true
 	var out := BodyRules.hit(body, part, amount, kind, _cfg, _rng)
 	if bool(out["severed"]):
 		severed.emit(part)

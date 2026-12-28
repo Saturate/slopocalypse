@@ -46,6 +46,7 @@ func _ready() -> void:
 	EventBus.subscribe(&"inventory.dropped_at", _on_dropped_at)
 	EventBus.subscribe(&"inventory.item_stats", _on_item_stats)
 	EventBus.subscribe(&"inventory.tile_tag", _on_tile_tag)
+	EventBus.subscribe(&"trader.appraise", _on_appraise)
 	add_to_group(&"body_api")
 	EventBus.subscribe(&"player.spawned", _on_player_spawned)
 	EventBus.subscribe(&"body.limbs", _on_limbs)
@@ -60,6 +61,7 @@ func _exit_tree() -> void:
 	EventBus.unsubscribe(&"inventory.dropped_at", _on_dropped_at)
 	EventBus.unsubscribe(&"inventory.item_stats", _on_item_stats)
 	EventBus.unsubscribe(&"inventory.tile_tag", _on_tile_tag)
+	EventBus.unsubscribe(&"trader.appraise", _on_appraise)
 	EventBus.unsubscribe(&"player.spawned", _on_player_spawned)
 	EventBus.unsubscribe(&"body.limbs", _on_limbs)
 	EventBus.unsubscribe(&"body.changed", _on_changed)
@@ -76,6 +78,13 @@ func _on_player_spawned(p: Dictionary) -> void:
 	var health := player.get_node_or_null(^"Health") as HealthComponent if player != null else null
 	if health == null:
 		return
+	player.tree_exiting.connect(func() -> void:
+		_models.erase(player)
+		_falling.erase(player)
+		_told.erase(player)
+		_treating.forget(player)
+		_bodies.erase(int(player.get_meta(&"peer_id", 1)))
+		_missing.erase(int(player.get_meta(&"peer_id", 1))))
 	if bool(p.get("local", false)) and DisplayServer.get_name() != "headless":
 		var hud := BodyHud.new()
 		hud.name = "BodyHud"
@@ -85,6 +94,8 @@ func _on_player_spawned(p: Dictionary) -> void:
 	if not multiplayer.is_server():
 		var id := int(player.get_meta(&"peer_id", 0))
 		_show_limbs(player, _missing.get(id, []))
+		if id == multiplayer.get_unique_id() and _bodies.has(id):
+			apply_effects(player, BodyRules.effects(_bodies[id], config))
 		return
 	var model := BodyModel.new(player, config, health.max_health / 100.0, _rng)
 	health.model = model
@@ -93,12 +104,6 @@ func _on_player_spawned(p: Dictionary) -> void:
 		model.last_source = source.get_instance_id() if source != null else 0)
 	model.severed.connect(func(part: String) -> void: _treating.drop_limb(player, part))
 	_models[player] = model
-	player.tree_exiting.connect(func() -> void:
-		_models.erase(player)
-		_falling.erase(player)
-		_told.erase(player)
-		_bodies.erase(int(player.get_meta(&"peer_id", 1)))
-		_missing.erase(int(player.get_meta(&"peer_id", 1))))
 
 
 func _physics_process(delta: float) -> void:
@@ -116,7 +121,9 @@ func _physics_process(delta: float) -> void:
 			continue
 		var model: BodyModel = _models[player]
 		var health := player.get_node(^"Health") as HealthComponent
-		if not health.invulnerable and BodyRules.tick(model.body, delta, config) > 0.0:
+		if telling:
+			model.restless = BodyRules.restless(model.body)
+		if model.restless and not health.invulnerable and BodyRules.tick(model.body, delta, config) > 0.0:
 			health.server_drained(instance_from_id(model.last_source) as Node if is_instance_id_valid(model.last_source) else null)
 		# Soldiers are dropped in and fall asleep in the air far from anyone; only players fall.
 		if player.is_in_group(&"players"):
@@ -255,6 +262,15 @@ func people_in_reach() -> Array[int]:
 	return out
 
 
+## The hurt teammate I stand beside, the nearest first, or 0.
+func hurt_in_reach() -> int:
+	for peer in people_in_reach().slice(1):
+		var body := body_of(peer)
+		if not body.is_empty() and not BodyScreen.all_signs(body).is_empty():
+			return peer
+	return 0
+
+
 func name_of(peer: int) -> String:
 	if peer == multiplayer.get_unique_id():
 		return "You"
@@ -279,11 +295,11 @@ func _on_treat_asked(ask: Dictionary) -> void:
 func _on_treating(job: Dictionary) -> void:
 	var medic := int((job["medic"] as Node).get_meta(&"peer_id", 1))
 	var told := {"item": job["item"], "part": job["part"], "seconds": job["seconds"], "done": job["done"], "medic": medic}
+	if is_instance_valid(job["patient"]):
+		told["patient"] = int((job["patient"] as Node).get_meta(&"peer_id", 1))
 	_tell_treating(medic, told)
 	if is_instance_valid(job["patient"]) and job["patient"] != job["medic"]:
-		var patient := int((job["patient"] as Node).get_meta(&"peer_id", 1))
-		told["patient"] = patient
-		_tell_treating(patient, told)
+		_tell_treating(int(told["patient"]), told)
 
 
 func _tell_treating(peer: int, news: Dictionary) -> void:
@@ -320,7 +336,17 @@ func _on_item_stats(ask: Dictionary) -> void:
 func _on_tile_tag(ask: Dictionary) -> void:
 	var uses := _uses_of(str(ask.get("item", "")), ask.get("data", {}))
 	if uses.y > 1:
-		ask["tag"] = ["%d/%d" % [uses.x, uses.y], UiPalette.TEXT]
+		ask["tag"] = ["%d" % uses.x, UiPalette.TEXT]
+
+
+## A half-used kit sells for half; nobody pays for a limb.
+func _on_appraise(ask: Dictionary) -> void:
+	var item := str(ask["item"])
+	var uses := _uses_of(item, ask["data"])
+	if uses.y > 0:
+		ask["share"] = float(uses.x) / uses.y
+	elif item.begins_with("limb_"):
+		ask["share"] = 0.0
 
 
 ## The body of the player `peer` (BodyRules) as this instance knows it; empty while unknown.
@@ -338,7 +364,7 @@ static func apply_effects(player: PlayerController, effects: Dictionary) -> void
 
 
 func _player_of(peer: int) -> PlayerController:
-	for group: StringName in [&"players", &"enemies"]:
+	for group: StringName in [&"players", &"enemies", &"civilians"]:
 		for node in get_tree().get_nodes_in_group(group):
 			if int(node.get_meta(&"peer_id", 0)) == peer:
 				return node as PlayerController

@@ -36,6 +36,10 @@ const TURN_RATE := 10.0
 const CRAWL_TILT := deg_to_rad(-88.0)
 const CRAWL_BACK := Vector3(0.0, 0.13, 1.5)
 const CRAWL_STRIDE := 0.5
+const CRAWL_LEGS := preload("res://modules/player/scripts/crawl_legs_modifier.gd")
+## How straight the legs lie when still, and how much of that is left at a full crawl.
+const CRAWL_STRAIGHT := 0.95
+const CRAWL_KICK := 0.35
 ## Limb that is off -> the bones it takes with it, the cut first, and the bone left above it.
 const LIMB_BONES := {
 	&"left_arm": [&"LowerArm_L", &"Hand_L", &"UpperArm_L"],
@@ -74,6 +78,7 @@ var _posed := false
 var _lead := 0.0
 var _aim: Node
 var _hand_ik: Node
+var _crawl_legs: SkeletonModifier3D
 var _head: Node3D
 var _body: Node3D
 var _crouch := 0.0
@@ -197,6 +202,7 @@ func _process_tick(delta: float) -> void:
 	_crawl = lerpf(_crawl, 1.0 if crawling else 0.0, blend)
 	_body.rotation.x = CRAWL_TILT * _crawl
 	_body.position = CRAWL_BACK * _crawl
+	_straighten_legs(speed)
 	_air = lerpf(_air, 1.0 if player.airborne() or traversing else 0.0, blend)
 	_slide = lerpf(_slide, 1.0 if sliding else 0.0, blend)
 	_climb = lerpf(_climb, 1.0 if on_ladder else 0.0, blend)
@@ -221,6 +227,20 @@ func _process_tick(delta: float) -> void:
 	_aim.set(&"lean", player.lean_amount() * deg_to_rad(float(player.config.get("lean_body_degrees", 0.0))))
 	_update_ads(delta)
 	_update_hands()
+
+
+## The legs lie flat behind a crawler, kicking a little when they move.
+func _straighten_legs(speed: float) -> void:
+	if _crawl < 0.01:
+		if _crawl_legs != null:
+			_crawl_legs.active = false
+		return
+	if _crawl_legs == null:
+		_crawl_legs = CRAWL_LEGS.new()
+		_crawl_legs.name = "CrawlLegs"
+		_skeleton.add_child(_crawl_legs)
+	_crawl_legs.active = true
+	_crawl_legs.set(&"amount", _crawl * (CRAWL_STRAIGHT - CRAWL_KICK * minf(speed, 1.0)))
 
 
 ## Hides the limbs that are off, with a stump over each cut. Every part of the body is weighted
