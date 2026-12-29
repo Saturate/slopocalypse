@@ -1,5 +1,5 @@
 {
-  "_comment": "What stands on each kind of map site (#493). Per kind (a key of the map recipe's sites.kinds), its pieces: generator (a voxel kit generator's class name), at (metres from the site's centre: -z is the side the site's track leaves by, +x to its right), yaw (degrees, turning the piece from facing the track: 0 keeps its front, -z, toward the track; 90 turns it to face -x), params (the generator's own), and optionally choices (per parameter, a list the site's seed picks one from) and ranges (per parameter, [low, high] the seed picks between). mirror: the seed may flip the layout left to right. yard: packed dirt the world paints into the ground as a lane, as rectangles [x0, z0, x1, z1] in the same frame as `at` (turned and mirrored with the pieces, cut to the footprint, so one reaching far to -z starts at the pad's edge where the track arrives); they must stay half a metre clear of every piece and must not overlap each other. A kind with no pieces is built by another module (water towers: towers). sink: metres every piece is set into its pad, so no gap shows where the pad's edge blends into the land. builds_per_frame: pieces put up each frame on a client while the map loads, nearest first (a server puts them all up at once). Every piece must stay inside its kind's footprint whichever side the track leaves by.",
+  "_comment": "What stands on each kind of map site (#493). Per kind (a key of the map recipe's sites.kinds), its pieces: generator (a voxel kit generator's class name), at (metres from the site's centre: -z is the side the site's track leaves by, +x to its right), yaw (degrees, turning the piece from facing the track: 0 keeps its front, -z, toward the track; 90 turns it to face -x), params (the generator's own), and optionally choices (per parameter, a list the site's seed picks one from) and ranges (per parameter, [low, high] the seed picks between). mirror: the seed may flip the layout left to right. yard: packed dirt the world paints into the ground as a lane, as rectangles [x0, z0, x1, z1] in the same frame as `at` (turned and mirrored with the pieces, cut to the footprint, so one reaching far to -z starts at the pad's edge where the track arrives); they must stay half a metre clear of every piece and must not overlap each other. A kind with no pieces is built by another module (water towers: towers). bare: rectangles kept clear of grass with nothing painted on them, for what lies under a floor or a car park. lamps: strip lights under a ceiling (`at` their middles, `size` metres, `glow` of the bar, and the light's colour, energy, range in metres, cone angle and how it fades to its edge). crates: loot crates standing at each `at` (same frame as the pieces, on the floor they name), filled from the loot table `table` (food.json brings `warehouse`; a table nobody brings gives what other crates hold), `look` their name and colours. sink: metres every piece is set into its pad, so no gap shows where the pad's edge blends into the land. builds_per_frame: pieces put up each frame on a client while the map loads, nearest first (a server puts them all up at once). Every piece must stay inside its kind's footprint whichever side the track leaves by.",
   "sink": 0.05,
   "kinds": {
     "farm": {
@@ -26,6 +26,37 @@
         {"generator": "VoxLookoutTower", "at": [0.0, 0.0, 0.0], "yaw": 0.0, "params": {"width": 3.0, "roof": 1}, "ranges": {"height": [6.0, 8.0]}}
       ],
       "yard": [[-3.0, -30.0, 3.0, -2.0]]
+    },
+    "warehouse": {
+      "mirror": true,
+      "pieces": [
+        {"generator": "VoxWarehouse", "at": [0.0, 0.0, 8.0], "yaw": 0.0, "params": {"width": 40.0, "depth": 30.0, "height": 9.0, "docks": 3, "car_park": 16.0}},
+        {"generator": "VoxShelving", "at": [-11.0, 0.5, 2.24], "yaw": 0.0, "params": {"bays": 6, "levels": 4, "voxel": 0.06}, "ranges": {"fill": [0.35, 0.8]}},
+        {"generator": "VoxShelving", "at": [11.0, 0.5, 2.24], "yaw": 0.0, "params": {"bays": 6, "levels": 4, "voxel": 0.06}, "ranges": {"fill": [0.35, 0.8]}},
+        {"generator": "VoxShelving", "at": [-11.0, 0.5, 3.76], "yaw": 180.0, "params": {"bays": 6, "levels": 4, "voxel": 0.06}, "ranges": {"fill": [0.35, 0.8]}},
+        {"generator": "VoxShelving", "at": [11.0, 0.5, 3.76], "yaw": 180.0, "params": {"bays": 6, "levels": 4, "voxel": 0.06}, "ranges": {"fill": [0.35, 0.8]}},
+        {"generator": "VoxShelving", "at": [-11.0, 0.5, 12.24], "yaw": 0.0, "params": {"bays": 6, "levels": 4, "voxel": 0.06}, "ranges": {"fill": [0.35, 0.8]}},
+        {"generator": "VoxShelving", "at": [11.0, 0.5, 12.24], "yaw": 0.0, "params": {"bays": 6, "levels": 4, "voxel": 0.06}, "ranges": {"fill": [0.35, 0.8]}},
+        {"generator": "VoxShelving", "at": [-11.0, 0.5, 13.76], "yaw": 180.0, "params": {"bays": 6, "levels": 4, "voxel": 0.06}, "ranges": {"fill": [0.35, 0.8]}},
+        {"generator": "VoxShelving", "at": [11.0, 0.5, 13.76], "yaw": 180.0, "params": {"bays": 6, "levels": 4, "voxel": 0.06}, "ranges": {"fill": [0.35, 0.8]}},
+        {"generator": "VoxFlatPack", "at": [-8.0, 0.50, -4.0], "yaw": 12.0, "params": {"size": 0, "count": 5}},
+        {"generator": "VoxFlatPack", "at": [-10.6, 0.50, -3.6], "yaw": -8.0, "params": {"size": 1, "count": 6}},
+        {"generator": "VoxFlatPack", "at": [7.5, 0.50, -4.2], "yaw": 95.0, "params": {"size": 0, "count": 7}},
+        {"generator": "VoxFlatPack", "at": [9.6, 0.50, -3.5], "yaw": 4.0, "params": {"size": 2, "count": 4}},
+        {"generator": "VoxFlatPack", "at": [-1.4, 0.50, 10.2], "yaw": 88.0, "params": {"size": 1, "count": 3}},
+        {"generator": "VoxFlatPack", "at": [13.5, 0.50, 19.8], "yaw": 20.0, "params": {"size": 0, "count": 6}},
+        {"generator": "VoxFlatPack", "at": [5.2, 1.25, 24.4], "yaw": 3.0, "params": {"size": 1, "count": 5}},
+        {"generator": "VoxFlatPack", "at": [-13.0, 0.25, -15.0], "yaw": 35.0, "params": {"size": 0, "count": 3}},
+        {"generator": "VoxFlatPack", "at": [4.2, 0.50, -8.4], "yaw": 80.0, "params": {"size": 2, "count": 3}},
+        {"generator": "VoxFlatPack", "at": [-9.5, 0.50, 7.6], "yaw": 8.0, "params": {"size": 1, "count": 7}},
+        {"generator": "VoxFlatPack", "at": [-12.4, 0.50, 8.6], "yaw": 96.0, "params": {"size": 0, "count": 4}},
+        {"generator": "VoxFlatPack", "at": [8.6, 0.50, 8.4], "yaw": -5.0, "params": {"size": 1, "count": 5}},
+        {"generator": "VoxFlatPack", "at": [12.0, 0.50, 7.4], "yaw": 88.0, "params": {"size": 2, "count": 4}}
+      ],
+      "yard": [[-6.0, -40.0, 6.0, -26.6]],
+      "bare": [[-20.6, -26.6, 20.6, 26.6]],
+      "lamps": {"size": [3.2, 0.14, 0.4], "colour": [1.0, 0.95, 0.84], "glow": 6.0, "energy": 5.0, "range": 14.0, "angle": 62.0, "edge": 0.7, "at": [[-11.0, 8.4, -2.0], [0.0, 8.4, -2.0], [11.0, 8.4, -2.0], [-11.0, 8.4, 8.0], [0.0, 8.4, 8.0], [11.0, 8.4, 8.0], [-11.0, 8.4, 17.6], [0.0, 8.4, 17.6], [11.0, 8.4, 17.6]]},
+      "crates": {"table": "warehouse", "look": {"name": "BLÅGUL", "body": [0.07, 0.27, 0.56], "trim": [0.98, 0.8, 0.08]}, "at": [[-15.5, 0.50, -3.5], [16.5, 0.50, -3.0], [1.6, 0.50, 8.0], [-17.0, 0.50, 20.5], [16.8, 0.50, 20.6], [1.2, 1.25, 24.6], [11.0, 0.25, -19.5]]}
     },
     "water_tower": {
       "pieces": []

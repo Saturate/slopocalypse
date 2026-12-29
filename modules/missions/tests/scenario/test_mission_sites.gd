@@ -163,6 +163,21 @@ func test_a_mission_leaves_the_sites_own_pad_as_it_was() -> void:
 	assert_array(after).is_equal(before[int(site["index"])])
 
 
+func test_a_roadside_mission_moves_along_from_ground_something_stands_on() -> void:
+	var cfg: Dictionary = (_missions.get(&"config") as Dictionary).duplicate(true)
+	var camp: Dictionary = (cfg["missions"] as Array).filter(func(t: Dictionary) -> bool: return t["place"] == "Roadside camp")[0]
+	camp["distance"] = [400.0, 400.0]
+	cfg["missions"] = [camp]
+	cfg["offered"] = 1.0
+	_missions.set(&"config", cfg)
+	var wanted: Vector3 = (_missions.call(&"place_of", {"site": {}, "distance": 400.0}) as Dictionary)["centre"]
+	_voxels.set_pads_for(&"store", [{"at": wanted, "half": Vector2(32, 32), "level": wanted.y}])
+	var offer: Dictionary = (_missions.call(&"_roll", 1) as Array)[0]
+	var centre: Vector3 = (_missions.call(&"place_of", offer) as Dictionary)["centre"]
+	assert_bool(_voxels.is_claimed(centre, 20.0, &"")).is_false()
+	assert_float(Vector2(centre.x - wanted.x, centre.z - wanted.z).length()).is_less(250.0)
+
+
 func test_the_next_board_still_goes_to_sites() -> void:
 	await _ride_out_to_a_farm()
 	var player := get_tree().get_nodes_in_group(&"players")[0] as Node3D

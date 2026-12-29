@@ -5,7 +5,7 @@ extends GdUnitTestSuite
 
 const MODULE := "res://modules/sites/sites_module.gd"
 const PLAYER := "res://modules/player/scenes/player.tscn"
-const BUILT := ["farm", "cabin", "antenna", "lookout"]
+const BUILT := ["farm", "cabin", "antenna", "lookout", "warehouse"]
 
 
 ## Stands in for the voxel world: the map's sites, nothing else.
@@ -51,11 +51,12 @@ func test_every_built_kind_gets_its_pieces_alike_on_two_builds() -> void:
 		assert_int(got.size()).override_failure_message("%s site %d" % [kind, i]).is_equal(wanted)
 		var centre: Vector3 = sites[i]["centre"]
 		var foot: Rect2 = sites[i]["footprint"]
-		for p: Dictionary in got:
-			var at := (p["transform"] as Transform3D).origin
-			# On the pad, inside the footprint.
+		for k in got.size():
+			var at := (got[k]["transform"] as Transform3D).origin
+			var up := float((cfg["kinds"] as Dictionary)[kind]["pieces"][k]["at"][1])
+			# On the pad (or a floor on it), inside the footprint.
 			assert_bool(foot.has_point(Vector2(at.x, at.z))).is_true()
-			assert_float(at.y).is_equal_approx(centre.y - float(cfg["sink"]), 0.001)
+			assert_float(at.y).is_equal_approx(centre.y + up - float(cfg["sink"]), 0.001)
 	for kind: String in BUILT:
 		assert_int(seen.get(kind, 0)).override_failure_message("the default map has no %s" % kind).is_greater(0)
 

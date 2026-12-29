@@ -3,5 +3,5 @@
   "depends_on": ["player", "voxkit"],
   "flag": "inventory",
   "entry": "inventory_module.gd",
-  "debug_calls": ["server_give", "count"]
+  "debug_calls": ["server_give", "count", "crate_contents"]
 }

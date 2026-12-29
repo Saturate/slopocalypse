@@ -59,7 +59,11 @@ func _largest_extent(piece: Dictionary) -> AABB:
 	var ranges: Dictionary = piece.get("ranges", {})
 	for key: String in ranges:
 		params[key] = float((ranges[key] as Array)[1])
-	var model := VoxCatalog.by_name(str(piece["generator"])).build(params)
+	var gen := VoxCatalog.by_name(str(piece["generator"]))
+	# One that is not centred on its own middle (a car park in front) says where it reaches.
+	if gen.has_method(&"footprint"):
+		return gen.call(&"footprint", params)
+	var model := gen.build(params)
 	var size := Vector3(model.cells()) * model.voxel_size()
 	return AABB(Vector3(-size.x / 2.0, 0.0, -size.z / 2.0), size)
 
@@ -80,3 +84,12 @@ func test_a_piece_missing_a_field_or_naming_no_generator_is_reported() -> void:
 	var cfg := {"kinds": {"farm": {"pieces": [{"generator": "VoxNothing", "at": [0.0, 0.0, 0.0], "yaw": 0.0, "params": {}}, {"generator": "VoxShed", "yaw": 0.0, "params": {}}]}}}
 	var problems := SiteLayout.check(cfg)
 	assert_int(problems.size()).is_equal(2)
+
+
+func test_lamps_and_crates_of_the_wrong_shape_are_reported() -> void:
+	var cfg := _config().duplicate(true)
+	var warehouse: Dictionary = cfg["kinds"]["warehouse"]
+	warehouse["lamps"]["at"] = [[0.0, 8.0]]
+	warehouse["lamps"]["colour"] = [1.0]
+	warehouse["crates"]["look"] = "blue"
+	assert_int(SiteLayout.check(cfg).size()).is_equal(3)

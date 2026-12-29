@@ -188,15 +188,20 @@ static func roll_offers(cfg: Dictionary, seed_value: int, map_sites: Array = [],
 
 
 ## Server: the board's offers for `seed_value`, at the map's sites. A roadside offer further
-## out than the highway runs (less the zone's way on past the drop-off) is brought back onto it.
+## out than the highway runs (less the zone's way on past the drop-off) is brought back onto
+## it, and one whose spot is claimed ground (a warehouse by the road) moves along to clear ground.
 func _roll(seed_value: int) -> Array:
 	var rolled := roll_offers(config, seed_value, sites, _spawn)
 	var ground := get_tree().get_first_node_in_group(&"ground")
 	var length := float(ground.call(&"road_length")) if ground != null and ground.has_method(&"road_length") else INF
-	var ahead := float((config.get("roadside", {}) as Dictionary).get("ahead", 0.0))
+	var roadside: Dictionary = config.get("roadside", {})
+	var ahead := float(roadside.get("ahead", 0.0))
+	var clear := float(roadside.get("clear", 20.0))
 	for offer: Dictionary in rolled:
 		if (offer["site"] as Dictionary).is_empty():
-			offer["distance"] = snappedf(clampf(float(offer["distance"]), 0.0, maxf(length - ahead, 0.0)), 10.0)
+			var most := maxf(length - ahead, 0.0)
+			var is_clear := func(metres: float) -> bool: return not claimed(place_of(offer.merged({"distance": metres}, true))["centre"], clear)
+			offer["distance"] = MissionSites.clear_distance(snappedf(clampf(float(offer["distance"]), 0.0, most), 10.0), most, float(roadside.get("step", 20.0)), is_clear)
 	return rolled
 
 
