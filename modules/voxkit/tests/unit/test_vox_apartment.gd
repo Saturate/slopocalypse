@@ -520,3 +520,27 @@ func test_no_window_is_cut_in_half_by_a_gateway() -> void:
 			var half := Vector3((w["size"] as Vector2).x / 2.0, 0.0, 0.5)
 			assert_int(m.count_material(at - half, at + half + Vector3.UP * (w["size"] as Vector2).y, glass)).is_equal(0)
 		assert_int(gone).is_greater(0)
+
+
+func test_end_windows_are_glazed_open_into_rooms_and_meet_no_partition() -> void:
+	var glass := VoxMaterials.index_of("window_glass")
+	for seed in 6:
+		var values := {"end_windows": 1.0, "floors": 3.0, "interior": 1.0, "seed": float(seed), "stairwells": float(1 + seed % 3), "windows": float(1 + seed % 3), "flat_width": 6.0 + 0.5 * (seed % 3)}
+		var plan := _gen.layout(values)
+		var model := _gen.build(values)
+		var wall := float(plan["wall"])
+		var ends := _gen.windows(values).filter(func(w: Dictionary) -> bool: return w.has("across"))
+		assert_int(ends.size()).override_failure_message("seed %d" % seed).is_greater_equal(12)
+		for window: Dictionary in ends:
+			var at: Vector3 = window["at"]
+			var size: Vector2 = window["size"]
+			var way: float = window["across"]
+			assert_float(absf(at.x)).is_equal_approx(float(plan["length"]) / 2.0, 0.001)
+			var hole := AABB(Vector3(minf(at.x, at.x - way * wall), at.y, at.z - size.x / 2.0), Vector3(wall, size.y, size.x)).grow(-0.05)
+			assert_int(model.count_material(hole.position, hole.end, glass)).override_failure_message("no glass at %s" % at).is_greater(0)
+			var behind := AABB(Vector3(minf(at.x - way * wall, at.x - way * (wall + 0.6)), at.y, at.z - size.x / 2.0), Vector3(0.6, size.y, size.x)).grow(-0.05)
+			assert_int(_solid(model, behind)).override_failure_message("something stands behind %s" % at).is_equal(0)
+
+
+func test_ends_have_no_windows_unless_asked_for() -> void:
+	assert_int(_gen.windows({}).filter(func(w: Dictionary) -> bool: return w.has("across")).size()).is_equal(0)

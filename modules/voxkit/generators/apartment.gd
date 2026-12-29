@@ -66,6 +66,8 @@ const DOOR := Vector2(1.1, 2.2)
 const FLAT_DOOR := Vector2(0.9, 2.1)
 const WINDOW := Vector2(1.2, 1.4)
 const WINDOW_SILL := 0.9
+## Wall a room needs along the end beyond the window itself.
+const END_WINDOW_ROOM := 0.6
 ## The stone over a window and how far past the opening it rests; how far down a sill stains.
 const STONE := Color(0.68, 0.65, 0.58)
 const LINTEL := 0.3
@@ -122,6 +124,7 @@ func params() -> Array[Dictionary]:
 		param("covered_width", "Neighbour's width at the courtyard ends (m)", 0.0, 13.0, 0.25, 0.0),
 		param("covered_left", "Storeys covered at the left end", 0.0, 8.0, 1.0, 0.0),
 		param("covered_right", "Storeys covered at the right end", 0.0, 8.0, 1.0, 0.0),
+		choice("end_windows", "Windows in the ends", ["No", "Yes"], 0),
 		voxel_param(0.1, 0.25, 0.15),
 	]
 
@@ -202,7 +205,29 @@ func layout(values: Dictionary) -> Dictionary:
 	for f in flats.size():
 		plans.append(_flat_plan(p, plan, f))
 	plan["flat_plans"] = plans
+	plan["ends"] = _end_windows(plan) if int(p["end_windows"]) == 1 else ([] as Array[Vector2])
 	return plan
+
+
+## Where windows go in the two end walls, as which end (-1 or +1) and z: the middle of every
+## room that lies along one, so none meets a partition. Their floor is kept free of tall furniture.
+static func _end_windows(plan: Dictionary) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var flats: Array = plan["flats"]
+	var plans: Array = plan["flat_plans"]
+	for way: float in [-1.0, 1.0]:
+		var f := 0 if way < 0.0 else flats.size() - 1
+		var inner := inner_rect(plan, flats[f])
+		var wall_x := inner.position.x if way < 0.0 else inner.end.x
+		for room: Dictionary in plans[f]["rooms"]:
+			var rect: Rect2 = room["rect"]
+			var edge := rect.position.x if way < 0.0 else rect.end.x
+			if not is_equal_approx(edge, wall_x) or rect.size.y < WINDOW.x + END_WINDOW_ROOM:
+				continue
+			var z := rect.get_center().y
+			out.append(Vector2(way, z))
+			(plans[f]["tall_avoid"] as Array[Rect2]).append(Rect2(minf(wall_x, wall_x - way * 0.7), z - 0.8, 0.7, 1.6))
+	return out
 
 
 ## Where the middle of the gateway falls along the block: on the party wall between two
@@ -365,7 +390,7 @@ func _walls(m: VoxelModel, p: Dictionary, plan: Dictionary, colour: Color, rng: 
 			y += v
 			row += 1
 		_burnt_bricks(m, Vector3(x, eaves, z), colour, v, seed)
-	if not panels:
+	if not panels and (plan["ends"] as Array).is_empty():
 		_niches(m, plan, colour, v, seed)
 	var ground: float = plan["ground"]
 	m.paint_box(Vector3(-x - v, 0.0, -z - v), Vector3(x + v, maxf(ground, PLINTH_HEIGHT), z + v), PLINTH, 0.05, seed)
@@ -485,7 +510,10 @@ func _stairs(m: VoxelModel, plan: Dictionary, seed: int) -> void:
 func _windows(m: VoxelModel, p: Dictionary, plan: Dictionary, v: float) -> void:
 	var wall: float = plan["wall"]
 	for window: Dictionary in windows(p):
-		_window(m, window["at"], window["size"], window["side"], wall, v, int(p["walls"]) != 2)
+		if window.has("across"):
+			_window(m, turned(window["at"]), window["size"], window["across"], wall, v, int(p["walls"]) != 2, true)
+		else:
+			_window(m, window["at"], window["size"], window["side"], wall, v, int(p["walls"]) != 2)
 	if int(p["basement"]) == 1:
 		var count := int(p["windows"])
 		for flat: Vector2 in plan["flats"]:
@@ -496,7 +524,8 @@ func _windows(m: VoxelModel, p: Dictionary, plan: Dictionary, v: float) -> void:
 
 
 ## The windows above the basement, for lighting them: `at` (bottom middle, on the wall's
-## outer face), `size`, `side` (-1 street, +1 courtyard) and `stairs` (a stairwell's).
+## outer face), `size`, `side` (-1 street, +1 courtyard, 0 the ends) and `stairs` (a stairwell's).
+## Those in the ends also have `across`, the way along x they look, and are as wide along z.
 ## Balcony doors are not windows.
 func windows(values: Dictionary) -> Array[Dictionary]:
 	var p := with_defaults(values)
@@ -541,32 +570,41 @@ func _openings(p: Dictionary, plan: Dictionary) -> Array[Dictionary]:
 			for side: float in [-1.0, 1.0]:
 				if not is_covered(p, length, cx, STAIR_WINDOW.x / 2.0 + frame, side, i):
 					out.append({"at": Vector3(cx, y, side * z), "size": STAIR_WINDOW, "side": side, "stairs": true})
+	for end: Vector2 in plan["ends"]:
+		for level: float in levels:
+			out.append({"at": Vector3(end.x * length / 2.0, level + WINDOW_SILL, end.y), "size": WINDOW, "side": 0.0, "stairs": false, "across": end.x})
 	return out
+
+
+## `at` with x and z changing places: an end wall seen as if it were a front, and back.
+static func turned(at: Vector3) -> Vector3:
+	return Vector3(at.z, at.y, at.x)
 
 
 ## A window whose bottom middle is `at` on the wall facing `side` (-1 street, +1 courtyard):
 ## an opening with glass, a stone over it and a sill under it. The stones of the top floor stand
 ## proud like the cornice, which rests on them. Only a facing that hangs no better
 ## than brick: strong ones hold up a front that has lost its foot. Its frame and bars are too thin
-## for voxels (ApartmentDetails).
-func _window(m: VoxelModel, at: Vector3, size: Vector2, side: float, wall: float, v: float, lintel: bool) -> void:
+## for voxels (ApartmentDetails). `end`: in an end wall, all of it `turned`.
+func _window(m: VoxelModel, at: Vector3, size: Vector2, side: float, wall: float, v: float, lintel: bool, end := false) -> void:
+	var place := func(x: float, y: float, z: float) -> Vector3: return Vector3(z, y, x) if end else Vector3(x, y, z)
 	var half := size.x / 2.0
 	var outer := at.z
 	var inner := at.z - side * wall
 	if lintel:
-		_stone(m, Vector3(at.x - half - LINTEL_PAST, at.y + size.y, outer - side * v), Vector3(at.x + half + LINTEL_PAST, at.y + size.y + LINTEL, outer + side * v), "plaster")
-	m.carve_box(Vector3(at.x - half, at.y, minf(inner, outer) - v * 2.0), Vector3(at.x + half, at.y + size.y, maxf(inner, outer) + v * 2.0))
+		_stone(m, place.call(at.x - half - LINTEL_PAST, at.y + size.y, outer - side * v), place.call(at.x + half + LINTEL_PAST, at.y + size.y + LINTEL, outer + side * v), "plaster")
+	m.carve_box(place.call(at.x - half, at.y, minf(inner, outer) - v * 2.0), place.call(at.x + half, at.y + size.y, maxf(inner, outer) + v * 2.0))
 	var glass := (outer + inner) / 2.0
-	_glass_box(m, Vector3(at.x - half, at.y, glass - v / 2.0), Vector3(at.x + half, at.y + size.y, glass + v / 2.0), GLASS)
+	_glass_box(m, place.call(at.x - half, at.y, glass - v / 2.0), place.call(at.x + half, at.y + size.y, glass + v / 2.0), GLASS)
 	if size == BASEMENT_WINDOW:
 		return
-	_stone(m, Vector3(at.x - half - v, at.y - v, outer - side * v), Vector3(at.x + half + v, at.y, outer + side * v), "concrete")
+	_stone(m, place.call(at.x - half - v, at.y - v, outer - side * v), place.call(at.x + half + v, at.y, outer + side * v), "concrete")
 	# Rain runs off the ends of the sill and leaves the wall under them darker.
 	for way: float in [-1.0, 1.0]:
 		var x := at.x + way * (half + v / 2.0)
-		var stain: Color = m.colour_at(Vector3(x, at.y - v * 1.5, outer - side * v / 2.0))
+		var stain: Color = m.colour_at(place.call(x, at.y - v * 1.5, outer - side * v / 2.0))
 		if stain.a > 0.0:
-			m.paint_box(Vector3(x - v / 2.0, at.y - v - STAIN, minf(outer, outer - side * v)), Vector3(x + v / 2.0, at.y - v, maxf(outer, outer - side * v)), stain.darkened(0.16), 0.1, 0)
+			m.paint_box(place.call(x - v / 2.0, at.y - v - STAIN, minf(outer, outer - side * v)), place.call(x + v / 2.0, at.y - v, maxf(outer, outer - side * v)), stain.darkened(0.16), 0.1, 0)
 
 
 func _stone(m: VoxelModel, a: Vector3, b: Vector3, material: String) -> void:

@@ -51,6 +51,13 @@ func test_houses_stand_with_everything_that_hangs_on_them() -> void:
 	_stands({"stairwells": 3.0, "floors": 8.0, "flat_width": 7.5, "interior": 1.0})
 
 
+func test_houses_stand_with_windows_in_their_ends() -> void:
+	for walls in VoxApartment.WALLS.size():
+		# TODO(#696): panel houses drop their cornice at six floors, end windows or not.
+		var floors := 5.0 if VoxApartment.WALLS[walls] == "Concrete panels" else 6.0
+		_stands({"walls": float(walls), "end_windows": 1.0, "floors": floors, "basement": 1.0, "interior": 1.0, "seed": float(walls)})
+
+
 func test_a_house_stands_over_every_width_of_gateway() -> void:
 	for width: float in [2.5, 4.0]:
 		for flat: float in [4.5, 7.5]:
