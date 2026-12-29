@@ -59,7 +59,11 @@ func _largest_extent(piece: Dictionary) -> AABB:
 	var ranges: Dictionary = piece.get("ranges", {})
 	for key: String in ranges:
 		params[key] = float((ranges[key] as Array)[1])
-	var model := VoxCatalog.by_name(str(piece["generator"])).build(params)
+	var gen := VoxCatalog.by_name(str(piece["generator"]))
+	# One that is not centred on its own middle (a car park in front) says where it reaches.
+	if gen.has_method(&"footprint"):
+		return gen.call(&"footprint", params)
+	var model := gen.build(params)
 	var size := Vector3(model.cells()) * model.voxel_size()
 	return AABB(Vector3(-size.x / 2.0, 0.0, -size.z / 2.0), size)
 

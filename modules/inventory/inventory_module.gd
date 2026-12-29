@@ -1276,12 +1276,15 @@ static func _parsed_or_empty(text: String) -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
-## Server: puts a crate on the ground with a roll of contents.
-func server_spawn_crate(at: Vector3) -> LootCrate:
+## Server: puts a crate at `at` with a roll on the loot table `table`, which refills it too;
+## `look` is LootCrate's.
+## A table nobody brought (its module is off) gives what any crate holds.
+func server_spawn_crate(at: Vector3, table := &"crates", look := {}) -> LootCrate:
 	_loot_count += 1
-	var crate: LootCrate = _crate_spawner.spawn({"index": _loot_count, "position": at})
+	var crate: LootCrate = _crate_spawner.spawn({"index": _loot_count, "position": at, "look": look})
+	crate.set_meta(&"loot_table", String(table) if _data.has(table) or _extra_loot.has(table) else "crates")
 	var id := _new_container(crate, _crate_grid())
-	_fill(_containers[id], _roll_all("crates"), [], "loot")
+	_fill(_containers[id], _roll_all(str(crate.get_meta(&"loot_table"))), [], "loot")
 	_crates.append(crate)
 	return crate
 
@@ -1315,6 +1318,7 @@ func _make_crate(data: Variant) -> Node:
 	var crate := LootCrate.new()
 	crate.name = "Crate%d" % int(info["index"])
 	crate.position = info["position"]
+	crate.look = info.get("look", {})
 	crate.rotation.y = float(int(info["index"]) * 53 % 360) * PI / 180.0
 	return crate
 
@@ -1769,7 +1773,7 @@ func _physics_tick(delta: float) -> void:
 			_crate_refill.erase(crate)
 			var grid := _grid_of_container(crate)
 			if grid != null and grid.is_empty():
-				_fill(grid, _roll_all("crates"), [], "loot")
+				_fill(grid, _roll_all(str(crate.get_meta(&"loot_table", "crates"))), [], "loot")
 			_container_changed(int(crate.get_meta(&"container", -1)))
 	for id: int in _body_left.keys():
 		_body_left[id] = float(_body_left[id]) - delta

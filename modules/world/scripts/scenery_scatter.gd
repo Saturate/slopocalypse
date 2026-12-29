@@ -1103,7 +1103,8 @@ func _add_line(line: RoadLine, span := Vector2(0.0, INF)) -> void:
 ## `owner`'s yards, replacing its earlier ones: packed dirt painted into the ground as a
 ## lane (VoxelWorld `set_lanes_for`) and kept clear of grass (a site's yard, laid by the
 ## module that knows what stands there). Each is {from: Vector2, to: Vector2 (x, z: the
-## middle of its two ends), width, level (its top's height)}. Every client sets the same
+## middle of its two ends), width, level (its top's height), bare (optional: only kept clear
+## of grass, nothing painted, as under a car park)}. Every client sets the same
 ## yards from the same map; the server draws none.
 func set_yards_for(owner: StringName, yards: Array) -> void:
 	var touched := _yard_rects.duplicate()
@@ -1115,7 +1116,7 @@ func set_yards_for(owner: StringName, yards: Array) -> void:
 		if g.get_parent() == get_parent():
 			ground = g
 	if ground != null and ground.has_method(&"set_lanes_for"):
-		ground.call(&"set_lanes_for", owner, yards)
+		ground.call(&"set_lanes_for", owner, yards.filter(func(y: Dictionary) -> bool: return not bool(y.get("bare", false))))
 	_yard_rects.clear()
 	# A new dictionary, not cleared in place: plans running on worker threads hold the old one.
 	_yards_near = {}

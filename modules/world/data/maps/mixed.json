@@ -378,6 +378,31 @@
           8.0
         ],
         "max_grade": 0.2
+      },
+      "warehouse": {
+        "max_track": 160.0,
+        "count": [
+          2,
+          3
+        ],
+        "zones": [
+          "flat",
+          "open"
+        ],
+        "remoteness": [
+          0.0,
+          0.6
+        ],
+        "road": [
+          42.0,
+          120.0
+        ],
+        "spacing": 600.0,
+        "size": [
+          64.0,
+          64.0
+        ],
+        "max_grade": 0.06
       }
     }
   },

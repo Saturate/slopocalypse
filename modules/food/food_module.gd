@@ -4,7 +4,7 @@ extends Node
 ## loot and trader goods, so without it nobody finds food or needs any.
 
 const CONFIG := "res://modules/food/data/food.json"
-const REQUIRED := {"drain_per_minute": TYPE_DICTIONARY, "sprint_drain": TYPE_FLOAT, "low": TYPE_FLOAT, "starving_per_second": TYPE_FLOAT, "starving_every": TYPE_FLOAT, "pep_pace": TYPE_FLOAT, "wobble_spread": TYPE_FLOAT, "pairs": TYPE_ARRAY, "still_speed": TYPE_FLOAT, "crate_rolls": TYPE_ARRAY, "pocket_rolls": TYPE_ARRAY, "reward": TYPE_DICTIONARY, "colour": TYPE_ARRAY, "foods": TYPE_DICTIONARY}
+const REQUIRED := {"drain_per_minute": TYPE_DICTIONARY, "sprint_drain": TYPE_FLOAT, "low": TYPE_FLOAT, "starving_per_second": TYPE_FLOAT, "starving_every": TYPE_FLOAT, "pep_pace": TYPE_FLOAT, "wobble_spread": TYPE_FLOAT, "pairs": TYPE_ARRAY, "still_speed": TYPE_FLOAT, "crate_rolls": TYPE_ARRAY, "warehouse_rolls": TYPE_ARRAY, "pocket_rolls": TYPE_ARRAY, "reward": TYPE_DICTIONARY, "colour": TYPE_ARRAY, "foods": TYPE_DICTIONARY}
 const EAT := &"food.eat"
 const TICK_EVERY := 0.25
 const SPOIL_CHECK_EVERY := 5.0
@@ -73,6 +73,7 @@ func _inventory() -> Node:
 func brought() -> Dictionary:
 	var items := {}
 	var weights := {}
+	var in_warehouses := {}
 	for id: String in config["foods"]:
 		var food: Dictionary = config["foods"][id]
 		var def := {"kind": "food"}
@@ -84,12 +85,15 @@ func brought() -> Dictionary:
 		items[id] = def
 		if float(food["loot"]) > 0.0:
 			weights[id] = float(food["loot"])
+		if food.has("warehouse"):
+			in_warehouses[id] = float(food["warehouse"])
 	return {
 		"items": items,
 		"kinds": {"food": config["colour"]},
 		"categories": {"food": "food"},
 		"loot": {
 			"crates": {"rolls": config["crate_rolls"], "items": weights},
+			"warehouse": {"rolls": config["warehouse_rolls"], "items": in_warehouses},
 			"npc_loot": {"rolls": config["pocket_rolls"], "items": weights},
 			"reward_loot": config["reward"],
 		},

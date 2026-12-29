@@ -33,26 +33,60 @@ static func plan(sites: Array, cfg: Dictionary) -> Array[Dictionary]:
 	return out
 
 
+## Where the strip lights hang: {config (the kind's `lamps`), transform}.
+static func lamps(sites: Array, cfg: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for site: Dictionary in sites:
+		var layout: Dictionary = (cfg["kinds"] as Dictionary).get(str(site["kind"]), {})
+		if not layout.has("lamps"):
+			continue
+		var frame := Transform3D(Basis(Vector3.UP, site_yaw(site["toward"])), (site["centre"] as Vector3) + Vector3.DOWN * float(cfg["sink"]))
+		var mirror := _mirrored(layout, _site_rng(str(site["kind"]), site["centre"]))
+		for at: Array in layout["lamps"]["at"]:
+			out.append({"config": layout["lamps"], "transform": frame * piece_transform({"at": at, "yaw": 0.0}, mirror)})
+	return out
+
+
+## Where each site's loot crates stand and the loot table that fills them: {site, table, look, at}.
+static func crates(sites: Array, cfg: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var kinds: Dictionary = cfg["kinds"]
+	var sink := float(cfg["sink"])
+	for i in sites.size():
+		var site: Dictionary = sites[i]
+		var layout: Dictionary = kinds.get(str(site["kind"]), {})
+		if not layout.has("crates"):
+			continue
+		var centre: Vector3 = site["centre"]
+		var frame := Transform3D(Basis(Vector3.UP, site_yaw(site["toward"])), centre + Vector3.DOWN * sink)
+		var mirror := _mirrored(layout, _site_rng(str(site["kind"]), centre))
+		for spot: Array in layout["crates"]["at"]:
+			var at := Vector3(-float(spot[0]) if mirror else float(spot[0]), float(spot[1]), float(spot[2]))
+			out.append({"site": i, "table": str(layout["crates"]["table"]), "look": layout["crates"].get("look", {}), "at": frame * at})
+	return out
+
+
 ## Each site's yard (a kind's `yard` in sites.json): packed dirt from where its track
 ## arrives up to and between what stands there, as the world paints it into the ground
 ## (SceneryScatter `set_yards_for`): {site, from, to (x, z: the middles of its two ends),
 ## width, level}. Each rectangle of the layout is turned and mirrored with its site's pieces
 ## and cut to the footprint, so one reaching far towards the track ends at the pad's edge
-## where the track comes in.
+## where the track comes in. A kind's `bare` rectangles come along marked `bare`: ground kept
+## clear of grass under a floor or a car park, with nothing painted on it.
 static func yards(sites: Array, cfg: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var kinds: Dictionary = cfg["kinds"]
 	for i in sites.size():
 		var site: Dictionary = sites[i]
 		var kind := str(site["kind"])
-		if not kinds.has(kind) or not (kinds[kind] as Dictionary).has("yard"):
+		if not kinds.has(kind):
 			continue
 		var layout: Dictionary = kinds[kind]
 		var centre: Vector3 = site["centre"]
 		var mirror := _mirrored(layout, _site_rng(kind, centre))
 		var basis := Basis(Vector3.UP, site_yaw(site["toward"]))
 		var foot: Rect2 = site["footprint"]
-		for r: Array in layout["yard"]:
+		for r: Array in (layout.get("yard", []) as Array) + (layout.get("bare", []) as Array):
 			var x0 := float(r[0])
 			var x1 := float(r[2])
 			if mirror:
@@ -69,7 +103,7 @@ static func yards(sites: Array, cfg: Dictionary) -> Array[Dictionary]:
 			var mid := rect.get_center()
 			var from := Vector2(rect.position.x, mid.y) if along_x else Vector2(mid.x, rect.position.y)
 			var to := Vector2(rect.end.x, mid.y) if along_x else Vector2(mid.x, rect.end.y)
-			out.append({"site": i, "from": from, "to": to, "width": rect.size.y if along_x else rect.size.x, "level": centre.y, "rect": rect})
+			out.append({"site": i, "from": from, "to": to, "width": rect.size.y if along_x else rect.size.x, "level": centre.y, "rect": rect, "bare": (layout.get("bare", []) as Array).has(r)})
 	return out
 
 
@@ -141,9 +175,21 @@ static func check(cfg: Dictionary) -> Array[String]:
 				out.append("%s: no voxel generator named %s" % [where, piece["generator"]])
 			if (piece["at"] as Array).size() != 3:
 				out.append("%s: `at` must be [x, y, z]" % where)
-		var yard: Variant = (layout as Dictionary).get("yard", [])
-		if not yard is Array or not (yard as Array).all(func(r: Variant) -> bool: return r is Array and (r as Array).size() == 4 and (r as Array).all(func(v: Variant) -> bool: return v is float or v is int)):
-			out.append("%s: `yard` must be a list of [x0, z0, x1, z1]" % kind)
+		for ground: String in ["yard", "bare"]:
+			var yard: Variant = (layout as Dictionary).get(ground, [])
+			if not yard is Array or not (yard as Array).all(func(r: Variant) -> bool: return r is Array and (r as Array).size() == 4 and (r as Array).all(func(v: Variant) -> bool: return v is float or v is int)):
+				out.append("%s: `%s` must be a list of [x0, z0, x1, z1]" % [kind, ground])
+		if (layout as Dictionary).has("lamps"):
+			var lit: Variant = layout["lamps"]
+			if not lit is Dictionary:
+				out.append("%s: `lamps` must be an object" % kind)
+			else:
+				_has(lit, CeilingLamp.REQUIRED, "%s lamps" % kind, out)
+		var stores: Variant = (layout as Dictionary).get("crates", {"table": "", "at": []})
+		if not stores is Dictionary or not (stores as Dictionary).get("table") is String or not (stores as Dictionary).get("at") is Array:
+			out.append("%s: `crates` needs `table` and `at`" % kind)
+		elif not (stores["at"] as Array).all(func(at: Variant) -> bool: return at is Array and (at as Array).size() == 3 and (at as Array).all(func(v: Variant) -> bool: return v is float or v is int)):
+			out.append("%s: every `crates.at` must be [x, y, z]" % kind)
 	return out
 
 

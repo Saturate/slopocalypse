@@ -50,8 +50,26 @@ func _on_world_ready(p: Dictionary) -> void:
 	var scenery := get_tree().get_first_node_in_group(&"scenery")
 	if scenery != null and scenery.has_method(&"set_yards_for"):
 		scenery.call(&"set_yards_for", &"sites", SiteLayout.yards(sites, config))
+	if multiplayer.is_server():
+		_server_put_out_crates(sites)
+	if DisplayServer.get_name() != "headless":
+		for spot in SiteLayout.lamps(sites, config):
+			var lamp := CeilingLamp.new()
+			lamp.config = spot["config"]
+			lamp.transform = spot["transform"]
+			add_child(lamp)
 	if all_at_once:
 		build_all()
+
+
+## Server: the sites' loot crates, from the inventory module when there is one. After its own
+## (it hears `world.ready` first), so a save made before a site had crates still fits the rest.
+func _server_put_out_crates(sites: Array) -> void:
+	var inventory := get_tree().get_first_node_in_group(&"inventory_api")
+	if inventory == null:
+		return
+	for crate in SiteLayout.crates(sites, config):
+		inventory.call(&"server_spawn_crate", crate["at"], StringName(str(crate["table"])), crate["look"])
 
 
 func pending() -> int:

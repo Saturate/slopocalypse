@@ -230,7 +230,8 @@ static func _canopy_posts(p: Dictionary) -> Array[Vector3]:
 	return [Vector3(-x, y, z), Vector3(x, y, z)]
 
 
-## Column centres (x, z) on a grid inside the hall, none closer than half a pitch to a wall.
+## Column centres (x, z) on a grid inside the hall, none closer than half a pitch to a wall
+## and none in the middle aisle, which runs from the entrance to the docks.
 static func _columns(w: float, d: float) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	var nx := maxi(int(w / COLUMN_PITCH) - 1, 0)
@@ -239,7 +240,8 @@ static func _columns(w: float, d: float) -> Array[Vector2]:
 		for k in nz:
 			var x := (float(i) - float(nx - 1) / 2.0) * COLUMN_PITCH
 			var z := (float(k) - float(nz - 1) / 2.0) * COLUMN_PITCH
-			out.append(Vector2(x, z))
+			if absf(x) > ENTRANCE.x / 2.0:
+				out.append(Vector2(x, z))
 	return out
 
 

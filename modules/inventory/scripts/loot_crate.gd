@@ -7,6 +7,11 @@ extends StaticBody3D
 const SIZE := Vector3(0.9, 0.6, 0.6)
 const FULL := Color(0.3, 0.36, 0.24)
 const EMPTY := Color(0.2, 0.21, 0.19)
+const TRIM := Color(0.12, 0.13, 0.11)
+
+## A crate of someone's own: `name` over it, `body` and `trim` colours as [r, g, b]. Set
+## before it enters the tree; empty is the plain green one.
+var look: Dictionary = {}
 
 var _lid: MeshInstance3D
 var _label: Label3D
@@ -21,7 +26,7 @@ func _ready() -> void:
 	shape.shape = box
 	shape.position.y = SIZE.y / 2.0
 	add_child(shape)
-	_body_mat.albedo_color = FULL
+	_body_mat.albedo_color = _painted("body", FULL)
 	_body_mat.roughness = 0.85
 	var body := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
@@ -32,7 +37,7 @@ func _ready() -> void:
 	add_child(body)
 	# Darker bands and a lid read as a military crate rather than a plain box.
 	var band_mat := StandardMaterial3D.new()
-	band_mat.albedo_color = Color(0.12, 0.13, 0.11)
+	band_mat.albedo_color = _painted("trim", TRIM)
 	for x in [-0.3, 0.3]:
 		var band := MeshInstance3D.new()
 		var b := BoxMesh.new()
@@ -49,7 +54,7 @@ func _ready() -> void:
 	_lid.position.y = SIZE.y + 0.025
 	add_child(_lid)
 	_label = Label3D.new()
-	_label.text = "Crate"
+	_label.text = _name()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.font_size = 40
 	_label.pixel_size = 0.002
@@ -62,8 +67,17 @@ func _ready() -> void:
 ## Shown everywhere when the server says the crate was emptied or refilled.
 func set_empty(empty: bool) -> void:
 	set_meta(&"empty", empty)
-	_body_mat.albedo_color = EMPTY if empty else FULL
+	_body_mat.albedo_color = EMPTY if empty else _painted("body", FULL)
 	# An emptied crate has its lid pushed aside.
 	_lid.position = Vector3(0.25, SIZE.y + 0.025, 0.12) if empty else Vector3(0.0, SIZE.y + 0.025, 0.0)
 	_lid.rotation.y = 0.5 if empty else 0.0
-	_label.text = "Empty" if empty else "Crate"
+	_label.text = "Empty" if empty else _name()
+
+
+func _name() -> String:
+	return str(look.get("name", "Crate"))
+
+
+func _painted(part: String, plain: Color) -> Color:
+	var c: Variant = look.get(part)
+	return Color(float(c[0]), float(c[1]), float(c[2])) if c is Array and (c as Array).size() == 3 else plain

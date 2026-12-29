@@ -235,6 +235,7 @@ const LEGEND: { label: string; colour: string; dot?: boolean }[] = [
 	{ label: "Antenna", colour: "rgb(217, 217, 230)" },
 	{ label: "Lookout", colour: "rgb(191, 115, 217)" },
 	{ label: "Cabin", colour: "rgb(153, 31, 31)" },
+	{ label: "Warehouse", colour: "rgb(18, 69, 143)" },
 ];
 
 function loadImage(path: string): Promise<HTMLImageElement> {
