@@ -32,3 +32,6 @@ they poll and step their own work under a per-frame budget.
 The pure crate stays as it is; only the binding knows about threads. Each such binding owns a
 small pool and an id table, and every id must end in a take or a drop. If gdext makes
 worker-thread calls safe by default, this can move onto `WorkerThreadPool` like the rest.
+
+Since then the pool (`meshers.rs`) also meshes models that are only wanted as a mesh
+(`VoxelModel.mesh_start`): the model's cells move into the job, so nothing is copied.

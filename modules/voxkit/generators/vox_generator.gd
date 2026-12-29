@@ -72,6 +72,12 @@ static func to_mesh(model: VoxelModel) -> ArrayMesh:
 	var t := Prof.start()
 	var arrays := model.mesh_arrays()
 	Prof.stop(&"voxkit/mesh", t)
+	return mesh_of(arrays)
+
+
+## A mesh of `arrays` (`VoxelModel.mesh_arrays`) with the voxels' material; empty for none.
+static func mesh_of(arrays: Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
 	if arrays.is_empty():
 		return mesh
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
