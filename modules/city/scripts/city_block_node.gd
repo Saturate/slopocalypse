@@ -52,7 +52,7 @@ func pending() -> int:
 func _process(_delta: float) -> void:
 	if _queue.is_empty():
 		return
-	for i in maxi(builds_per_frame, 1):
+	for i in FrameBudget.pieces(builds_per_frame):
 		if _queue.is_empty() or not FrameBudget.open(&"city_blocks"):
 			break
 		_put_up(_queue.pop_front())

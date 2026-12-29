@@ -143,7 +143,7 @@ static func _request(key: String, gen: VoxGenerator, p: Dictionary) -> void:
 
 
 ## The mesh for `key` once there is one. The model is built here, at most one a frame across
-## all pieces; meshing it took up to 95 ms, so that runs on voxkit's mesher threads.
+## all pieces (as many as fit while the game loads); meshing it took up to 95 ms, so that runs on voxkit's mesher threads.
 static func _ready_mesh(key: String) -> ArrayMesh:
 	var entry: Dictionary = _shared.get(key, {})
 	if entry.is_empty():
@@ -152,7 +152,10 @@ static func _ready_mesh(key: String) -> ArrayMesh:
 		return entry["mesh"]
 	var job := int(entry.get("job", 0))
 	if job != 0:
-		if not VoxelModel.mesh_ready(job) or not FrameBudget.open(&"shared_meshes"):
+		if not VoxelModel.mesh_ready(job):
+			FrameBudget.expect()
+			return null
+		if not FrameBudget.open(&"shared_meshes"):
 			return null
 		var taking := Prof.start()
 		entry["mesh"] = VoxGenerator.mesh_of(VoxelModel.mesh_take(job))
@@ -160,7 +163,10 @@ static func _ready_mesh(key: String) -> ArrayMesh:
 		Prof.stop(&"voxkit/shared_mesh", taking)
 		return entry["mesh"]
 	var frame := Engine.get_process_frames()
-	if frame == _built_frame or not FrameBudget.open(&"shared_meshes"):
+	if frame == _built_frame and FrameBudget.allowance <= FrameBudget.MS:
+		FrameBudget.expect()
+		return null
+	if not FrameBudget.open(&"shared_meshes"):
 		return null
 	_built_frame = frame
 	var t := Prof.start()

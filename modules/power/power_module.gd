@@ -76,8 +76,8 @@ func _process(_delta: float) -> void:
 	var t := Prof.start()
 	var camera := get_viewport().get_camera_3d()
 	var near := camera.global_position if camera != null else _near
-	for i in maxi(int(config["builds_per_frame"]), 1):
-		if _queue.is_empty():
+	for i in FrameBudget.pieces(int(config["builds_per_frame"])):
+		if _queue.is_empty() or not FrameBudget.open(&"power"):
 			break
 		_put_up(_queue.pop_at(_nearest(near)))
 	Prof.stop(&"power/build", t)

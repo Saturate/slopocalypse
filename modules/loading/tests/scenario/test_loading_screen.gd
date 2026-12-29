@@ -61,6 +61,35 @@ func test_it_goes_once_the_player_stands_in_the_loaded_world() -> void:
 	assert_bool(is_instance_valid(_screen)).is_false()
 
 
+func test_it_stays_until_everything_stands() -> void:
+	_screen.config = _screen.config.merged({"settle_frames": 2.0}, true)
+	EventBus.publish(&"player.spawned", {"player": null, "local": true})
+	EventBus.publish(&"session.loading", {"text": ""})
+	for i in 20:
+		FrameBudget.open(&"a house")
+		await get_tree().process_frame
+	assert_bool(_screen.is_going()).is_false()
+	assert_str(_screen.stage()).is_equal("build")
+	assert_int(FrameBudget.allowance).is_greater(FrameBudget.MS)
+	for i in 8:
+		await get_tree().process_frame
+	assert_bool(_screen.is_going()).is_true()
+	assert_int(FrameBudget.allowance).is_equal(FrameBudget.MS)
+
+
+func test_something_that_never_finishes_does_not_keep_it_up_for_ever() -> void:
+	_screen.config = _screen.config.merged({"build_wait_seconds": 0.2}, true)
+	EventBus.publish(&"player.spawned", {"player": null, "local": true})
+	EventBus.publish(&"session.loading", {"text": ""})
+	Log.begin_capture()
+	var until := Time.get_ticks_msec() + 3000
+	while is_instance_valid(_screen) and Time.get_ticks_msec() < until:
+		FrameBudget.expect()
+		await get_tree().process_frame
+	assert_str(LogCapture.text(Log.end_capture())).contains("still building")
+	assert_bool(is_instance_valid(_screen)).is_false()
+
+
 func test_a_world_nobody_gets_a_body_in_is_not_covered_for_ever() -> void:
 	EventBus.publish(&"session.loading", {"text": ""})
 	await await_millis(700)

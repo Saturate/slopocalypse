@@ -295,6 +295,7 @@ func _drop_far_jobs() -> void:
 func _take_far() -> void:
 	for job in _far_jobs:
 		if not VoxelModel.mesh_ready(job):
+			FrameBudget.expect()
 			return
 	if not FrameBudget.open(&"mesh_far"):
 		return

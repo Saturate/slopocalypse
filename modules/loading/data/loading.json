@@ -1,12 +1,15 @@
 {
-  "_comment": "The loading screen. stages: the lines it ticks off in order (id: what the game says it is doing, label: what the player reads). settle_frames: frames of the world drawn behind the screen before it goes, so the first slow ones stay hidden. fade_seconds: how long it takes to fade out. body_wait_seconds: once the world is loaded, how long it waits for your body before it goes anyway. stripe_seconds: how long the moving stripe takes to cross the bar while a stage can't say how far it is.",
+  "_comment": "The loading screen. stages: the lines it ticks off in order (id: what the game says it is doing, label: what the player reads). build_ms: milliseconds a frame may spend putting things up (houses, map sites, poles) while the screen is up. build_wait_seconds: how long it waits for all of that once the ground is there, before it goes anyway. settle_frames: frames of the finished world drawn behind the screen before it goes, so the first slow ones stay hidden. fade_seconds: how long it takes to fade out. body_wait_seconds: once the world is loaded, how long it waits for your body before it goes anyway. stripe_seconds: how long the moving stripe takes to cross the bar while a stage can't say how far it is.",
   "stages": [
     { "id": "connect", "label": "Connecting to the server" },
     { "id": "map", "label": "Building the map" },
     { "id": "world", "label": "Loading the world" },
-    { "id": "ground", "label": "Getting the ground round you ready" }
+    { "id": "ground", "label": "Getting the ground round you ready" },
+    { "id": "build", "label": "Putting up the buildings" }
   ],
-  "settle_frames": 4.0,
+  "build_ms": 50.0,
+  "build_wait_seconds": 30.0,
+  "settle_frames": 8.0,
   "fade_seconds": 0.5,
   "body_wait_seconds": 10.0,
   "stripe_seconds": 1.6
