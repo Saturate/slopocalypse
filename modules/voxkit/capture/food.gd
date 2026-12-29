@@ -49,6 +49,8 @@ func _draw_panel() -> void:
 	back.color = UiPalette.STEEL_SUNK
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_panel.add_child(back)
+	if not ResourceLoader.exists(ICONS):
+		return
 	var icons := (load(ICONS) as GDScript).new() as Node
 	add_child(icons)
 	icons.set(&"model_for", func(item: String) -> Node3D:

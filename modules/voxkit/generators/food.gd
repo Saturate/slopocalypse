@@ -35,18 +35,20 @@ const YELLOW := Color(0.97, 0.79, 0.12)
 const STORE_BLUE := Color(0.06, 0.27, 0.6)
 const STORE_YELLOW := Color(0.98, 0.82, 0.1)
 
-## Letters three voxels wide and five tall, rows from the top, the left pixel first.
+## Letters five dots tall and as wide as they need, rows from the top, the left dot first.
 const FONT: Dictionary[String, String] = {
-	"A": "010101111101101", "Ä": "101010101111101", "B": "110101110101110", "C": "011100100100011", "D": "110101101101110", "E": "111100110100111", "F": "111100110100100",
+	"A": "010101111101101", "B": "110101110101110", "C": "011100100100011", "E": "111100110100111", "F": "111100110100100",
 	"G": "011100101101011", "I": "111010010010111", "J": "001001001101010", "K": "101101110101101", "L": "100100100100111",
-	"M": "101111111101101", "N": "110101101101101", "O": "010101101101010", "P": "110101110100100", "R": "110101110101101",
-	"S": "011100010001110", "T": "111010010010010", "U": "101101101101111", "V": "101101101101010", "Z": "111001010100111",
-	"Ø": "011101111101110", "Ö": "101010101101010", "Å": "010000010111101",
+	"N": "10011101101110011001", "O": "010101101101010", "P": "110101110100100", "R": "110101110101101", "S": "011100010001110",
+	"T": "111010010010010", "U": "101101101101111", "V": "101101101101010", "Y": "101101010010010", "Z": "111001010100111",
+	"Ä": "101010101111101", "Ö": "101010101101010", "Ø": "0111110011101011100111110",
 }
 
 var _m: VoxelModel
 var _v := 0.004
 var _seed := 1
+## What was lettered on the last model built: `{text, from, foot, dot, colour}`.
+var lettering: Array[Dictionary] = []
 
 
 func title() -> String:
@@ -58,7 +60,8 @@ func params() -> Array[Dictionary]:
 		seed_param(),
 		choice("kind", "Kind", KINDS, 0),
 		param("left", "Left to eat", 0.2, 1.0, 0.05, 1.0),
-		voxel_param(0.003, 0.005, 0.004),
+		# Names are one voxel to a dot: any coarser and they outgrow their labels.
+		voxel_param(0.002, 0.004, 0.004),
 	]
 
 
@@ -72,6 +75,7 @@ func build(values: Dictionary) -> VoxelModel:
 	_seed = int(p["seed"])
 	_v = p["voxel"]
 	_m = new_model()
+	lettering = []
 	# An even number of voxels each way, so their edges lie on whole multiples of the voxel and
 	# the letters, one voxel to a dot, land on them.
 	_m.setup((Vector3(0.32, 0.32, 0.16) / (_v * 2.0)).ceil() * _v * 2.0, _v)
@@ -144,6 +148,20 @@ func _ball(at: Vector3, radius: float, colour: Color, noise := 0.05) -> void:
 	_m.fill_ellipsoid(at, Vector3.ONE * radius, colour, noise, _seed)
 
 
+## A flat label on a round thing, so a name on it does not run round the side.
+func _plate(y0: float, y1: float, half_x: float, radius: float, colour: Color) -> void:
+	_block(0.0, y0, y1, half_x, radius + _v * 0.5, colour, 0.0)
+
+
+## A round bar lying along x.
+func _bar(x0: float, x1: float, y: float, radius: float, colour: Color, noise := 0.0) -> void:
+	var rows := ceili(radius * 2.0 / _v)
+	for i in rows:
+		var at := -radius + (i + 0.5) * _v
+		var half := sqrt(maxf(0.0, radius * radius - at * at))
+		_m.fill_box(Vector3(x0, y + at - _v * 0.5, -half), Vector3(x1, y + at + _v * 0.5, half), colour, noise, _seed)
+
+
 ## Colours what is there, right through, so both faces show it.
 func _paint(x0: float, y0: float, x1: float, y1: float, colour: Color, noise := 0.0) -> void:
 	_m.paint_box(Vector3(x0, y0, -1.0), Vector3(x1, y1, 1.0), colour, noise, _seed)
@@ -154,21 +172,34 @@ func _paint_disc(x: float, y: float, radius: float, colour: Color) -> void:
 
 
 ## `text` painted across the middle at height `y` (its centre), readable from either side.
-func _text(text: String, y: float, colour: Color, x := 0.0, size := 1) -> void:
+func _text(text: String, y: float, colour: Color, size := 1) -> void:
 	var dot := _v * size
-	var wide := (text.length() * 4 - 1) * dot
-	var from := roundf((x - wide * 0.5) / _v) * _v
+	var dots := lettered(text)
+	var wide := 0
+	for at in dots:
+		wide = maxi(wide, at.x + 1)
+	var from := roundf(-wide * dot * 0.5 / _v) * _v
 	var foot := roundf((y - 2.5 * dot) / _v) * _v
-	for i in text.length():
-		var rows: String = FONT[text[i]]
-		for pixel in 15:
-			if rows[pixel] == "0":
-				continue
-			var along := from + (i * 4 + pixel % 3) * dot
-			var up := foot + (4.0 - floorf(pixel / 3.0)) * dot
-			# Seen from the front +X is on the left; the back reads the other way.
-			_m.paint_box(Vector3(-along - dot, up, -1.0), Vector3(-along, up + dot, 0.0), colour, 0.0, _seed)
-			_m.paint_box(Vector3(along, up, 0.0), Vector3(along + dot, up + dot, 1.0), colour, 0.0, _seed)
+	lettering.append({"text": text, "from": from, "foot": foot, "dot": dot, "colour": colour})
+	for at in dots:
+		var along := from + at.x * dot
+		var up := foot + at.y * dot
+		# Seen from the front +X is on the left; the back reads the other way.
+		_m.paint_box(Vector3(-along - dot, up, -1.0), Vector3(-along, up + dot, 0.0), colour, 0.0, _seed)
+		_m.paint_box(Vector3(along, up, 0.0), Vector3(along + dot, up + dot, 1.0), colour, 0.0, _seed)
+
+
+## The dots of `text`: x from its left, y from its foot.
+static func lettered(text: String) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var left := 0
+	for letter in text:
+		var wide := FONT[letter].length() / 5
+		for i in FONT[letter].length():
+			if FONT[letter][i] == "1":
+				out.append(Vector2i(left + i % wide, 4 - i / wide))
+		left += wide + 1
+	return out
 
 
 ## Half an oval on top of a block, for a loaf.
@@ -201,9 +232,9 @@ func _bottle(radius: float, shoulder: float, top: float, neck: float, glass: Col
 
 # --- Danish ---------------------------------------------------------------------------------
 
-## A dark rye loaf on end in its paper, a cut slice leaning on it. Shorter as it is eaten.
+## A dark rye loaf on end in its paper, shorter as it is eaten.
 func _rugbroed(left: float) -> void:
-	var top := 0.06 + 0.2 * left
+	var top := 0.075 + 0.185 * left
 	# A crust with a domed top, and the cut face inside it, on both sides.
 	for part: Array in [[0.052, 0.04, RYE, 0.0], [0.042, 0.046, CRUMB, 0.01]]:
 		var half: float = part[0]
@@ -216,8 +247,7 @@ func _rugbroed(left: float) -> void:
 	var paper := minf(0.092, top - 0.05)
 	_paint(-1.0, 0.0, 1.0, paper, CREAM, 0.03)
 	_paint(-1.0, paper, 1.0, paper + 0.008, RED)
-	if paper > 0.05:
-		_text("RUG", paper * 0.5, RED, 0.0, 2)
+	_text("RUG", paper * 0.5, RED, 2 if paper > 0.06 else 1)
 
 
 ## A foil tray of liver paste: ridged silver rim, brown baked top, a pig on the band.
@@ -228,10 +258,11 @@ func _leverpostej() -> void:
 	_block(0.0, 0.01, 0.082, 0.056, 0.02, Color(0.66, 0.42, 0.28), 0.14)
 	_block(0.0, 0.01, 0.046, 0.058, 0.022, CREAM, 0.0)
 	var pig := Color(0.93, 0.56, 0.58)
-	_paint_disc(0.0, 0.028, 0.017, pig)
-	_paint(-0.007, 0.022, 0.007, 0.031, pig.darkened(0.25))
+	_paint_disc(0.0, 0.029, 0.021, pig)
+	_paint(-0.009, 0.018, 0.009, 0.028, pig.darkened(0.25))
 	for side: float in [-1.0, 1.0]:
-		_paint(side * 0.004 - 0.002, 0.024, side * 0.004 + 0.002, 0.029, BLACK)
+		_paint(side * 0.004 - 0.002, 0.021, side * 0.004 + 0.002, 0.025, BLACK)
+		_paint(side * 0.01 - 0.002, 0.034, side * 0.01 + 0.002, 0.038, BLACK)
 		_block(side * 0.014, 0.042, 0.052, 0.005, 0.022, pig, 0.0)
 
 
@@ -239,6 +270,7 @@ func _leverpostej() -> void:
 func _frikadeller() -> void:
 	_round(0.0, 0.0, 0.072, 0.052, TIN)
 	_round(0.0, 0.01, 0.06, 0.054, Color(0.75, 0.2, 0.14))
+	_plate(0.018, 0.052, 0.036, 0.054, Color(0.75, 0.2, 0.14))
 	_text("FRIK", 0.035, CREAM)
 	for i in 6:
 		var a := i * TAU / 6.0
@@ -276,7 +308,7 @@ func _roed_poelse() -> void:
 
 ## A salami hung by its string, with a cut slice in front.
 func _spegepoelse(left: float) -> void:
-	var top := 0.055 + 0.085 * left
+	var top := 0.045 + 0.095 * left
 	_m.fill_capsule(Vector3(0.02, 0.03, 0.01), Vector3(0.02, top, 0.01), 0.027, 0.025, Color(0.42, 0.13, 0.11), 0.12, _seed)
 	for i in 7:
 		_m.paint_box(Vector3(-0.02, 0.026 + i * 0.018, -1.0), Vector3(0.06, 0.03 + i * 0.018, 1.0), CREAM.darkened(0.2), 0.0, _seed)
@@ -287,20 +319,21 @@ func _spegepoelse(left: float) -> void:
 		_m.paint_box(Vector3(fat.x - 0.004, fat.y - 0.004, -1.0), Vector3(fat.x + 0.004, fat.y + 0.004, -0.02), CREAM, 0.0, _seed)
 
 
-## A wedge of very old cheese: holes, blue-green mould and a dark rind.
+## A wedge of very old cheese: round holes, a dark rind on its back and spots of mould.
 func _gamle_olsen() -> void:
-	var cheese := Color(0.93, 0.74, 0.28)
-	var columns := ceili(0.13 / _v)
+	var cheese := Color(0.96, 0.77, 0.27)
+	var columns := ceili(0.12 / _v)
 	for i in columns:
-		var x := -0.065 + (i + 0.5) * _v
-		_block(x, 0.0, 0.026 + 0.07 * (i + 0.5) / columns, _v * 0.5, 0.034, cheese, 0.05)
-	_block(0.066, 0.0, 0.1, 0.006, 0.035, Color(0.28, 0.16, 0.1))
-	_paint(-0.07, 0.0, 0.07, 0.008, Color(0.28, 0.16, 0.1))
-	for hole: Array in [[0.03, 0.05, 0.013], [-0.006, 0.03, 0.01], [-0.036, 0.022, 0.007], [0.044, 0.022, 0.008]]:
-		_m.carve_ellipsoid(Vector3(hole[0], hole[1], -0.034), Vector3(hole[2], hole[2], 0.012))
-	var mould := Color(0.3, 0.52, 0.42)
-	for spot: Array in [[0.012, 0.064, 0.013], [0.048, 0.082, 0.014], [-0.03, 0.04, 0.009], [-0.056, 0.016, 0.01], [0.014, 0.014, 0.008]]:
-		_paint_disc(spot[0], spot[1], spot[2], mould)
+		var x := -0.066 + (i + 0.5) * _v
+		_block(x, 0.0, 0.05 + 0.056 * (i + 0.5) / columns, _v * 0.5, 0.034, cheese, 0.03)
+	_block(0.06, 0.0, 0.11, 0.007, 0.036, Color(0.45, 0.2, 0.1))
+	for hole: Array in [[0.028, 0.064, 0.017], [-0.012, 0.03, 0.013], [-0.044, 0.034, 0.009], [0.038, 0.022, 0.009]]:
+		for face: float in [-0.034, 0.034]:
+			_m.carve_ellipsoid(Vector3(hole[0], hole[1], face), Vector3(hole[2], hole[2], 0.01))
+			_m.paint_ellipsoid(Vector3(hole[0], hole[1], face), Vector3(hole[2], hole[2], 0.018), cheese.darkened(0.35), 0.0, _seed)
+	for spot: Array in [[-0.008, 0.064, 0.006], [0.008, 0.012, 0.006], [-0.056, 0.012, 0.007], [0.046, 0.09, 0.006]]:
+		for face: float in [-0.034, 0.034]:
+			_m.paint_ellipsoid(Vector3(spot[0], spot[1], face), Vector3(spot[2], spot[2], 0.008), Color(0.3, 0.52, 0.42), 0.0, _seed)
 
 
 ## A Danish pastry: a golden swirl with a custard eye and icing across it.
@@ -319,24 +352,29 @@ func _wienerbroed() -> void:
 				_m.paint_box(Vector3(x - 0.004, y - 0.004, -1.0), Vector3(x + 0.004, y + 0.004, -0.008), WHITE, 0.0, _seed)
 
 
-## A flat tin of liquorice, a top hat on the lid and black lozenges spilled before it.
+## An open tin heaped with black lozenges, its lid up behind with the name on it.
 func _ga_joel() -> void:
-	_block(0.0, 0.0, 0.082, 0.05, 0.012, Color(0.95, 0.82, 0.3))
-	_block(0.0, 0.004, 0.078, 0.046, 0.014, Color(0.13, 0.3, 0.26), 0.0)
-	_text("JØL", 0.024, Color(0.98, 0.86, 0.35))
-	_paint(-0.022, 0.044, 0.022, 0.05, WHITE)
-	_paint(-0.013, 0.048, 0.013, 0.07, WHITE)
-	_paint(-0.013, 0.05, 0.013, 0.055, RED)
-	for at: Vector2 in [Vector2(-0.034, -0.024), Vector2(-0.012, -0.03), Vector2(0.014, -0.024), Vector2(0.036, -0.03)]:
-		_block(at.x, 0.0, 0.013, 0.009, 0.017, BLACK, 0.0, at.y + 0.004)
+	var tin := Color(0.82, 0.2, 0.32)
+	_block(0.0, 0.0, 0.03, 0.05, 0.026, TIN, 0.03, -0.026)
+	_block(0.0, 0.004, 0.024, 0.052, 0.028, tin, 0.0, -0.026)
+	_block(0.0, 0.0, 0.09, 0.05, 0.006, tin, 0.0)
+	_paint(-0.044, 0.056, 0.044, 0.086, CREAM)
+	_text("JØL", 0.071, BLACK)
+	for i in 5:
+		var x := -0.036 + i * 0.018
+		for row in 2:
+			var up := 0.034 + row * 0.01
+			if row == 1 and i % 4 == 0:
+				continue
+			_block(x + row * 0.004, 0.02, up, 0.0075, 0.02 - row * 0.008, BLACK.lightened(0.06 * ((i + row) % 3)), 0.0, -0.028)
 
 
 ## A can of lemon and lime.
 func _fakse_kongo() -> void:
 	var lime := Color(0.42, 0.74, 0.16)
 	_can(lime)
-	_paint(-1.0, 0.03, 1.0, 0.056, WHITE)
-	_text("KONG", 0.043, GREEN.darkened(0.2))
+	_plate(0.028, 0.06, 0.028, 0.034, WHITE)
+	_text("KON", 0.044, GREEN.darkened(0.2))
 	_paint_disc(0.0, 0.082, 0.021, YELLOW)
 	_paint_disc(0.0, 0.082, 0.016, Color(1.0, 0.95, 0.55))
 	_paint(-0.002, 0.066, 0.002, 0.098, YELLOW)
@@ -346,9 +384,10 @@ func _fakse_kongo() -> void:
 ## Chocolate milk in a squat glass bottle, a cocoa-brown fill under a yellow label.
 func _kokio() -> void:
 	_bottle(0.034, 0.082, 0.124, 0.017, Color(0.46, 0.27, 0.16), YELLOW)
-	_paint(-1.0, 0.018, 1.0, 0.064, YELLOW)
+	_plate(0.016, 0.068, 0.028, 0.034, CREAM)
+	_paint(-0.028, 0.016, 0.028, 0.022, CHOCOLATE)
+	_paint(-0.028, 0.062, 0.028, 0.068, CHOCOLATE)
 	_text("KIO", 0.042, CHOCOLATE)
-	_paint(-1.0, 0.018, 1.0, 0.024, CHOCOLATE)
 
 
 ## A tall clear bottle of water.
@@ -357,7 +396,7 @@ func _akva() -> void:
 	_bottle(0.036, 0.18, 0.226, 0.015, water, Color(0.12, 0.35, 0.72))
 	for y: float in [0.02, 0.15, 0.165]:
 		_paint(-1.0, y, 1.0, y + _v, water.darkened(0.2))
-	_paint(-1.0, 0.05, 1.0, 0.13, WHITE)
+	_plate(0.05, 0.13, 0.034, 0.036, WHITE)
 	_drop(0.0, 0.104, 0.016, Color(0.12, 0.45, 0.82))
 	_text("AKVA", 0.067, Color(0.1, 0.3, 0.65))
 
@@ -373,13 +412,13 @@ func _drop(x: float, y: float, size: float, colour: Color) -> void:
 ## A green beer bottle, long in the neck, with a gold cap.
 func _toesborg() -> void:
 	_bottle(0.029, 0.076, 0.142, 0.012, Color(0.1, 0.36, 0.16), Color(0.86, 0.68, 0.2))
-	_paint(-1.0, 0.016, 1.0, 0.064, CREAM)
-	_paint(-1.0, 0.016, 1.0, 0.022, Color(0.86, 0.68, 0.2))
+	_plate(0.016, 0.066, 0.028, 0.029, CREAM)
+	_paint(-0.028, 0.016, 0.028, 0.022, Color(0.86, 0.68, 0.2))
 	_text("TØS", 0.042, GREEN)
 	_m.paint_box(Vector3(-1.0, 0.116, -1.0), Vector3(1.0, 0.126, 1.0), Color(0.86, 0.68, 0.2), 0.0, _seed)
 
 
-## An army ration: a wide olive pack, strapped, with a fork and knife stencilled on.
+## An army ration: a wide olive pack, strapped, with a fork stencilled on.
 func _feltration() -> void:
 	var olive := Color(0.36, 0.38, 0.22)
 	_block(0.0, 0.0, 0.096, 0.112, 0.024, olive, 0.07)
@@ -387,7 +426,7 @@ func _feltration() -> void:
 		_block(x, 0.0, 0.098, 0.008, 0.027, olive.darkened(0.5), 0.0)
 		_block(x, 0.05, 0.064, 0.011, 0.03, TIN, 0.0)
 	var ink := Color(0.93, 0.9, 0.72)
-	_text("FELT", 0.03, ink, 0.0, 2)
+	_text("FELT", 0.03, ink, 2)
 	_paint(-0.05, 0.066, 0.02, 0.071, ink)
 	for y: float in [0.058, 0.066, 0.074]:
 		_paint(0.02, y, 0.046, y + _v, ink)
@@ -410,40 +449,46 @@ func _koettbollar() -> void:
 	for y: float in [0.0, 0.2]:
 		_block(0.0, y, y + 0.012, 0.062, 0.008, STORE_YELLOW.darkened(0.15), 0.0)
 	_text("KÖTT", 0.178, STORE_YELLOW)
-	_paint(-0.046, 0.066, 0.046, 0.158, CREAM)
+	_paint(-0.046, 0.062, 0.046, 0.162, CREAM)
 	for face: float in [-1.0, 1.0]:
 		for row in 3:
-			for column in 3 - row % 2:
-				_ball(Vector3((column - (2 - row % 2) * 0.5) * 0.03, 0.082 + row * 0.028, face * 0.02), 0.0155, MEAT, 0.14)
+			for column in 2:
+				_ball(Vector3((column - 0.5) * 0.042, 0.08 + row * 0.032, face * 0.02), 0.0165, MEAT.lightened(0.12 + 0.08 * ((row + column) % 2)), 0.1)
 
 
-## A jar of red jam with a yellow lid.
+## A jar of red jam: a yellow lid, berries on the glass and its name on a blue label.
 func _lingonsylt() -> void:
-	var jam := Color(0.68, 0.05, 0.1)
-	_round(0.0, 0.0, 0.082, 0.042, jam, 0.14)
-	_round(0.0, 0.08, 0.09, 0.036, jam.lightened(0.15))
-	_round(0.0, 0.088, 0.11, 0.043, STORE_YELLOW, 0.0)
-	_paint(-1.0, 0.018, 1.0, 0.058, STORE_BLUE)
-	for berry: Vector2 in [Vector2(-0.012, 0.034), Vector2(0.012, 0.034), Vector2(0.0, 0.046)]:
-		_paint_disc(berry.x, berry.y, 0.0085, Color(0.95, 0.2, 0.18))
+	var jam := Color(0.62, 0.04, 0.09)
+	_round(0.0, 0.0, 0.088, 0.044, jam, 0.14)
+	_round(0.0, 0.086, 0.096, 0.038, jam.lightened(0.15))
+	_round(0.0, 0.094, 0.114, 0.045, STORE_YELLOW, 0.0)
+	_plate(0.01, 0.042, 0.036, 0.044, STORE_BLUE)
+	_text("SYLT", 0.026, STORE_YELLOW)
+	for face: float in [-1.0, 1.0]:
+		for berry: Vector2 in [Vector2(-0.016, 0.058), Vector2(0.016, 0.058), Vector2(0.0, 0.07)]:
+			_ball(Vector3(berry.x, berry.y, face * 0.04), 0.011, Color(0.96, 0.2, 0.16), 0.0)
+		_block(0.014, 0.076, 0.084, 0.011, 0.004, LEAF, 0.0, face * 0.044)
 
 
 ## A flat-pack dinner: a big thin box with the meal drawn in parts, and its Allen key.
 func _snabbmiddag() -> void:
 	_store_box(0.12, 0.22, 0.022, 0.05)
-	_text("SNABB", 0.024, STORE_BLUE, 0.0, 2)
+	_text("SNABB", 0.024, STORE_BLUE, 2)
 	_paint(-0.104, 0.064, 0.104, 0.204, WHITE)
-	# A plate, a steak, peas and a potato, each apart with dotted lines between, as in a manual.
-	_paint_disc(-0.05, 0.1, 0.03, STORE_BLUE)
-	_paint_disc(-0.05, 0.1, 0.024, WHITE)
-	_paint_disc(-0.05, 0.172, 0.022, MEAT)
-	_paint_disc(0.012, 0.172, 0.016, LEAF)
-	_paint_disc(0.012, 0.104, 0.017, DOUGH)
-	for i in 4:
-		_paint(-0.052, 0.134 + i * 0.006, -0.048, 0.137 + i * 0.006, BLACK)
-		_paint(-0.022 + i * 0.006, 0.136, -0.018 + i * 0.006, 0.14, BLACK)
-	_paint(0.056, 0.08, 0.066, 0.186, BLACK)
-	_paint(0.056, 0.176, 0.094, 0.186, BLACK)
+	# A whole dinner on its plate, a fork beside it, and the key it is put together with.
+	_paint_disc(0.0, 0.134, 0.062, STORE_BLUE)
+	_paint_disc(0.0, 0.134, 0.055, WHITE.darkened(0.08))
+	_paint_disc(-0.02, 0.15, 0.026, MEAT)
+	_paint_disc(-0.024, 0.154, 0.014, MEAT.lightened(0.15))
+	_paint_disc(0.026, 0.148, 0.017, DOUGH)
+	for pea: Vector2 in [Vector2(-0.016, 0.104), Vector2(0.0, 0.1), Vector2(0.016, 0.106), Vector2(-0.006, 0.114), Vector2(0.01, 0.116)]:
+		_paint_disc(pea.x, pea.y, 0.0075, LEAF)
+	for x: float in [-0.094, -0.084, -0.074]:
+		_paint(x - 0.002, 0.16, x + 0.002, 0.196, BLACK)
+	_paint(-0.096, 0.154, -0.072, 0.162, BLACK)
+	_paint(-0.088, 0.074, -0.08, 0.16, BLACK)
+	_paint(0.074, 0.08, 0.082, 0.19, BLACK)
+	_paint(0.074, 0.182, 0.1, 0.19, BLACK)
 
 
 ## A hot dog in the store's paper boat, mustard in a zigzag.
@@ -487,29 +532,29 @@ func _vatten() -> void:
 	_drop(0.0, 0.108, 0.03, Color(0.15, 0.55, 0.88))
 
 
-## An Allen key: a six-sided bar bent once.
+## An Allen key lying on its long arm, the short one up, a yellow sleeve at the end.
 func _insexnyckel() -> void:
 	var steel := Color(0.5, 0.52, 0.56)
-	_m.fill_capsule(Vector3(-0.034, 0.012, 0.0), Vector3(-0.034, 0.118, 0.0), 0.0095, 0.0095, steel, 0.0, _seed)
-	_m.fill_capsule(Vector3(-0.03, 0.118, 0.0), Vector3(0.04, 0.118, 0.0), 0.0095, 0.0095, steel, 0.0, _seed)
-	_m.paint_box(Vector3(-0.038, 0.0, -1.0), Vector3(-0.034, 0.12, -0.004), steel.lightened(0.4), 0.0, _seed)
-	_m.paint_box(Vector3(-0.034, 0.118, -1.0), Vector3(0.05, 0.122, -0.004), steel.lightened(0.4), 0.0, _seed)
-	_paint(-0.05, 0.0, -0.02, 0.03, STORE_YELLOW)
-	_paint(-0.05, 0.03, -0.02, 0.038, STORE_BLUE)
+	_bar(-0.07, 0.056, 0.01, 0.0095, steel)
+	_block(0.05, 0.0, 0.07, 0.0095, 0.0095, steel, 0.0)
+	_m.paint_box(Vector3(-0.07, 0.012, -1.0), Vector3(0.042, 0.017, -0.002), steel.lightened(0.45), 0.0, _seed)
+	_m.paint_box(Vector3(0.041, 0.012, -1.0), Vector3(0.045, 0.07, -0.002), steel.lightened(0.45), 0.0, _seed)
+	_paint(-0.07, 0.0, -0.036, 0.03, STORE_YELLOW)
+	_paint(-0.036, 0.0, -0.028, 0.03, STORE_BLUE)
 
 
-## One screw left over: a cross head, a thread and a point.
+## One screw left over, on its side: a broad head, a thread and a point.
 func _spare_screw() -> void:
-	var brass := Color(0.8, 0.66, 0.36)
-	_round(0.0, 0.088, 0.104, 0.026, brass)
-	_round(0.0, 0.08, 0.09, 0.019, brass)
-	_m.carve_box(Vector3(-0.018, 0.098, -0.004), Vector3(0.018, 0.11, 0.004))
-	_m.carve_box(Vector3(-0.004, 0.098, -0.018), Vector3(0.004, 0.11, 0.018))
+	var steel := Color(0.72, 0.74, 0.78)
+	var y := 0.026
+	_bar(-0.062, -0.048, y, 0.026, steel)
+	_bar(-0.05, -0.036, y, 0.017, steel)
 	for i in 11:
-		var y := 0.014 + i * 0.006
-		_round(0.0, y, y + 0.0065, 0.013 if i % 2 == 0 else 0.009, brass.darkened(0.0 if i % 2 == 0 else 0.3), 0.0)
-	_round(0.0, 0.006, 0.016, 0.007, brass.darkened(0.1))
-	_round(0.0, 0.0, 0.008, 0.0045, brass.darkened(0.1))
+		var x := -0.036 + i * 0.008
+		var thick := 0.014 if i % 2 == 0 else 0.0095
+		_bar(x, x + 0.0085, y, thick, steel if i % 2 == 0 else steel.darkened(0.4))
+	_bar(0.05, 0.06, y, 0.0085, steel.darkened(0.1))
+	_bar(0.058, 0.07, y, 0.005, steel.darkened(0.1))
 
 
 # --- Swedish and Norwegian ------------------------------------------------------------------
@@ -522,7 +567,7 @@ func _surstroemming() -> void:
 		_round(0.0, y, y + 0.006, 0.059, TIN.darkened(0.15))
 	_paint(-1.0, 0.02, 1.0, 0.026, RED)
 	_paint(-1.0, 0.074, 1.0, 0.08, RED)
-	_fish(0.0, 0.05, 0.036, RED)
+	_fish(0.0, 0.05, 0.042, RED)
 
 
 ## A fish painted side on, `length` from its middle to its nose.
@@ -534,32 +579,40 @@ func _fish(x: float, y: float, length: float, colour: Color) -> void:
 	_paint(x + length * 0.6, y + _v * 0.5, x + length * 0.6 + _v, y + _v * 1.5, WHITE)
 
 
-## A stack of crispbread rounds in a paper wrap, dimpled, with the hole in the middle.
+## Rounds of crispbread standing in their box, pricked all over, with the hole in the middle.
+## Eating takes bites out of them from one side.
 func _knaeckebroed(left: float) -> void:
-	var crisp := Color(0.74, 0.52, 0.29)
-	var half := maxf(0.008, 0.032 * left)
-	_disc(0.0, 0.14, 0.0, 0.062, half, crisp, 0.12)
-	for i in 7:
-		for j in 7:
-			var at := Vector2((i - 3) * 0.016, 0.14 + (j - 3) * 0.016)
-			_paint(at.x - 0.002, at.y - 0.002, at.x + 0.002, at.y + 0.002, crisp.darkened(0.45))
-	_m.carve_box(Vector3(-0.011, 0.129, -1.0), Vector3(0.011, 0.151, 1.0))
-	_block(0.0, 0.0, 0.1, 0.064, half + 0.005, Color(0.16, 0.36, 0.66), 0.0)
-	_paint(-0.05, 0.02, 0.05, 0.08, CREAM)
-	_text("KNÄK", 0.05, Color(0.16, 0.36, 0.66))
+	var crisp := Color(0.72, 0.5, 0.28)
+	var middle := Vector2(0.0, 0.134)
+	_disc(middle.x, middle.y, 0.0, 0.066, 0.026, crisp, 0.14)
+	for i in 6:
+		_m.paint_box(Vector3(-1.0, 0.0, -0.026 + i * 0.0104), Vector3(1.0, 1.0, -0.022 + i * 0.0104), crisp.darkened(0.3), 0.0, _seed)
+	for ring: Array in [[0.026, 8], [0.04, 13], [0.054, 18]]:
+		for i in int(ring[1]):
+			var at := middle + Vector2.from_angle(i * TAU / int(ring[1])) * float(ring[0])
+			_paint(at.x - 0.002, at.y - 0.002, at.x + 0.002, at.y + 0.002, crisp.darkened(0.5))
+	_m.carve_ellipsoid(Vector3(middle.x, middle.y, 0.0), Vector3(0.012, 0.012, 10.0))
+	var eaten := 1.0 - left
+	for bite: Vector2 in [Vector2(-0.062, 0.196), Vector2(-0.016, 0.21), Vector2(0.034, 0.204)]:
+		var wide := (eaten * 1.5 - (bite.x + 0.062) * 4.0) * 0.06
+		if wide > _v:
+			_m.carve_ellipsoid(Vector3(bite.x, bite.y, 0.0), Vector3(wide, wide * 1.2, 10.0))
+	_block(0.0, 0.0, 0.082, 0.066, 0.034, Color(0.16, 0.36, 0.66), 0.0)
+	_paint(-1.0, 0.014, 1.0, 0.068, CREAM)
+	_text("KNÄK", 0.041, Color(0.16, 0.36, 0.66), 2)
 
 
 ## A squeezed tube standing on its cap, its end folded flat.
 func _olles_kaviar() -> void:
-	var tube := Color(0.12, 0.5, 0.62)
+	var tube := Color(0.1, 0.5, 0.42)
 	_round(0.0, 0.0, 0.022, 0.018, WHITE, 0.0)
 	var rows := ceili(0.11 / _v)
 	for i in rows:
 		var t := float(i) / rows
 		var y := 0.02 + i * _v
-		_block(0.0, y, y + _v, lerpf(0.024, 0.04, t), lerpf(0.022, 0.005, t), tube, 0.0)
+		_block(0.0, y, y + _v, lerpf(0.034, 0.042, t), lerpf(0.022, 0.005, t), tube, 0.0)
 	_block(0.0, 0.124, 0.138, 0.042, 0.007, TIN, 0.0)
-	_paint(-1.0, 0.046, 1.0, 0.086, YELLOW)
+	_paint(-1.0, 0.046, 1.0, 0.086, CREAM)
 	_text("OLLE", 0.066, tube.darkened(0.4))
 	for at: Vector2 in [Vector2(-0.018, 0.104), Vector2(0.0, 0.108), Vector2(0.018, 0.104), Vector2(-0.008, 0.098), Vector2(0.009, 0.098)]:
 		_paint_disc(at.x, at.y, 0.005, Color(0.98, 0.5, 0.3))
@@ -571,10 +624,10 @@ func _maraboe() -> void:
 	for x in 3:
 		for y in 4:
 			_block(-0.027 + x * 0.027, 0.004 + y * 0.028, 0.026 + y * 0.028, 0.0105, 0.0125, CHOCOLATE.lightened(0.1), 0.03)
-	_block(0.0, 0.0, 0.058, 0.046, 0.016, YELLOW, 0.0)
+	_block(0.0, 0.0, 0.058, 0.046, 0.016, Color(0.5, 0.2, 0.55), 0.0)
 	for i in 6:
 		_block(-0.038 + i * 0.0152, 0.056, 0.062 + (i % 2) * 0.008, 0.0076, 0.016, TIN.lightened(0.15), 0.0)
-	_text("MARA", 0.03, RED)
+	_text("BÖ", 0.028, CREAM, 2)
 
 
 ## A small carton of chocolate milk with a straw.
@@ -605,25 +658,27 @@ func _julmust() -> void:
 		_paint(-0.022 * pow(1.0 - t, 2.0) - 0.002, y, 0.022 * pow(1.0 - t, 2.0) + 0.002, y + 0.0045, YELLOW)
 
 
-## Brown cheese: a caramel block with the wrapper folded down and a curl shaved off.
+## Brown cheese in its wrapper, the slicer it is shaved with stuck in the top.
 func _brunost(left: float) -> void:
-	var cheese := Color(0.66, 0.4, 0.18)
-	var top := 0.05 + 0.055 * left
-	_block(0.0, 0.0, top, 0.05, 0.036, cheese, 0.03)
-	_paint(-1.0, top - 0.008, 1.0, top, cheese.lightened(0.18))
-	_block(0.0, 0.0, 0.046, 0.054, 0.04, RED, 0.0)
-	_paint(-1.0, 0.04, 1.0, 0.046, WHITE)
-	_text("OST", 0.022, WHITE)
-	# The shaving, thin and curling over the front.
-	_block(-0.01, top - 0.002, top + 0.006, 0.026, 0.044, cheese.lightened(0.22), 0.0, -0.004)
-	_block(-0.01, top - 0.024, top + 0.002, 0.026, 0.004, cheese.lightened(0.22), 0.0, -0.046)
+	var cheese := Color(0.68, 0.38, 0.15)
+	var top := 0.05 + 0.06 * left
+	_block(0.0, 0.0, top, 0.054, 0.034, cheese, 0.02)
+	_paint(-1.0, top - 0.006, 1.0, top, cheese.lightened(0.25))
+	_block(0.0, 0.0, 0.044, 0.058, 0.038, Color(0.2, 0.36, 0.6), 0.0)
+	_paint(-1.0, 0.038, 1.0, 0.044, WHITE)
+	_text("OST", 0.02, WHITE)
+	var rows := ceili(0.05 / _v)
+	for i in rows:
+		_block(0.016, top - 0.004 + i * _v, top - 0.004 + (i + 1) * _v, lerpf(0.03, 0.008, float(i) / rows), 0.005, TIN, 0.0)
+	_paint(-0.004, top + 0.008, 0.036, top + 0.013, BLACK)
+	_block(0.016, top + 0.044, top + 0.09, 0.008, 0.008, Color(0.5, 0.26, 0.12), 0.05)
 
 
 ## A frozen pizza as big as its box.
 func _grandiozza() -> void:
-	_block(0.0, 0.0, 0.23, 0.115, 0.014, RED, 0.0)
-	_paint(-1.0, 0.0, 1.0, 0.044, Color(0.1, 0.36, 0.2))
-	_text("GRAND", 0.021, WHITE, 0.0, 2)
+	_block(0.0, 0.0, 0.23, 0.115, 0.014, Color(0.1, 0.36, 0.2), 0.0)
+	_paint(-1.0, 0.0, 1.0, 0.044, RED)
+	_text("OZZA", 0.022, WHITE, 2)
 	_disc(0.0, 0.138, -0.006, 0.086, 0.014, DOUGH, 0.08)
 	_disc(0.0, 0.138, -0.01, 0.074, 0.014, Color(0.82, 0.26, 0.12), 0.05)
 	_disc(0.0, 0.138, -0.012, 0.068, 0.014, Color(0.97, 0.79, 0.36), 0.1)
@@ -633,29 +688,29 @@ func _grandiozza() -> void:
 		_block(at.x, at.y, at.y + 0.007, 0.007, 0.014, LEAF, 0.0, -0.017)
 
 
-## A chocolate wafer bar: striped paper, two fingers bared at the end.
+## A chocolate wafer bar, three fingers bared, a mountain on its paper for the walk it is for.
 func _kvikk_loensj() -> void:
-	for x: float in [-0.024, -0.008, 0.008, 0.024]:
-		_block(x, 0.0, 0.118, 0.0065, 0.011, CHOCOLATE.lightened(0.12), 0.05)
-	_block(0.0, 0.0, 0.114, 0.03, 0.006, CHOCOLATE, 0.05)
-	_block(0.0, 0.0, 0.078, 0.035, 0.015, RED, 0.0)
-	_paint(-0.035, 0.0, 0.035, 0.026, GREEN)
-	_paint(-0.035, 0.026, 0.035, 0.052, YELLOW)
-	_block(0.0, 0.076, 0.084, 0.035, 0.013, TIN.lightened(0.15), 0.0)
-	# A mountain for the walk it is eaten on.
-	for i in 5:
-		_paint(-0.02 + i * 0.004, 0.028 + i * 0.0045, 0.02 - i * 0.004, 0.0325 + i * 0.0045, Color(0.2, 0.3, 0.5) if i < 3 else WHITE)
+	_block(0.0, 0.0, 0.12, 0.034, 0.006, CHOCOLATE.darkened(0.35), 0.0)
+	for x: float in [-0.024, 0.0, 0.024]:
+		_block(x, 0.0, 0.122, 0.009, 0.013, CHOCOLATE.lightened(0.14), 0.04)
+	var sky := Color(0.45, 0.75, 0.88)
+	_block(0.0, 0.0, 0.074, 0.038, 0.016, sky, 0.0)
+	_paint(-1.0, 0.0, 1.0, 0.014, Color(0.93, 0.45, 0.1))
+	_block(0.0, 0.072, 0.08, 0.038, 0.014, TIN.lightened(0.15), 0.0)
+	for i in 9:
+		var half := 0.03 * (1.0 - i / 9.0)
+		_paint(-half, 0.014 + i * 0.0055, half, 0.0195 + i * 0.0055, Color(0.24, 0.34, 0.45) if i < 6 else WHITE)
 
 
-## Orange soda in a ribbed glass bottle with a sun on it.
+## Orange soda in a glass bottle with a sun on it.
 func _sola() -> void:
 	var orange := Color(0.97, 0.48, 0.08)
 	_bottle(0.033, 0.086, 0.138, 0.014, orange, Color(0.12, 0.3, 0.65))
-	_paint(-1.0, 0.014, 1.0, 0.07, Color(0.12, 0.3, 0.65))
+	_plate(0.012, 0.072, 0.033, 0.033, Color(0.12, 0.3, 0.65))
 	_paint_disc(0.0, 0.054, 0.013, YELLOW)
 	for side: float in [-1.0, 1.0]:
 		_paint(side * 0.02 - 0.003, 0.052, side * 0.02 + 0.003, 0.056, YELLOW)
-	_text("SOL", 0.028, WHITE)
+	_text("SOLA", 0.028, WHITE)
 
 
 ## A whole dried cod, split and stiff, tied at the tail.
@@ -676,37 +731,39 @@ func _toerrfisk() -> void:
 	for i in 6:
 		for side: float in [-1.0, 1.0]:
 			_paint(side * 0.014 - 0.012, 0.05 + i * 0.022, side * 0.014 + 0.012, 0.0535 + i * 0.022, dry.darkened(0.25))
-	for side: float in [-1.0, 1.0]:
-		_block(side * 0.046, 0.075, 0.108, 0.01, 0.005, dry.darkened(0.2), 0.1)
 
 
-## Lye fish: a pale, trembling lump in a bowl with peas and bacon.
+## Lye fish: a pale, trembling fish in a bowl, its tail over the rim, with peas.
 func _lutefisk() -> void:
 	var bowl := Color(0.24, 0.4, 0.62)
 	_round(0.0, 0.0, 0.01, 0.034, bowl)
 	for i in 6:
 		_round(0.0, 0.008 + i * 0.006, 0.0145 + i * 0.006, 0.042 + i * 0.0045, bowl)
 	_paint(-1.0, 0.032, 1.0, 0.037, WHITE)
-	var jelly := Color(0.87, 0.91, 0.82)
-	_m.fill_ellipsoid(Vector3(0.008, 0.05, 0.0), Vector3(0.046, 0.036, 0.04), jelly, 0.04, _seed)
-	_m.fill_ellipsoid(Vector3(-0.014, 0.072, 0.004), Vector3(0.024, 0.02, 0.024), jelly.lightened(0.3), 0.02, _seed)
-	for i in 7:
-		_ball(Vector3(-0.044 + i * 0.012, 0.046 + (i % 2) * 0.007, -0.043 + absf(i - 3.0) * 0.004), 0.0072, LEAF, 0.1)
-	for x: float in [0.014, 0.03]:
-		_block(x, 0.074 - x * 0.3, 0.084 - x * 0.3, 0.006, 0.02, Color(0.75, 0.24, 0.2), 0.1, -0.008)
+	var jelly := Color(0.8, 0.87, 0.74)
+	_m.fill_ellipsoid(Vector3(-0.012, 0.056, 0.0), Vector3(0.05, 0.026, 0.03), jelly, 0.03, _seed)
+	_m.fill_capsule(Vector3(0.02, 0.058, 0.0), Vector3(0.05, 0.084, 0.0), 0.016, 0.008, jelly, 0.03, _seed)
+	for i in 6:
+		_block(0.054 + i * 0.003, 0.082 + i * 0.0045, 0.088 + i * 0.0045, 0.006 + i * 0.003, 0.006, jelly.darkened(0.18), 0.0)
+		_block(0.058 + i * 0.0035, 0.084 - i * 0.003, 0.09 - i * 0.003, 0.005, 0.006, jelly.darkened(0.18), 0.0)
+	for face: float in [-1.0, 1.0]:
+		_block(-0.044, 0.06, 0.068, 0.004, 0.004, BLACK, 0.0, face * 0.02)
+		for i in 6:
+			_ball(Vector3(-0.04 + i * 0.014, 0.044 + (i % 2) * 0.004, face * (0.043 - absf(i - 2.5) * 0.003)), 0.0075, LEAF, 0.1)
 
 
-## Soft flatbread folded in quarters, browned in spots, butter at the fold.
+## Soft flatbread rolled round butter: two rolls and one on top, browned in spots.
 func _lefse() -> void:
-	var bread := Color(0.93, 0.83, 0.64)
-	for layer in 3:
-		var z := -0.012 + layer * 0.01
-		var radius := 0.108 - layer * 0.006
-		var rows := ceili(radius / _v)
-		for i in rows:
-			var y := (i + 0.5) * _v
-			var reach := sqrt(maxf(0.0, radius * radius - y * y))
-			_m.fill_box(Vector3(-0.052, y - _v * 0.5, z - 0.0045), Vector3(-0.052 + reach, y + _v * 0.5, z + 0.0055), bread.darkened(layer * 0.12), 0.05, _seed)
-	for spot: Array in [[-0.03, 0.07, 0.011], [-0.002, 0.05, 0.013], [0.028, 0.03, 0.01], [-0.034, 0.03, 0.009], [0.004, 0.018, 0.007], [-0.012, 0.086, 0.008]]:
-		_m.paint_ellipsoid(Vector3(spot[0], spot[1], -0.02), Vector3(spot[2], spot[2] * 0.8, 0.012), Color(0.66, 0.4, 0.2), 0.05, _seed)
-	_block(-0.05, 0.004, 0.096, 0.006, 0.014, YELLOW, 0.0)
+	var bread := Color(0.92, 0.8, 0.58)
+	for roll: Array in [[0.0, 0.026, -0.02, 0.07], [0.0, 0.026, 0.03, 0.07], [0.0, 0.066, 0.004, 0.06]]:
+		var from := Vector3(-float(roll[3]), roll[1], roll[2])
+		var to := Vector3(float(roll[3]), roll[1], roll[2])
+		_m.fill_capsule(from, to, 0.026, 0.026, bread, 0.04, _seed)
+		for end: float in [-1.0, 1.0]:
+			var tip := end * (float(roll[3]) + 0.01)
+			_m.fill_capsule(Vector3(0.0, roll[1], roll[2]), Vector3(tip, roll[1], roll[2]), 0.012, 0.012, Color(0.98, 0.9, 0.55), 0.0, _seed)
+	for spot: Array in [[-0.05, 0.03, 0.009], [-0.024, 0.018, 0.007], [0.006, 0.034, 0.01], [0.036, 0.02, 0.008], [0.056, 0.036, 0.006], [-0.036, 0.07, 0.009], [-0.004, 0.08, 0.008], [0.026, 0.066, 0.01]]:
+		_m.paint_ellipsoid(Vector3(spot[0], spot[1], 0.0), Vector3(spot[2] * 1.3, spot[2], 10.0), Color(0.68, 0.4, 0.2), 0.05, _seed)
+	# The edge of the sheet, where each roll ends.
+	_paint(-0.064, 0.044, 0.064, 0.047, bread.darkened(0.35))
+	_paint(-0.05, 0.056, 0.05, 0.059, bread.darkened(0.35))
