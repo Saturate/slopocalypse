@@ -8,9 +8,14 @@ const TEXTURE_SIZE := 64
 const CELL := 2
 const SEED := 276
 ## Soot is solid out to this share of the mark, then breaks up toward its edge.
-const SOLID := 0.35
-## How far up and down it reaches, in mark radii: into the crater and over its rim.
-const DEPTH := 1.6
+const SOLID := 0.6
+## Metres it reaches over the surface: enough for rough ground, too little to blacken a
+## ceiling, a car driving over it or more of a person than their boots.
+const ABOVE := 0.4
+## Metres it reaches into a floor: less than its thickness, so the storey below stays clean.
+const INTO_FLOOR := 0.15
+## Soot lies on what faces up, more or less: not down the side of a wall.
+const NORMAL_FADE := 0.25
 
 static var _soot: ImageTexture
 
@@ -19,7 +24,9 @@ var config: Dictionary = {}
 var _marks: Array[Decal] = []
 
 
-func add(at: Vector3, radius: float) -> Decal:
+## Soot on a surface at `at` facing `normal`; `digs` where the blast leaves a crater, which the
+## soot then reaches down into.
+func add(at: Vector3, normal: Vector3, radius: float, digs: bool) -> Decal:
 	var most := int(config["most"])
 	if most <= 0:
 		return null
@@ -31,14 +38,17 @@ func add(at: Vector3, radius: float) -> Decal:
 	var mark := Decal.new()
 	mark.texture_albedo = soot()
 	mark.modulate = Color(1.0, 1.0, 1.0, float(config["darkness"]))
-	mark.size = Vector3(size * 2.0, size * DEPTH, size * 2.0)
+	var below := radius if digs else INTO_FLOOR
+	mark.size = Vector3(size * 2.0, ABOVE + below, size * 2.0)
+	mark.normal_fade = 0.0 if digs else NORMAL_FADE
 	mark.upper_fade = 0.05
 	mark.lower_fade = 0.05
 	mark.cull_mask = 0xFFFFF & ~(RenderLayers.NO_DECALS | RenderLayers.FIRST_PERSON)
 	add_child(mark)
-	mark.global_position = at
+	var up := normal.normalized()
 	# Turned at random, so marks side by side don't look stamped.
-	mark.rotation.y = randf() * TAU
+	mark.global_basis = Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, randf() * TAU)
+	mark.global_position = at + up * (ABOVE - below) * 0.5
 	_marks.append(mark)
 	var fade := mark.create_tween()
 	fade.tween_interval(float(config["seconds"]))

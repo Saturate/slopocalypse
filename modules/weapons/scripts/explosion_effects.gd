@@ -17,13 +17,15 @@ const MOST_PIECES := 5000.0
 ## How far over a blast the look for ground under it starts, and the ring of dust runs over it.
 const GROUND_ABOVE := 0.5
 const WAVE_LIFT := 0.25
+## Bodies looked past for the ground under a blast.
+const MOST_SKIPPED := 4
 const WAVE_CUBE := Vector3(0.34, 0.26, 0.34)
 ## The blast drawn at the start of a session: too small to see, this far ahead of the camera.
 const WARM_RADIUS := 0.001
 const WARM_AHEAD := 1.0
 
 var config: Dictionary = {}
-var marks := BlastMarks.new()
+var marks: BlastMarks
 
 
 ## The checked data at `path`, or empty.
@@ -64,6 +66,7 @@ func _ready() -> void:
 	if config.is_empty():
 		return
 	BlastFire.prepare(config["fire"])
+	marks = BlastMarks.new()
 	marks.name = "Marks"
 	marks.top_level = true
 	marks.config = config["scorch"]
@@ -117,20 +120,29 @@ func _on_explosion(p: Dictionary) -> void:
 	root.add_child(cloud)
 	root.add_child(_burst(at, radius, _cubes(CLOD), int(debris["pieces"]), Vector2(6.0, 14.0), debris["seconds"], 9.8, _colour(debris)))
 	_shake(at, radius)
-	var ground: Variant = _ground_under(at, radius)
-	if ground is Vector3:
-		marks.add(ground, radius)
-		root.add_child(_wave(ground, radius))
+	var ground := _ground_under(at, radius)
+	if not ground.is_empty():
+		marks.add(ground["position"], ground["normal"], radius, (ground["collider"] as Node).is_in_group(&"terrain"))
+		root.add_child(_wave(ground["position"], radius))
 
 
-## The ground a blast at `at` sits on or just over, or null in the air.
-func _ground_under(at: Vector3, radius: float) -> Variant:
+## The ray hit on the ground a blast at `at` sits on or just over, or empty in the air. The
+## drone that blew up, or whoever it hit, is not ground.
+func _ground_under(at: Vector3, radius: float) -> Dictionary:
 	var world := get_viewport().find_world_3d()
 	if world == null:
-		return null
+		return {}
 	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * GROUND_ABOVE, at + Vector3.DOWN * radius, PhysicsLayers.SOLID)
-	var hit := world.direct_space_state.intersect_ray(query)
-	return hit["position"] if not hit.is_empty() else null
+	var skipped: Array[RID] = []
+	for i in MOST_SKIPPED:
+		query.exclude = skipped
+		var hit := world.direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			return {}
+		if not (hit["collider"] is CharacterBody3D or hit["collider"] is RigidBody3D):
+			return hit
+		skipped.append(hit["rid"])
+	return {}
 
 
 ## A player on foot feels a blast near them; the car's camera is the car's own.

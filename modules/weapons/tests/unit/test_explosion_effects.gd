@@ -130,5 +130,16 @@ func test_only_so_many_scorch_marks_stay() -> void:
 	marks.config = {"size": 1.3, "darkness": 0.8, "seconds": 60.0, "fade_seconds": 5.0, "most": 3.0}
 	add_child(marks)
 	for i in 5:
-		marks.add(Vector3(i, 0, 0), 3.0)
+		marks.add(Vector3(i, 0, 0), Vector3.UP, 3.0, false)
 	assert_int(marks.count()).is_equal(3)
+
+
+func test_soot_on_a_floor_stays_out_of_the_storeys_over_and_under_it() -> void:
+	var marks: BlastMarks = auto_free(BlastMarks.new())
+	marks.config = {"size": 1.7, "darkness": 0.9, "seconds": 60.0, "fade_seconds": 5.0, "most": 3.0}
+	add_child(marks)
+	var on_floor := marks.add(Vector3.ZERO, Vector3.UP, 3.0, false)
+	assert_float(on_floor.position.y + on_floor.size.y * 0.5).is_equal_approx(BlastMarks.ABOVE, 0.001)
+	assert_float(on_floor.position.y - on_floor.size.y * 0.5).is_equal_approx(-BlastMarks.INTO_FLOOR, 0.001)
+	var in_crater := marks.add(Vector3.ZERO, Vector3.UP, 3.0, true)
+	assert_float(in_crater.position.y - in_crater.size.y * 0.5).is_equal_approx(-3.0, 0.001)

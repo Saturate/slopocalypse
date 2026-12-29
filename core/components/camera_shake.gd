@@ -49,6 +49,14 @@ func strength_of(source: StringName) -> float:
 	return float(_shakes[source]["strength"]) * float(_shakes[source]["left"]) / float(_shakes[source]["seconds"])
 
 
+## Getting in a car stops the player, camera and all: the rest of a shake must not play when
+## they get out.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DISABLED:
+		_shakes.clear()
+		(get_parent() as Camera3D).rotation = Vector3.ZERO
+
+
 func _process(delta: float) -> void:
 	var camera := get_parent() as Camera3D
 	_time += delta

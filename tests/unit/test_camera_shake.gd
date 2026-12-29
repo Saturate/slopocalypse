@@ -33,3 +33,13 @@ func test_a_weaker_shake_does_not_cut_a_stronger_one_short() -> void:
 	shake.start(&"a", 0.1, 1.0)
 	shake.start(&"a", 0.02, 0.1)
 	assert_float(shake.strength_of(&"a")).is_equal_approx(0.1, 0.0001)
+
+
+func test_getting_in_a_car_ends_the_shake() -> void:
+	var camera := _camera()
+	var shake := CameraShake.on(camera)
+	shake.start(&"a", 0.1, 1.0)
+	shake._process(0.02)
+	camera.process_mode = Node.PROCESS_MODE_DISABLED
+	assert_float(shake.strength_of(&"a")).is_equal(0.0)
+	assert_vector(camera.rotation).is_equal(Vector3.ZERO)
