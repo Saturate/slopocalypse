@@ -3,6 +3,14 @@ extends StaticBody3D
 ## A voxel street lamp (VoxStreetLamp) whose bulb glows and lights the ground under it. One
 ## round on the bulb shatters it, by the `bulb` material's rules (window glass): the glow and
 ## the light go out for good. The server decides that (LightsModule); this only shows it.
+##
+## Lamps are alike, so their meshes are shared: a few looks, whole and broken, each built once.
+
+## Different grains of steel and concrete, so a row of lamps isn't one lamp repeated.
+const LOOKS := 4
+
+## Look, height and reach -> {bulb: AABB, whole: Array[Mesh], broken: Array[Mesh]}.
+static var _looks: Dictionary[String, Dictionary] = {}
 
 ## Stable across server and clients: lamps are numbered as they are placed.
 var lamp_id := 0
@@ -10,8 +18,7 @@ var lamp_id := 0
 var config: Dictionary = {}
 var broken := false
 
-var _model: VoxelModel
-var _mesh: VoxelChunkedMesh
+var _mesh: Node3D
 var _bulb_box := AABB()
 var _bulb_shape: CollisionShape3D
 var _glow: MeshInstance3D
@@ -23,11 +30,7 @@ func _ready() -> void:
 	collision_layer = PhysicsLayers.SOLID
 	var h := float(config.get("height", 4.5))
 	var reach := float(config.get("reach", 1.1))
-	_model = VoxStreetLamp.new().build({"seed": lamp_id + 1, "height": h, "reach": reach})
-	var bulb := VoxMaterials.index_of("bulb")
-	var boxes: Array = _model.components(bulb)
-	if not boxes.is_empty():
-		_bulb_box = boxes[0]
+	_bulb_box = _look()["bulb"]
 	var post := VoxStreetLamp.POST
 	_add_box(AABB(Vector3(-VoxStreetLamp.FOOT_SIZE.x / 2.0, 0.0, -VoxStreetLamp.FOOT_SIZE.z / 2.0), Vector3(VoxStreetLamp.FOOT_SIZE.x, VoxStreetLamp.FOOT_SIZE.y, VoxStreetLamp.FOOT_SIZE.z)))
 	_add_box(AABB(Vector3(-post / 2.0, 0.0, -post / 2.0), Vector3(post, h, post)))
@@ -36,13 +39,7 @@ func _ready() -> void:
 	_bulb_shape = _add_box(_bulb_box)
 	if not _visual:
 		return
-	_model.set_clear_materials(PackedInt32Array([bulb]))
-	_mesh = VoxelChunkedMesh.new()
-	_mesh.name = "Mesh"
-	_mesh.layered = true
-	_mesh.model = _model
-	add_child(_mesh)
-	_mesh.refresh()
+	_draw_meshes(_look()["whole"])
 	var colour := _colour(config.get("light_colour", [1.0, 0.8, 0.55]))
 	# The bulb's light seen through its glass: a lit block just inside it. Emission past 1 is
 	# what blooms; an unshaded material would clamp it.
@@ -61,6 +58,44 @@ func _ready() -> void:
 	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_glow)
 	_add_light(colour)
+
+
+## This lamp's shared look, built the first time one is asked for.
+func _look() -> Dictionary:
+	var values := {"seed": posmod(lamp_id, LOOKS) + 1, "height": float(config.get("height", 4.5)), "reach": float(config.get("reach", 1.1))}
+	var key := "%s %s" % [values, _visual]
+	if _looks.has(key):
+		return _looks[key]
+	var model := VoxStreetLamp.new().build(values)
+	var bulb := VoxMaterials.index_of("bulb")
+	var boxes: Array = model.components(bulb)
+	var box: AABB = boxes[0] if not boxes.is_empty() else AABB()
+	var look := {"bulb": box, "whole": [], "broken": []}
+	if _visual:
+		model.set_clear_materials(PackedInt32Array([bulb]))
+		var drawn := VoxelChunkedMesh.new()
+		drawn.layered = true
+		drawn.model = model
+		drawn.refresh()
+		look["whole"] = drawn.chunk_meshes() + drawn.clear_meshes()
+		model.carve_box(box.position - Vector3.ONE * 0.01, box.end + Vector3.ONE * 0.01)
+		drawn.refresh()
+		look["broken"] = drawn.chunk_meshes() + drawn.clear_meshes()
+		drawn.free()
+	_looks[key] = look
+	return look
+
+
+func _draw_meshes(meshes: Array) -> void:
+	if _mesh != null:
+		_mesh.queue_free()
+	_mesh = Node3D.new()
+	_mesh.name = "Mesh"
+	for mesh: Mesh in meshes:
+		var part := MeshInstance3D.new()
+		part.mesh = mesh
+		_mesh.add_child(part)
+	add_child(_mesh)
 
 
 func _add_light(colour: Color) -> void:
@@ -115,9 +150,8 @@ func break_bulb(animate := true) -> void:
 	if _glow != null:
 		_glow.queue_free()
 		_glow = null
-	_model.carve_box(_bulb_box.position - Vector3.ONE * 0.01, _bulb_box.end + Vector3.ONE * 0.01)
-	if _mesh != null:
-		_mesh.refresh()
+	if _visual:
+		_draw_meshes(_look()["broken"])
 	if animate and _visual and is_inside_tree():
 		_shards()
 		# The audio module plays breaking surfaces by material from this topic.

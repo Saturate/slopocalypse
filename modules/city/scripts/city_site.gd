@@ -32,8 +32,6 @@ const TREE_VARIANTS := 3
 const TREE_FORK := 0.42
 ## Each tree turned by the golden angle from the last, so neighbours never look alike.
 const TREE_TURN := 2.39996
-## Milliseconds a frame may spend on the ground (`_ground_steps`), at least one step.
-const GROUND_MS := 12
 
 ## city.json.
 var config: Dictionary = {}
@@ -101,14 +99,13 @@ func _process(_delta: float) -> void:
 		return
 	var t := Prof.start()
 	if not _ground_steps.is_empty():
-		var until := Time.get_ticks_msec() + GROUND_MS
-		while not _ground_steps.is_empty() and Time.get_ticks_msec() < until:
+		while not _ground_steps.is_empty() and FrameBudget.open(&"city"):
 			var step: Callable = _ground_steps.pop_front()
 			step.call()
 		Prof.stop(&"city/ground", t)
 		return
 	for i in maxi(int(config.get("builds_per_frame", 2)), 1):
-		if _queue.is_empty():
+		if _queue.is_empty() or not FrameBudget.open(&"city"):
 			break
 		_put_up(_queue.pop_front())
 	Prof.stop(&"city/site", t)
