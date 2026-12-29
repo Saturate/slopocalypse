@@ -19,6 +19,9 @@ const TORN_SHARE := 0.33
 const TRIES_PER_PIECE := 6
 ## Bodies looked at round a cut for some that need waking.
 const MOST_WOKEN := 128
+## Places in a part about to fall looked at for a bit to drop.
+const STRAIN_BITS := 60
+const CRUMB_BITS := 4
 
 ## VoxApartment's parameters.
 var params: Dictionary = {}
@@ -35,6 +38,8 @@ var _skip := PackedInt32Array()
 var _edits := PackedByteArray()
 ## Client: where what a blast tears out goes; whoever puts the building up sets it.
 var pieces: BrokenPieces
+## city.json `collapse`, for how what falls looks; whoever puts the building up sets it.
+var collapse: Dictionary = {}
 var _mesh: VoxelChunkedMesh
 ## VoxApartment.windows, worked out on first use.
 var _windows: Array[Dictionary] = []
@@ -115,7 +120,7 @@ func apply_edits(bytes: PackedByteArray, around: AABB, long_ago := false) -> boo
 	var good := model.apply_edits(bytes)
 	if good:
 		_edits.append_array(bytes)
-		_recut_collision(around)
+		_recut_collision([around] as Array[AABB])
 		if _mesh != null:
 			_mesh.redraw_soon()
 			_put_out_broken_windows()
@@ -124,6 +129,60 @@ func apply_edits(bytes: PackedByteArray, around: AABB, long_ago := false) -> boo
 			_throw_out(chunks, around)
 	Prof.stop(&"city/building_cut", t)
 	return good
+
+
+## Takes `parts` (CityCollapse's) out; on a screen they are seen coming down. `long_ago`: a
+## fall being caught up on.
+func fall(parts: Array, long_ago := false) -> bool:
+	var t := Prof.start()
+	var good := true
+	var arounds: Array[AABB] = []
+	for part: Dictionary in parts:
+		var box := (part["box"] as AABB).grow(model.voxel_size())
+		if pieces != null and not long_ago:
+			_show_falling(part)
+		if not model.apply_edits(part["edits"]):
+			good = false
+			continue
+		_edits.append_array(part["edits"])
+		arounds.append(box)
+		if pieces != null:
+			pieces.disturb_box(global_transform, box)
+	if not arounds.is_empty():
+		_recut_collision(arounds)
+		if _mesh != null:
+			_mesh.redraw_soon()
+			_put_out_broken_windows()
+	Prof.stop(&"city/building_fell", t)
+	return good
+
+
+## Client: `part`, still standing, starts to come down: in chunks, or as a few loose bits.
+func _show_falling(part: Dictionary) -> void:
+	if bool(part["crumb"]):
+		_drop_bits(part["box"], CRUMB_BITS)
+		return
+	var copy := model.copy_of_cut(part["edits"])
+	if not copy.is_empty():
+		for chunk in FallingPart.chunks_of(part, copy, pieces, collapse):
+			add_child(chunk)
+
+
+## Client: bits come loose over `box` as the house groans.
+func strain(box: AABB) -> void:
+	if pieces != null:
+		_drop_bits(box, STRAIN_BITS)
+
+
+## Drops a bit from each of `tries` places in `box` where something stands.
+func _drop_bits(box: AABB, tries: int) -> void:
+	if not pieces.in_view(global_transform * box.get_center()):
+		return
+	for i in tries:
+		var at := box.position + Vector3(randf(), randf(), randf()) * box.size
+		var colour := model.colour_at(at)
+		if colour.a > 0.0:
+			pieces.throw(str(VoxMaterials.at(model.material_at(at))["name"]), global_transform * at, Vector3.DOWN, colour)
 
 
 ## Client: some of what stands within `around`, to throw out if the cut takes it.
@@ -178,11 +237,15 @@ func _put_out_broken_windows() -> void:
 
 ## Out of the physics space while its shapes change, so the body is put together once and
 ## not once a shape.
-func _recut_collision(around: AABB) -> void:
+func _recut_collision(arounds: Array[AABB]) -> void:
 	var touched: Array[AABB] = []
+	var all := arounds[0]
+	for around in arounds:
+		all = all.merge(around)
 	PhysicsServer3D.body_set_space(_body, RID())
 	for i in range(_boxes.size() - 1, -1, -1):
-		if not _boxes[i].intersects(around):
+		var box := _boxes[i]
+		if not box.intersects(all) or not arounds.any(func(around: AABB) -> bool: return box.intersects(around)):
 			continue
 		touched.append(_boxes[i])
 		PhysicsServer3D.body_remove_shape(_body, i)
@@ -192,7 +255,8 @@ func _recut_collision(around: AABB) -> void:
 	for box: AABB in model.collision_boxes_within(touched, _skip):
 		_add_box(box)
 	PhysicsServer3D.body_set_space(_body, get_world_3d().space)
-	_wake(around)
+	for around in arounds:
+		_wake(around)
 
 
 ## Whatever lay asleep on what is gone: nothing else wakes it, and it would hang in the air.

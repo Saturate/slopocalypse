@@ -22,6 +22,8 @@ instance uniform float share = 1.0;
 // 1 with the naked eye, less through a thermal sight.
 instance uniform float seen = 1.0;
 instance uniform float turn = 0.0;
+// 1: starts as dark soot. 0: pale from the start, dust.
+instance uniform float sooty = 1.0;
 
 varying flat vec3 tone;
 varying flat float solid;
@@ -51,7 +53,7 @@ void vertex() {
 	// Nothing right on the lens.
 	vec3 eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
 	size *= smoothstep(0.4, 1.6, distance(eye, at));
-	float pale = smoothstep(0.0, 1.0, (age + own * 1.5) / soot_seconds);
+	float pale = mix(1.0, smoothstep(0.0, 1.0, (age + own * 1.5) / soot_seconds), sooty);
 	float light_side = mix(0.62, 1.08, clamp(place.y * 0.5 + 0.5, 0.0, 1.0));
 	tone = mix(soot_colour, smoke_colour, pale) * light_side * mix(0.86, 1.12, own);
 	VERTEX = at + VERTEX * size;

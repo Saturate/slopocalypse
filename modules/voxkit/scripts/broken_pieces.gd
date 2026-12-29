@@ -7,8 +7,10 @@ extends Node3D
 ## MultiMesh per shape, so what lies about costs nothing per frame.
 
 const CONFIG := "res://modules/voxkit/data/breakage.json"
-const REQUIRED := {"most_pieces": TYPE_FLOAT, "stays_seconds": TYPE_FLOAT, "seen_within": TYPE_FLOAT, "per_blast": TYPE_FLOAT, "crumbles": TYPE_FLOAT, "kinds": TYPE_DICTIONARY, "materials": TYPE_DICTIONARY}
+const REQUIRED := {"most_pieces": TYPE_FLOAT, "stays_seconds": TYPE_FLOAT, "seen_within": TYPE_FLOAT, "per_blast": TYPE_FLOAT, "crumbles": TYPE_FLOAT, "lumps": TYPE_FLOAT, "kinds": TYPE_DICTIONARY, "materials": TYPE_DICTIONARY}
 const KIND := {"shape": TYPE_STRING, "size": TYPE_ARRAY, "vary": TYPE_FLOAT, "speed": TYPE_FLOAT, "spin": TYPE_FLOAT, "bounce": TYPE_FLOAT, "lighten": TYPE_FLOAT}
+## The kind a lump is.
+const LUMP := "lump"
 const SHAPES: Array[String] = ["block", "chunk", "splinter", "flake", "rod"]
 ## Slower than this when it lands, metres a second, and a piece lies down.
 const RESTS_BELOW := 1.6
@@ -20,6 +22,8 @@ const CRUMBLING := 0.3
 const LIES_DOWN := 0.12
 ## Fallen this far, metres, without landing: it left the world.
 const LOST_BELOW := 60.0
+## A piece this near something, metres, may lie on it.
+const ON_IT := 0.3
 
 ## One piece. `slot` is its place in its shape's MultiMesh and in that shape's `_drawn`.
 class Piece:
@@ -65,6 +69,9 @@ static func config() -> Dictionary:
 		if not str(entry["shape"]) in SHAPES or (entry["size"] as Array).size() != 3:
 			Log.error(&"voxkit", "%s: kind `%s` needs a known shape and a size of three" % [CONFIG, kind])
 			return {}
+	if not (data["kinds"] as Dictionary).has(LUMP):
+		Log.error(&"voxkit", "%s: needs a kind `%s`" % [CONFIG, LUMP])
+		return {}
 	for material: String in data["materials"]:
 		for kind: String in data["materials"][material]:
 			if not (data["kinds"] as Dictionary).has(kind):
@@ -128,8 +135,11 @@ func in_view(at: Vector3) -> bool:
 
 
 ## A piece of what `material` breaks into at `at`, in the voxel's `colour`, thrown along `out`.
-func throw(material: String, at: Vector3, out: Vector3, colour: Color) -> void:
+## `heavy`: from something that fell, some of which stays together in lumps.
+func throw(material: String, at: Vector3, out: Vector3, colour: Color, heavy := false) -> void:
 	var kind := kind_for(material, randf())
+	if heavy and randf() < float(config()["lumps"]):
+		kind = LUMP
 	if kind.is_empty() or _meshes.is_empty():
 		return
 	var entry: Dictionary = config()["kinds"][kind]
@@ -165,15 +175,30 @@ func throw(material: String, at: Vector3, out: Vector3, colour: Color) -> void:
 func disturb(at: Vector3, radius: float) -> void:
 	for p in _pieces:
 		var away := p.at - at
-		if p.down < 0.0 or away.length() > radius:
-			continue
-		if p.down >= 1.0:
-			_moving.append(p)
-		p.down = -1.0
-		p.from_y = p.at.y
-		p.velocity = (away.normalized() + Vector3.UP) * randf_range(1.0, 4.0)
-		p.spin = Vector3(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0), randf_range(-6.0, 6.0))
+		if away.length() <= radius:
+			_up_again(p, away)
 	set_process(not _pieces.is_empty())
+
+
+## Whatever lies in or on `box` (in the space `where`) loses its hold.
+func disturb_box(where: Transform3D, box: AABB) -> void:
+	var into := where.affine_inverse()
+	var reach := box.grow(ON_IT)
+	for p in _pieces:
+		if reach.has_point(into * p.at):
+			_up_again(p, p.at - where * box.get_center())
+	set_process(not _pieces.is_empty())
+
+
+func _up_again(p: Piece, away: Vector3) -> void:
+	if p.down < 0.0:
+		return
+	if p.down >= 1.0:
+		_moving.append(p)
+	p.down = -1.0
+	p.from_y = p.at.y
+	p.velocity = (away.normalized() + Vector3.UP) * randf_range(1.0, 4.0)
+	p.spin = Vector3(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0), randf_range(-6.0, 6.0))
 
 
 func _process(delta: float) -> void:

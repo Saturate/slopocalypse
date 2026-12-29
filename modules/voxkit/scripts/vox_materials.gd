@@ -23,6 +23,9 @@ const FIELDS := {
 	"stick_chance": TYPE_FLOAT,
 	"density": TYPE_FLOAT,
 	"strength": TYPE_FLOAT,
+	"bears": TYPE_FLOAT,
+	"hangs": TYPE_FLOAT,
+	"reaches": TYPE_FLOAT,
 	"joint": TYPE_BOOL,
 }
 
@@ -90,6 +93,11 @@ static func _ensure() -> void:
 	for e: Dictionary in entries:
 		_index[str(e["name"])] = _list.size()
 		_list.append(e)
+	var strengths := PackedInt32Array()
+	for e in _list:
+		for field: String in ["density", "bears", "hangs", "reaches"]:
+			strengths.append(int(e[field]))
+	VoxelModel.set_material_strengths(strengths)
 
 
 static func _data_node() -> Node:
