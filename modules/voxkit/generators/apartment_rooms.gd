@@ -256,10 +256,13 @@ static func build_rooms(m: VoxelModel, plan: Dictionary, inner: Rect2, level: fl
 	if not partitions:
 		var g := inner.grow(v)
 		m.paint_box(Vector3(g.position.x, level, g.position.y), Vector3(g.end.x, ceiling + v, g.end.y), PLASTER, 0.02, 0)
+		m.mark_box(Vector3(g.position.x, level, g.position.y), Vector3(g.end.x, ceiling + v, g.end.y), VoxMaterials.index_of("plaster"))
 		m.paint_box(Vector3(inner.position.x, level - v, inner.position.y), Vector3(inner.end.x, level, inner.end.y), OAK_FLOOR, 0.1, 1)
+		m.mark_box(Vector3(inner.position.x, level - v, inner.position.y), Vector3(inner.end.x, level, inner.end.y), VoxMaterials.index_of("wood"))
 		return
 	for w: Rect2 in plan["walls"]:
 		m.fill_box(Vector3(w.position.x, level, w.position.y), Vector3(w.end.x, ceiling, w.end.y), PLASTER, 0.02, 0)
+		m.mark_box(Vector3(w.position.x, level, w.position.y), Vector3(w.end.x, ceiling, w.end.y), VoxMaterials.index_of("plaster"))
 	for door: Dictionary in plan["doors"]:
 		var r: Rect2 = door["rect"]
 		m.carve_box(Vector3(r.position.x, level, r.position.y), Vector3(r.end.x, level + DOOR.y, r.end.y))
@@ -267,6 +270,7 @@ static func build_rooms(m: VoxelModel, plan: Dictionary, inner: Rect2, level: fl
 		var r: Rect2 = room["rect"]
 		var grown := r.grow(v)
 		m.paint_box(Vector3(grown.position.x, level, grown.position.y), Vector3(grown.end.x, ceiling + v, grown.end.y), PLASTER, 0.02, 0)
+		m.mark_box(Vector3(grown.position.x, level, grown.position.y), Vector3(grown.end.x, ceiling + v, grown.end.y), VoxMaterials.index_of("plaster"))
 		var floor := OAK_FLOOR
 		match room["kind"]:
 			"kitchen":
@@ -274,6 +278,7 @@ static func build_rooms(m: VoxelModel, plan: Dictionary, inner: Rect2, level: fl
 			"bath":
 				floor = TILE
 		m.paint_box(Vector3(r.position.x, level - v, r.position.y), Vector3(r.end.x, level, r.end.y), floor, 0.1, 1)
+		m.mark_box(Vector3(r.position.x, level - v, r.position.y), Vector3(r.end.x, level, r.end.y), VoxMaterials.index_of("wood"))
 
 
 ## Furniture for one storey of a flat, by room.

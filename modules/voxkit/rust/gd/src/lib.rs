@@ -850,7 +850,7 @@ fn paint(c: Color, jitter: f32, seed: i64) -> Paint {
 
 fn to_color(c: Colour) -> Color {
     let ch = |shift: u32| ((c >> shift) & 0xFF) as f32 / 255.0;
-    Color::from_rgb(ch(16), ch(8), ch(0))
+    Color::from_rgba(ch(16), ch(8), ch(0), 1.0 - ch(24))
 }
 
 /// Arrays for `ArrayMesh.add_surface_from_arrays`, or empty when there is nothing to draw.

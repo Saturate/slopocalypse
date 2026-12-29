@@ -271,7 +271,9 @@ func build(values: Dictionary) -> VoxelModel:
 	# Structure in concrete; glass and furniture switch the brush and switch it back.
 	m.set_material(VoxMaterials.index_of("concrete"))
 	var wall_colour: Color = WALL_COLOURS[int(p["walls"])]
+	m.set_material(_wall_material(p))
 	_walls(m, p, plan, wall_colour, rng, seed)
+	m.set_material(VoxMaterials.index_of("concrete"))
 	_interior(m, plan, v)
 	var interior := int(p["interior"])
 	_rooms(m, plan, interior >= 1)
@@ -285,12 +287,20 @@ func build(values: Dictionary) -> VoxelModel:
 		_furnish(m, plan, seed)
 		m.set_material(VoxMaterials.index_of("concrete"))
 	_elevators(m, plan, v, seed)
+	m.set_material(_wall_material(p))
 	_gateway(m, plan, wall_colour, v, seed)
+	m.set_material(VoxMaterials.index_of("concrete"))
 	if roof_kind == 2:
 		_flat_roof(m, plan, wall_colour, v, seed)
 	else:
 		_gable_roof(m, p, plan, wall_colour, ROOF_COLOURS[roof_kind], rise, v, seed)
 	return m
+
+
+static func _wall_material(p: Dictionary) -> int:
+	if int(p["walls"]) >= FIRST_RENDER:
+		return VoxMaterials.index_of("plaster")
+	return VoxMaterials.index_of("concrete" if int(p["walls"]) == 2 else "brick")
 
 
 ## The voxel size asked for, or coarser if the block would not fit in the grid.
@@ -351,6 +361,7 @@ func _walls(m: VoxelModel, p: Dictionary, plan: Dictionary, colour: Color, rng: 
 		_niches(m, plan, colour, v, seed)
 	var ground: float = plan["ground"]
 	m.paint_box(Vector3(-x - v, 0.0, -z - v), Vector3(x + v, maxf(ground, PLINTH_HEIGHT), z + v), PLINTH, 0.05, seed)
+	m.mark_box(Vector3(-x - v, 0.0, -z - v), Vector3(x + v, maxf(ground, PLINTH_HEIGHT), z + v), VoxMaterials.index_of("concrete"))
 	# Cornice: a band standing a voxel proud of the wall just under the eaves.
 	m.fill_box(Vector3(-x - v, eaves - 0.35, -z - v), Vector3(x + v, eaves, z + v), colour.darkened(0.18), 0.05, seed)
 
@@ -414,6 +425,7 @@ func _interior(m: VoxelModel, plan: Dictionary, v: float) -> void:
 		for bay: Vector2 in plan["bays"]:
 			m.carve_box(Vector3(bay.x + inner, level, -z), Vector3(bay.y - inner, ceiling, z))
 			m.paint_box(Vector3(bay.x + inner - v, level, -z - v), Vector3(bay.y - inner + v, ceiling + v, z + v), ApartmentRooms.PLASTER, 0.02, 0)
+			m.mark_box(Vector3(bay.x + inner - v, level, -z - v), Vector3(bay.y - inner + v, ceiling + v, z + v), VoxMaterials.index_of("plaster"))
 			m.paint_box(Vector3(bay.x + inner - v, level, -z - v), Vector3(bay.y - inner + v, level + DADO_HEIGHT, z + v), DADO, 0.04, 0)
 			m.paint_box(Vector3(bay.x + inner, level - v, -z), Vector3(bay.y - inner, level, z), STAIR_FLOOR, 0.08, 0)
 			if i < levels.size() - 1:
@@ -525,16 +537,20 @@ func _window(m: VoxelModel, at: Vector3, size: Vector2, side: float, wall: float
 	var outer := at.z
 	var inner := at.z - side * wall
 	m.fill_box(Vector3(at.x - half - frame, at.y - frame, minf(outer, outer + side * v)), Vector3(at.x + half + frame, at.y + size.y + frame, maxf(outer, outer + side * v)), TRIM, 0.03, 0)
+	m.mark_box(Vector3(at.x - half - frame, at.y - frame, minf(outer, outer + side * v)), Vector3(at.x + half + frame, at.y + size.y + frame, maxf(outer, outer + side * v)), VoxMaterials.index_of("painted_wood"))
 	m.carve_box(Vector3(at.x - half, at.y, minf(inner, outer) - v * 2.0), Vector3(at.x + half, at.y + size.y, maxf(inner, outer) + v * 2.0))
 	var glass := (outer + inner) / 2.0
 	_glass_box(m, Vector3(at.x - half, at.y, glass - v / 2.0), Vector3(at.x + half, at.y + size.y, glass + v / 2.0), GLASS)
 	if mullion:
 		m.fill_box(Vector3(at.x - v / 2.0, at.y, glass - v / 2.0), Vector3(at.x + v / 2.0, at.y + size.y, glass + v / 2.0), TRIM, 0.0, 0)
+		m.mark_box(Vector3(at.x - v / 2.0, at.y, glass - v / 2.0), Vector3(at.x + v / 2.0, at.y + size.y, glass + v / 2.0), VoxMaterials.index_of("painted_wood"))
 		var transom := at.y + size.y * 0.68
 		m.fill_box(Vector3(at.x - half, transom - v / 2.0, glass - v / 2.0), Vector3(at.x + half, transom + v / 2.0, glass + v / 2.0), TRIM, 0.0, 0)
+		m.mark_box(Vector3(at.x - half, transom - v / 2.0, glass - v / 2.0), Vector3(at.x + half, transom + v / 2.0, glass + v / 2.0), VoxMaterials.index_of("painted_wood"))
 	# Sill: a ledge under the frame.
 	var sill_out := outer + side * v * 2.0
 	m.fill_box(Vector3(at.x - half - frame, at.y - frame - v, minf(outer, sill_out)), Vector3(at.x + half + frame, at.y - frame, maxf(outer, sill_out)), TRIM.darkened(0.1), 0.03, 0)
+	m.mark_box(Vector3(at.x - half - frame, at.y - frame - v, minf(outer, sill_out)), Vector3(at.x + half + frame, at.y - frame, maxf(outer, sill_out)), VoxMaterials.index_of("painted_wood"))
 
 
 ## A painted door per stairwell under a concrete canopy, with granite steps up from the street
@@ -546,6 +562,7 @@ func _entrances(m: VoxelModel, plan: Dictionary, colour: Color, v: float, seed: 
 	for door: Vector3 in plan["doors"]:
 		var half := DOOR.x / 2.0
 		m.fill_box(Vector3(door.x - half - 0.15, ground - 0.05, z - v), Vector3(door.x + half + 0.15, ground + DOOR.y + 0.15, z), TRIM, 0.03, 0)
+		m.mark_box(Vector3(door.x - half - 0.15, ground - 0.05, z - v), Vector3(door.x + half + 0.15, ground + DOOR.y + 0.15, z), VoxMaterials.index_of("painted_wood"))
 		m.carve_box(Vector3(door.x - half, ground, z - v * 2.0), Vector3(door.x + half, ground + DOOR.y, z + wall + v))
 		# The leaf is set back into the opening, with a glass panel in its top half.
 		var leaf := z + wall * 0.5
@@ -635,10 +652,12 @@ func _door(m: VoxelModel, at: Vector3, side: float, wall: float, v: float) -> vo
 	var outer := at.z
 	var inner := at.z - side * wall
 	m.fill_box(Vector3(at.x - half - v, at.y, minf(outer, outer + side * v)), Vector3(at.x + half + v, at.y + FLAT_DOOR.y + v, maxf(outer, outer + side * v)), TRIM, 0.03, 0)
+	m.mark_box(Vector3(at.x - half - v, at.y, minf(outer, outer + side * v)), Vector3(at.x + half + v, at.y + FLAT_DOOR.y + v, maxf(outer, outer + side * v)), VoxMaterials.index_of("painted_wood"))
 	m.carve_box(Vector3(at.x - half, at.y, minf(outer, inner) - v * 2.0), Vector3(at.x + half, at.y + FLAT_DOOR.y, maxf(outer, inner) + v * 2.0))
 	var glass := (outer + inner) / 2.0
 	_glass_box(m, Vector3(at.x - half, at.y, glass - v / 2.0), Vector3(at.x + half, at.y + FLAT_DOOR.y, glass + v / 2.0), GLASS)
 	m.fill_box(Vector3(at.x - half, at.y + 0.9, glass - v / 2.0), Vector3(at.x + half, at.y + 0.9 + v, glass + v / 2.0), TRIM, 0.0, 0)
+	m.mark_box(Vector3(at.x - half, at.y + 0.9, glass - v / 2.0), Vector3(at.x + half, at.y + 0.9 + v, glass + v / 2.0), VoxMaterials.index_of("painted_wood"))
 
 
 ## A railing along the open sides of the box `lo..hi`; `side` says which way is out.
@@ -751,6 +770,7 @@ func _gable_roof(m: VoxelModel, p: Dictionary, plan: Dictionary, wall: Color, ti
 	while y < eaves + slope * d:
 		var half := d - (y + v - eaves) / slope
 		if half > 0.0:
+			m.set_material(_wall_material(p))
 			m.fill_box(Vector3(-x, y, -half), Vector3(x, y + v, half), wall, 0.08, seed)
 		y += v
 	var thick := maxf(v * 2.0, 0.25)
@@ -768,7 +788,9 @@ func _gable_roof(m: VoxelModel, p: Dictionary, plan: Dictionary, wall: Color, ti
 		var shade := tile * (1.0 if row % 3 != 0 else 0.93)
 		if absf(mid) < v * 1.5:
 			shade = tile.darkened(0.3)
+		m.set_material(VoxMaterials.index_of("roof_tile"))
 		m.fill_box(Vector3(-x - VERGE_OVERHANG, top - thick, z), Vector3(x + VERGE_OVERHANG, top, z + v), shade, 0.08, seed + row)
+		m.set_material(VoxMaterials.index_of("concrete"))
 		# Skylights sit a third of the way up each slope.
 		var up := (d - absf(mid)) / d
 		if up > 0.25 and up < 0.45:
@@ -783,7 +805,9 @@ func _gable_roof(m: VoxelModel, p: Dictionary, plan: Dictionary, wall: Color, ti
 		var cx := (bay.x + bay.y) / 2.0
 		# Brick chimneys on brick walls; panel and rendered blocks get red brick ones.
 		var c := wall.darkened(0.1) if int(p["walls"]) < 2 else WALL_COLOURS[1]
+		m.set_material(VoxMaterials.index_of("brick"))
 		m.fill_box(Vector3(cx - CHIMNEY / 2.0, ridge - 1.5, 0.8), Vector3(cx + CHIMNEY / 2.0, ridge + 1.1, 0.8 + CHIMNEY), c, 0.1, seed)
+		m.set_material(VoxMaterials.index_of("concrete"))
 		m.fill_box(Vector3(cx - CHIMNEY / 2.0 - v, ridge + 1.1, 0.8 - v), Vector3(cx + CHIMNEY / 2.0 + v, ridge + 1.1 + v, 0.8 + CHIMNEY + v), CONCRETE, 0.0, 0)
 
 

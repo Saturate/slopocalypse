@@ -1609,7 +1609,16 @@ impl Grid {
                 } else {
                     [OPEN; 4]
                 };
-                mask[j * n[s.u] + i] = pack(here, levels);
+                // Glass blends by alpha, so it carries none.
+                let face = if clear_pass {
+                    here
+                } else {
+                    with_material(
+                        here,
+                        self.material(p[0] as usize, p[1] as usize, p[2] as usize),
+                    )
+                };
+                mask[j * n[s.u] + i] = pack(face, levels);
             }
         }
         mask
@@ -1777,6 +1786,11 @@ pub fn corner_level(side_a: bool, side_b: bool, diagonal: bool) -> u8 {
     OPEN - u8::from(side_a) - u8::from(side_b) - u8::from(diagonal)
 }
 
+/// A face's colour with its voxel's material in the top byte, which colours leave empty.
+pub fn with_material(colour: Colour, material: u8) -> Colour {
+    (colour & 0x00FF_FFFF) | (u32::from(material) << 24)
+}
+
 fn pack(colour: Colour, levels: [u8; 4]) -> u64 {
     let l = levels
         .iter()
@@ -1925,6 +1939,22 @@ mod tests {
 
     fn fill(c: Colour) -> Op {
         Op::Fill(Paint::solid(c))
+    }
+
+    #[test]
+    fn faces_carry_their_material_and_two_materials_never_share_a_face() {
+        let mut g = Grid::new([2.0, 1.0, 1.0], 0.5);
+        g.brush = 7;
+        g.fill_box([-1.0, 0.0, -0.5], [0.0, 1.0, 0.5], fill(RED));
+        g.brush = 8;
+        g.fill_box([0.0, 0.0, -0.5], [1.0, 1.0, 0.5], fill(RED));
+        let m = g.mesh();
+        let top: Vec<Colour> = (0..m.quad_count())
+            .filter(|q| m.normals[q * 4][1] > 0.5)
+            .map(|q| m.colours[q * 4])
+            .collect();
+        assert_eq!(top.len(), 2);
+        assert!(top.contains(&with_material(RED, 7)) && top.contains(&with_material(RED, 8)));
     }
 
     /// A 3 m block with 0.3 m walls round a room, speckled, with a pane in its -z wall.

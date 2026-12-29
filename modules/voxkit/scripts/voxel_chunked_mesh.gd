@@ -38,6 +38,7 @@ var layered := false
 
 ## The look of see-through voxels (glass): their own colour, mostly transparent, a little shine.
 static var _glass: StandardMaterial3D
+static var _surfaces: ShaderMaterial
 
 ## The stand-in's looks: walls, and glass as a pane against a dark room.
 static var _far_walls: StandardMaterial3D
@@ -285,7 +286,7 @@ func _rebuild(remesh: Callable) -> int:
 	for key: Variant in rebuilt:
 		var id := int(key)
 		var pair: Array = rebuilt[key]
-		_show(_parts, id, pair[0], VoxGenerator.material(), "Section%d" % id)
+		_show(_parts, id, pair[0], surface_material() if layered else VoxGenerator.material(), "Section%d" % id)
 		if layered:
 			_show(_clear_parts, id, pair[1], glass_material(), "Glass%d" % id)
 	Prof.stop(&"voxkit/remesh", t)
@@ -331,6 +332,16 @@ func _show(parts: Dictionary[int, MeshInstance3D], id: int, arrays: Array, mater
 		if not _far.is_empty():
 			_near_only(part)
 	parts[id].mesh = mesh
+
+
+## Walls drawn with what they are made of: bricks, plaster, tiles, boards.
+static func surface_material() -> ShaderMaterial:
+	if _surfaces == null:
+		_surfaces = ShaderMaterial.new()
+		_surfaces.shader = load("res://modules/voxkit/shaders/voxel_surface.gdshader")
+		for name: String in ["brick", "concrete", "plaster", "roof_tile", "wood"]:
+			_surfaces.set_shader_parameter(name, VoxMaterials.index_of(name))
+	return _surfaces
 
 
 ## The see-through look: the voxels' own colour at about a third, with some shine, both sides.
