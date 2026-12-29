@@ -139,6 +139,9 @@ func test_the_city_says_where_birds_and_smoke_have_room() -> void:
 	module.call(&"place", Transform3D(Basis(Vector3.UP, 0.5), Vector3(20, 3, -40)))
 	var site: CitySite = module.get(&"site")
 	site.build_all()
+	# Told on a drawn frame, and after a stall up to eight physics steps run before the next one.
+	while _published.is_empty():
+		await get_tree().process_frame
 	for i in 3:
 		await get_tree().physics_frame
 	assert_int(_published.size()).is_equal(1)
