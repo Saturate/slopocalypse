@@ -19,5 +19,7 @@ const PERF := 45
 const SESSION := 50
 ## Screens opened from the Esc menu (a module's own, like faction standing).
 const MENU_SCREENS := 51
+## The loading module's screen, over the session's own card and menu.
+const LOADING := 55
 ## The ride fade covers everything, menus included.
 const FADE := 60

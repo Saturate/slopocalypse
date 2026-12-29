@@ -293,7 +293,7 @@ static func make(recipe: Dictionary, seed_value: int, pixels: int, layers: Packe
 ## The map's stages built once: {land, zones, places, net, works (each null when its recipe
 ## section is left out), built_ms, low, high (the land's height range, so a close-up is
 ## coloured like the whole map)}. Drawing it again, or a part of it, needs no rebuild.
-static func build(recipe: Dictionary, seed_value: int) -> Dictionary:
+static func build(recipe: Dictionary, seed_value: int, progress := MapBuildProgress.new()) -> Dictionary:
 	var started := Time.get_ticks_msec()
 	var land := WorldLand.new(recipe, seed_value)
 	var zones: LandZones = null
@@ -302,16 +302,20 @@ static func build(recipe: Dictionary, seed_value: int) -> Dictionary:
 	var zones_cfg: Variant = recipe.get("zones")
 	if zones_cfg is Dictionary:
 		zones = LandZones.new(land, zones_cfg)
+		progress.step()
 		var places_cfg: Variant = recipe.get("settlements")
 		if places_cfg is Dictionary:
 			places = Settlements.new(zones, places_cfg)
+			progress.step()
 			var roads_cfg: Variant = recipe.get("roads")
 			if roads_cfg is Dictionary:
 				net = RoadNetwork.new(places, roads_cfg)
+				progress.step()
 	var far: MapRemoteness = null
 	var far_cfg: Variant = recipe.get("remoteness")
 	if far_cfg is Dictionary and zones != null:
 		far = MapRemoteness.new(zones, places, net, far_cfg)
+		progress.step()
 	var sites: MapSites = null
 	var sites_cfg: Variant = recipe.get("sites")
 	if sites_cfg is Dictionary and far != null:
@@ -343,11 +347,13 @@ static func build(recipe: Dictionary, seed_value: int) -> Dictionary:
 					dropped.append(i)
 			if not dropped.is_empty():
 				_renumber_tracks(net, sites, dropped)
+	progress.step()
 	# Earthworks last: they shape the land under every road, track, settlement and site.
 	var works: Earthworks = null
 	var works_cfg: Variant = recipe.get("earthworks")
 	if works_cfg is Dictionary and places != null:
 		works = Earthworks.new(land, places, net, works_cfg, sites)
+	progress.step()
 	# Power lines after everything that shapes the land: they keep off it all.
 	var power: MapPower = null
 	var power_cfg: Variant = recipe.get("power")
@@ -359,6 +365,7 @@ static func build(recipe: Dictionary, seed_value: int) -> Dictionary:
 		power = MapPower.new(works, places, net, sites, power_cfg, seed_value)
 		power_ms = float(Time.get_ticks_usec() - power_started) / 1000.0
 	var world := {"land": land, "zones": zones, "places": places, "net": net, "works": works, "remoteness": far, "sites": sites, "power": power, "power_ms": power_ms}
+	progress.step()
 	var b := land.bounds()
 	var low := INF
 	var high := -INF
@@ -367,6 +374,7 @@ static func build(recipe: Dictionary, seed_value: int) -> Dictionary:
 			var h := land.height(b.position.x + (i + 0.5) * b.size.x / GRID_CELLS, b.position.y + (j + 0.5) * b.size.y / GRID_CELLS)
 			low = minf(low, h)
 			high = maxf(high, h)
+	progress.step()
 	world["low"] = low
 	world["high"] = high
 	world["built_ms"] = Time.get_ticks_msec() - started

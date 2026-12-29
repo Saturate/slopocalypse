@@ -90,9 +90,10 @@ static func start_build() -> bool:
 	var recipe: Variant = _recipe(_recipe_name)
 	if recipe == null:
 		return false
-	var job := {"task": -1, "result": null}
+	var progress := MapBuildProgress.new()
+	var job := {"task": -1, "result": null, "progress": progress}
 	var seed_value := _seed
-	job["task"] = WorkerThreadPool.add_task(func() -> void: job["result"] = _build(recipe, seed_value), false, "map build")
+	job["task"] = WorkerThreadPool.add_task(func() -> void: job["result"] = _build(recipe, seed_value, progress), false, "map build")
 	_job = job
 	return true
 
@@ -106,6 +107,11 @@ static func is_building() -> bool:
 		return true
 	_collect()
 	return false
+
+
+## How far the running build is, 0 to 1; 1 when none is running.
+static func build_share() -> float:
+	return 1.0 if _job.is_empty() else (_job["progress"] as MapBuildProgress).share()
 
 
 ## The selected map's shape, built on first use (or waited for when a build is running); null
@@ -125,8 +131,8 @@ static func shape() -> MapShape:
 
 ## Runs on a worker thread from `start_build`: touches no static state, no node and no
 ## autoload, so it answers exactly what a build on the main thread would.
-static func _build(recipe: Dictionary, seed_value: int) -> MapShape:
-	var built := MapRender.build(recipe, seed_value)
+static func _build(recipe: Dictionary, seed_value: int, progress := MapBuildProgress.new()) -> MapShape:
+	var built := MapRender.build(recipe, seed_value, progress)
 	built["recipe"] = recipe
 	return MapShape.new(built, recipe.get("water", {}))
 

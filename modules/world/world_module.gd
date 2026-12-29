@@ -12,6 +12,7 @@ const SCENE := "res://modules/world/scenes/world.tscn"
 const FLAT_SCENE := "res://modules/world/scenes/flat_world.tscn"
 const CONFIG := "res://modules/world/data/world.json"
 ## Give up waiting for the spawn area after this long rather than hang a headless server.
+const FRAMES_BEFORE_LOAD := 3
 const READY_TIMEOUT_SECONDS := 30.0
 const BULLET_CRATER_RADIUS := 0.35
 const SPAWN_AREA_RADIUS := 16.0
@@ -30,6 +31,11 @@ var _building := false
 ## Whether this player's screen says the world is loading (`session.loading`), until it is
 ## announced.
 var _loading_shown := false
+var _told_stage := ""
+var _told_progress := -1.0
+## Frames still to draw before the world scene loads, so the screen says so before that long
+## frame; -1 when nothing waits.
+var _load_in := -1
 var _build_started := 0
 ## Whether the world scene is in; until then world events wait in `_held`.
 var _loaded := false
@@ -149,6 +155,7 @@ func _waits_for_server() -> bool:
 ## thread is done (`_poll_build`).
 func _build_world() -> void:
 	if _kind != &"map":
+		_show_loading("world")
 		_load_world()
 		return
 	if not WorldMaps.start_build():
@@ -157,13 +164,21 @@ func _build_world() -> void:
 		return
 	_building = true
 	_build_started = Time.get_ticks_msec()
-	_show_loading(true)
+	_show_loading("map", 0.0)
 
 
 ## Each frame while the map builds: loads the world once it is done.
 func _poll_build() -> void:
 	if WorldMaps.is_building():
+		_show_loading("map", WorldMaps.build_share())
 		return
+	if _load_in < 0 and Net.has_local_player() and DisplayServer.get_name() != "headless":
+		_show_loading("world")
+		_load_in = FRAMES_BEFORE_LOAD
+	if _load_in > 0:
+		_load_in -= 1
+		return
+	_load_in = -1
 	_building = false
 	if WorldMaps.shape() == null:
 		Log.error(&"world", "the map %s did not build; no world loaded" % WorldMaps.recipe_name())
@@ -179,15 +194,21 @@ func _poll_build() -> void:
 func _no_world() -> void:
 	_kind = &""
 	_held.clear()
-	_show_loading(false)
+	_show_loading("")
 
 
-## The card stays up through loading the scene (a long frame) until the world is announced.
-func _show_loading(on: bool) -> void:
-	if on == _loading_shown or not Net.has_local_player():
+## Tells this player's screen what is loading (`session.loading`): `stage` is map, world or
+## ground, `progress` 0 to 1 or -1 when nobody can say. An empty stage: the world is there.
+func _show_loading(stage: String, progress := -1.0) -> void:
+	if not Net.has_local_player() or (stage.is_empty() and not _loading_shown):
 		return
-	_loading_shown = on
-	EventBus.publish(&"session.loading", {"text": "Loading the world..." if on else ""})
+	if stage == _told_stage and progress == _told_progress:
+		return
+	_told_stage = stage
+	_told_progress = progress
+	_loading_shown = not stage.is_empty()
+	var place := "Map %s, seed %d" % [WorldMaps.recipe_name(), WorldMaps.seed_value()] if _kind == &"map" else "Test ground"
+	EventBus.publish(&"session.loading", {"text": "Loading the world..." if _loading_shown else "", "stage": stage, "progress": progress, "place": place})
 
 
 ## Builds the chosen world (`_kind`, and the map WorldMaps has selected) and gets its
@@ -270,7 +291,7 @@ func _receive_map(kind: String, recipe: String, seed_value: int) -> void:
 
 
 func _exit_tree() -> void:
-	_show_loading(false)
+	_show_loading("")
 	# The selection is static: the next session (or test) picks its own world. Waits for a
 	# build still running.
 	WorldMaps.clear()
@@ -414,14 +435,15 @@ func _process_tick(delta: float) -> void:
 	var spawn: Vector3 = _announcement["spawn"]
 	# Meshes can be ready a frame or two before their collision, and things spawn up to ~8 m
 	# from the spawn point (the car), so wait for a wider area and a real physics hit.
+	_show_loading("ground", _voxels.ready_share(spawn, SPAWN_AREA_RADIUS) if _voxels != null else -1.0)
 	var ready := (_voxels == null or _voxels.is_ready_at(spawn, SPAWN_AREA_RADIUS)) and _ground_hit(spawn)
 	if ready or _waited > READY_TIMEOUT_SECONDS:
 		if _waited > READY_TIMEOUT_SECONDS:
 			Log.warn(&"world", "spawn terrain not ready after %.0f s, announcing anyway" % READY_TIMEOUT_SECONDS)
 		var payload := _announcement
 		_announcement = {}
-		_show_loading(false)
 		EventBus.publish(&"world.ready", payload)
+		_show_loading("")
 
 
 func _ground_hit(at: Vector3) -> bool:

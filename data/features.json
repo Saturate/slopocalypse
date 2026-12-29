@@ -41,6 +41,7 @@
     "glowsticks": true,
     "suppression": true,
     "harbour": true,
-    "weather": true
+    "weather": true,
+    "loading": true
   }
 }
