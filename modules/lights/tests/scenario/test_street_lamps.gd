@@ -98,3 +98,26 @@ func test_a_lamp_shines_straight_down_as_wide_as_the_data_says() -> void:
 	assert_vector(-light.transform.basis.z).is_equal_approx(Vector3.DOWN, Vector3.ONE * 0.001)
 	assert_float(light.spot_angle).is_equal(50.0)
 	assert_float(light.spot_range).is_equal(12.0)
+
+
+func _drawn(lamp: StreetLamp) -> Array[Mesh]:
+	var out: Array[Mesh] = []
+	for part: MeshInstance3D in (lamp.get(&"_mesh") as Node3D).get_children():
+		out.append(part.mesh)
+	return out
+
+
+func test_lamps_share_their_meshes_and_a_broken_one_leaves_the_others_whole() -> void:
+	var lamps: Array[StreetLamp] = []
+	for i in 2:
+		var lamp: StreetLamp = auto_free(StreetLamp.new())
+		lamp.lamp_id = i * StreetLamp.LOOKS
+		lamp.set(&"_visual", true)
+		add_child(lamp)
+		lamps.append(lamp)
+	var whole := _drawn(lamps[0])
+	assert_array(whole).is_not_empty()
+	assert_array(_drawn(lamps[1])).is_equal(whole)
+	lamps[0].break_bulb(false)
+	assert_int(_drawn(lamps[0]).size()).is_less(whole.size())
+	assert_array(_drawn(lamps[1])).is_equal(whole)

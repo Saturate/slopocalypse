@@ -48,7 +48,7 @@ func _process(_delta: float) -> void:
 	if _queue.is_empty():
 		return
 	for i in maxi(builds_per_frame, 1):
-		if _queue.is_empty():
+		if _queue.is_empty() or not FrameBudget.open():
 			break
 		_put_up(_queue.pop_front())
 

@@ -90,7 +90,7 @@ func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var near := camera.global_position if camera != null else _near
 	for i in maxi(int(config["builds_per_frame"]), 1):
-		if _queue.is_empty():
+		if _queue.is_empty() or not FrameBudget.open():
 			break
 		_put_up(_queue.pop_at(_nearest(near)))
 	Prof.stop(&"sites/build", t)

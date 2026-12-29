@@ -23,6 +23,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"world.ready", _on_world_ready)
+	VoxPiece.clear_shared()
 
 
 func _on_world_ready(p: Dictionary) -> void:
@@ -49,6 +50,9 @@ func _put_up(p: Dictionary) -> void:
 	piece.generator = p["generator"]
 	piece.params = p["params"]
 	piece.transform = p["transform"]
+	# Solid at once, its mesh in a later frame: joining stalls on whatever all goes up in one.
+	# Not the hut: shared meshes have no see-through windows.
+	piece.shared = p["kind"] == "fence"
 	piece.set_meta(&"camp_piece", p["kind"])
 	add_child(piece)
 	pieces.append(piece)
