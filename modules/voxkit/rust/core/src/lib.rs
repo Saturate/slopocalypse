@@ -2512,7 +2512,11 @@ mod tests {
     #[test]
     fn re_merging_the_boxes_a_cut_touched_covers_the_same_cells_as_merging_everything() {
         let mut g = Grid::new([4.0, 4.0, 4.0], 0.2);
-        g.fill_box([-1.5, 0.4, -1.5], [1.5, 3.4, 1.5], Op::Fill(Paint::solid(RED)));
+        g.fill_box(
+            [-1.5, 0.4, -1.5],
+            [1.5, 3.4, 1.5],
+            Op::Fill(Paint::solid(RED)),
+        );
         let skip = [false; 256];
         let before = g.boxes(&skip);
         g.fill_ellipsoid([1.4, 1.6, 0.0], [0.9, 0.9, 0.9], Op::Carve);
