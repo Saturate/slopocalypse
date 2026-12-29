@@ -189,13 +189,14 @@ func pile_up(heap: Dictionary, long_ago := false) -> void:
 ## everyone has the same heap, so each machine does it for itself.
 func _dig_out(heap: Dictionary) -> void:
 	var to_house := global_transform.affine_inverse()
+	var heights := VoxelModel.heap_heights(heap)
 	for group: StringName in [&"loot", &"loot_bodies", &"crates", &"charges"]:
 		for node in get_tree().get_nodes_in_group(group):
 			var thing := node as Node3D
 			if thing == null:
 				continue
 			var at := to_house * thing.global_position
-			var top := RubbleHeap.height_at(heap, at)
+			var top := RubbleHeap.height_at(heap, heights, at)
 			if at.y < top and at.y > BURIED:
 				thing.global_position = global_transform * Vector3(at.x, top, at.z)
 

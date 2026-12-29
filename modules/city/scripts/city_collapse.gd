@@ -167,13 +167,14 @@ func _pile_up(fallen: Dictionary) -> void:
 	var heap := house.model.pile(before.get("heap", {}), _houses_beside(house), fallen["tips"], seed)
 	Net.server_broadcast(&"city.rubble", {"house": fallen["house"], "rubble": {"heap": heap, "materials": materials, "colours": colours, "seed": seed}})
 	var to_house := house.global_transform.affine_inverse()
+	var heights := VoxelModel.heap_heights(heap)
 	for group: StringName in [&"players", &"enemies", &"civilians", &"vehicles"]:
 		for node in get_tree().get_nodes_in_group(group):
 			var body := node as Node3D
 			if body == null or _is_riding(body):
 				continue
 			var at := to_house * body.global_position
-			var top := RubbleHeap.highest_near(heap, at, CAR_REACH if group == &"vehicles" else BODY_REACH)
+			var top := RubbleHeap.highest_near(heap, heights, at, CAR_REACH if group == &"vehicles" else BODY_REACH)
 			if at.y < top and at.y > -1.0:
 				_lift(body, house.global_transform * Vector3(at.x, top + ON_TOP, at.z))
 
