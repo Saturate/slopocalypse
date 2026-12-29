@@ -1,0 +1,144 @@
+extends GdUnitTestSuite
+## Grass grows tall in patches and short between them, and only where grass can.
+
+const CFG := "res://modules/world/data/world.json"
+
+var _shape: MapShape
+var _cfg: Dictionary
+
+
+func before() -> void:
+	WorldMaps.select("grassland", 1)
+	_shape = WorldMaps.shape_or_default()
+	_cfg = (Data.load_json(CFG) as Dictionary)["grass"]
+
+
+func _maps(seed_value := 7) -> GrassMap:
+	return GrassMap.new(_shape, _shape.biomes(), _cfg, seed_value)
+
+
+func _bake(cell: Vector2i, digs: Array = [], clearings: Array[Vector3] = [], yards: Array[Rect2] = []) -> Dictionary:
+	return _maps().bake(cell, _shape.height_at, digs, clearings, yards)
+
+
+static func _cell_of(at: Vector2) -> Vector2i:
+	return Vector2i((at / GrassMap.CELL).floor())
+
+
+## The grass at `at`, read from its map as the shader does.
+func _stands(map: Dictionary, at: Vector2) -> float:
+	var inside := at - Vector2(_cell_of(at)) * GrassMap.CELL
+	return (map["image"] as Image).get_pixelv(Vector2i((inside / GrassMap.STEP).round())).g
+
+
+## Open meadow: the middle of a square with grass over all of it.
+func _meadow() -> Vector2:
+	for ring in range(4, 60):
+		for k in 16:
+			var at := Vector2(_shape.camp().x, _shape.camp().z) + Vector2.from_angle(TAU * k / 16.0) * ring * 12.0
+			var middle := (Vector2(_cell_of(at)) + Vector2.ONE * 0.5) * GrassMap.CELL
+			if _shape.road_edge_distance(middle.x, middle.y) < 25.0:
+				continue
+			var least := INF
+			var image: Image = _bake(_cell_of(middle))["image"]
+			for j in GrassMap.SIDE:
+				for i in GrassMap.SIDE:
+					least = minf(least, image.get_pixel(i, j).g)
+			if least > 0.0:
+				return middle
+	fail("no open meadow near the camp")
+	return Vector2.ZERO
+
+
+func test_there_is_tall_grass_and_short_grass() -> void:
+	var maps := _maps()
+	var tall := 0
+	var short := 0
+	for i in 60:
+		for j in 60:
+			var stands := maps.open_height(i * 9.0, j * 9.0)
+			tall += 1 if stands > float(_cfg["tall"]) * 0.7 else 0
+			short += 1 if stands < float(_cfg["short"]) * 1.5 else 0
+	assert_int(tall).is_greater(3600 / 10)
+	assert_int(short).is_greater(3600 / 10)
+
+
+func test_every_machine_grows_the_same_grass() -> void:
+	var cell := _cell_of(_meadow())
+	var a: Image = _bake(cell)["image"]
+	var b: Image = _bake(cell)["image"]
+	assert_array(a.get_data()).is_equal(b.get_data())
+
+
+func test_neighbouring_squares_agree_along_their_edge() -> void:
+	var cell := _cell_of(_meadow())
+	var here := _bake(cell)
+	var next := _bake(cell + Vector2i.RIGHT)
+	for j in range(0, GrassMap.SIDE, 4):
+		var a := (here["image"] as Image).get_pixel(GrassMap.SIDE - 1, j)
+		var b := (next["image"] as Image).get_pixel(0, j)
+		assert_float(a.r + float(here["low"])).is_equal_approx(b.r + float(next["low"]), 0.02)
+		assert_float(a.g).is_equal_approx(b.g, 0.01)
+
+
+func test_none_grows_on_a_road_and_it_is_short_beside_one() -> void:
+	var on := _shape.road_point(120.0)
+	var map := _bake(_cell_of(Vector2(on.x, on.z)))
+	assert_float(_stands(map, Vector2(on.x, on.z))).is_equal(0.0)
+	var seen := 0
+	for k in range(100, 400, 10):
+		var road := _shape.road_point(k)
+		for turn in 16:
+			var at := Vector2(road.x, road.z) + Vector2.from_angle(TAU * turn / 16.0) * 6.0
+			var edge := _shape.road_edge_distance(at.x, at.y)
+			if edge > 0.5 and edge < 1.2:
+				seen += 1
+				assert_float(_stands(_bake(_cell_of(at)), at)).is_less(float(_cfg["short"]) * 2.5)
+	assert_int(seen).is_greater(0)
+
+
+func test_none_grows_in_a_crater_a_clearing_or_a_yard() -> void:
+	var at := _meadow()
+	var cell := _cell_of(at)
+	var away := at + Vector2(6.0, 0.0)
+	var clearings: Array[Vector3] = [Vector3(at.x, at.y, 3.0)]
+	var yards: Array[Rect2] = [Rect2(at - Vector2.ONE * 3.0, Vector2.ONE * 6.0)]
+	for map: Dictionary in [_bake(cell, [Vector4(at.x, 1.0, at.y, 3.0)]), _bake(cell, [], clearings), _bake(cell, [], [] as Array[Vector3], yards)]:
+		assert_float(_stands(map, at)).is_equal(0.0)
+		assert_float(_stands(map, away)).is_greater(0.0)
+
+
+func test_a_clearing_takes_the_grass_already_standing_there() -> void:
+	var at := _meadow()
+	var eye := Vector3(at.x, 0.0, at.y)
+	var field: GrassField = auto_free(GrassField.create(_cfg, _shape, _shape.biomes(), 7, CFG))
+	add_child(field)
+	field.update_around(eye, true)
+	var grown := field.get_child_count()
+	assert_int(grown).is_greater(4)
+	field.clearings = [Vector3(at.x, at.y, 40.0)]
+	field.refresh(Rect2(at - Vector2.ONE * 40.0, Vector2.ONE * 80.0))
+	for frame in 600:
+		field.update_around(eye)
+		await get_tree().process_frame
+		if not field.is_busy():
+			break
+	assert_bool(field.is_busy()).is_false()
+	assert_int(field.get_child_count()).is_less(grown)
+
+
+## Walking a long way must not use up the squares' textures.
+func test_grass_left_behind_makes_room_for_the_grass_ahead() -> void:
+	var at := _meadow()
+	var cfg := _cfg.duplicate()
+	cfg["distance"] = 20.0
+	cfg["near"] = 5.0
+	var field: GrassField = auto_free(GrassField.create(cfg, _shape, _shape.biomes(), 7, CFG))
+	add_child(field)
+	field.update_around(Vector3(at.x, 0.0, at.y), true)
+	var free: int = (field.get(&"_free") as Array).size() + (field.get(&"_cells") as Dictionary).values().filter(func(c: Dictionary) -> bool: return c["node"] != null).size()
+	for step in 12:
+		field.update_around(Vector3(at.x + step * 15.0, 0.0, at.y), true)
+		assert_int((field.get(&"_free") as Array).size()).is_greater(0)
+	var after: int = (field.get(&"_free") as Array).size() + (field.get(&"_cells") as Dictionary).values().filter(func(c: Dictionary) -> bool: return c["node"] != null).size()
+	assert_int(after).is_equal(free)

@@ -155,6 +155,16 @@ impl Tile<'_> {
         self.dug[iz * self.cn + ix] != 0
     }
 
+    /// Whether column (`a`, `b`) at (x, z) is bared by a crater: as `dug_at`, with an edge that
+    /// wanders out by up to half a sample.
+    fn earth_at(&self, x: f32, z: f32, a: usize, b: usize) -> bool {
+        if self.dug.is_empty() {
+            return false;
+        }
+        let stray = |salt: u32| (hash(a as u32, b as u32, salt, self.seed) - 0.5) * self.spacing;
+        self.dug_at(x, z) || self.dug_at(x + stray(31), z + stray(37))
+    }
+
     /// A column's colour: one of the four nearest coarse colours, picked with their
     /// bilinear weights by a per-column hash, so biomes blend as a dither of voxels and
     /// large plain areas still merge into big faces.
@@ -260,7 +270,13 @@ fn columns(t: &Tile) -> (Vec<i32>, Vec<f32>, Vec<Colour>) {
             let dx = t.sample(x + v, z) - t.sample(x - v, z);
             let dz = t.sample(x, z + v) - t.sample(x, z - v);
             let steep = (dx * dx + dz * dz).sqrt() / (2.0 * v) > t.steep_slope;
-            colours[b * n + a] = if steep { t.steep } else { t.colour(x, z, a, b) };
+            colours[b * n + a] = if t.earth_at(x, z, a, b) {
+                t.side
+            } else if steep {
+                t.steep
+            } else {
+                t.colour(x, z, a, b)
+            };
         }
     }
     (tops, centre, colours)
@@ -1308,6 +1324,24 @@ mod tests {
     }
 
     #[test]
+    fn a_crater_smaller_than_the_colour_grid_shows_earth() {
+        let heights = [1.0; 25];
+        let green = [0x00FF00; 4];
+        let mut t = tile(&heights, 5, &green);
+        let mut dug = [0u8; 25];
+        dug[2 * 5 + 2] = 1;
+        let tops = |m: &Mesh, colour: Colour| {
+            let up = m.normals.iter().zip(&m.colours).filter(|(n, _)| n[1] > 0.9);
+            up.filter(|&(_, &c)| c == colour).count()
+        };
+        assert_eq!(tops(&mesh(&t), t.side), 0);
+        t.dug = &dug;
+        let blasted = mesh(&t);
+        assert!(tops(&blasted, t.side) > 0);
+        assert!(tops(&blasted, 0x00FF00) > 0);
+    }
+
+    #[test]
     fn heights_step_in_whole_voxels() {
         let heights = [1.13; 9];
         let colours = [0x00FF00; 4];
@@ -1479,7 +1513,7 @@ mod tests {
     }
 
     #[test]
-    fn a_crater_in_a_lane_keeps_the_ground_colour() {
+    fn a_crater_in_a_lane_shows_earth() {
         // A metre-spaced grid with a 2 m deep hole in the middle of the lane.
         let mut heights = [0.0; 81];
         for (i, h) in heights.iter_mut().enumerate() {
@@ -1497,7 +1531,7 @@ mod tests {
         let m = mesh(&t);
         let bottom = (0..m.positions.len())
             .find(|&i| m.normals[i][1] > 0.5 && (m.positions[i][1] + 2.0).abs() < 0.3);
-        assert!(bottom.is_some_and(|i| m.colours[i] == 0x00FF00));
+        assert!(bottom.is_some_and(|i| m.colours[i] == t.side));
     }
 
     #[test]

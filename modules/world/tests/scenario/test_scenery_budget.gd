@@ -5,15 +5,15 @@ extends GdUnitTestSuite
 
 const CONFIG := "res://modules/world/data/world.json"
 ## Metres along the highway from the camp, past what the camp loads: chunks there have road
-## pieces as well as grass.
+## pieces.
 const ALONG := 400.0
-const STEP_ZONES: Array[String] = ["world/scenery_build", "world/scenery_build/grass", "world/scenery_build/road_model", "world/scenery_build/road_mesh"]
+const STEP_ZONES: Array[String] = ["world/scenery_build", "world/scenery_build/road_model", "world/scenery_build/road_mesh"]
 
 
 func _scatter() -> SceneryScatter:
 	var s: SceneryScatter = auto_free(SceneryScatter.new())
 	s.config_path = _near_config(48.0)
-	# Headless runs skip visuals; grass and roads are visuals, so build them anyway.
+	# Headless runs skip visuals; roads are visuals, so build them anyway.
 	s.set(&"_visual", true)
 	add_child(s)
 	# After add_child: set before it, process comes back on with _ready.
@@ -59,6 +59,7 @@ func _busy(s: SceneryScatter) -> bool:
 func test_a_budget_of_nothing_still_takes_one_step_a_call_and_no_more() -> void:
 	var s := _scatter()
 	var at := _at()
+	var before := s.loaded_chunks()
 	await _plans_ready(s, at)
 	Prof.take()
 	var calls := 0
@@ -67,8 +68,9 @@ func test_a_budget_of_nothing_still_takes_one_step_a_call_and_no_more() -> void:
 		assert_int(_steps()).is_equal(1)
 		calls += 1
 	assert_bool(_busy(s)).is_false()
-	# Grass and at least one road piece came in steps of their own after the chunks.
-	assert_int(calls).is_greater(s.loaded_chunks().size() * 2)
+	# At least one road piece came in steps of its own after the chunks.
+	var built := s.loaded_chunks().filter(func(i: int) -> bool: return not before.has(i))
+	assert_int(calls).is_greater(built.size())
 
 
 func test_nearest_chunk_first_and_whole_before_the_next_starts() -> void:
@@ -114,25 +116,6 @@ func test_chunks_built_in_steps_match_ones_built_right_away() -> void:
 	for i in direct.loaded_chunks():
 		assert_int(_shapes(stepped, i)).is_equal(_shapes(direct, i))
 		assert_int(stepped.tree_count(i)).is_equal(direct.tree_count(i))
-	var a: Dictionary = direct.get(&"_grass_cells")
-	var b: Dictionary = stepped.get(&"_grass_cells")
-	assert_array(b.keys()).contains_exactly_in_any_order(a.keys())
-	for cell: Vector2i in a:
-		assert_array((b[cell] as MultiMeshInstance3D).multimesh.buffer).is_equal((a[cell] as MultiMeshInstance3D).multimesh.buffer)
-
-
-func test_grass_buffers_hold_each_tuft_where_it_was_placed() -> void:
-	var s := _scatter()
-	var xform := Transform3D(Basis(Vector3.UP, 0.7).scaled(Vector3(0.8, 1.2, 0.8)), Vector3(70.0, 3.0, 20.0))
-	var colour := Color(0.3, 0.4, 0.2)
-	var cell := Vector2i(2, 0)
-	var per_cell: Dictionary[Vector2i, Array] = {cell: [[xform], [colour]]}
-	var buffer: PackedFloat32Array = (s.call(&"_grass_buffers", per_cell) as Dictionary)[cell]
-	var centre: Vector3 = s.call(&"_grass_centre", cell)
-	var local := Transform3D(xform.basis, xform.origin - centre)
-	var read := Transform3D(Vector3(buffer[0], buffer[4], buffer[8]), Vector3(buffer[1], buffer[5], buffer[9]), Vector3(buffer[2], buffer[6], buffer[10]), Vector3(buffer[3], buffer[7], buffer[11]))
-	assert_bool(read.is_equal_approx(local)).is_true()
-	assert_bool(Color(buffer[12], buffer[13], buffer[14], buffer[15]).is_equal_approx(colour)).is_true()
 
 
 func test_a_build_right_away_finishes_chunks_streaming_left_half_built() -> void:
@@ -148,8 +131,7 @@ func test_a_build_right_away_finishes_chunks_streaming_left_half_built() -> void
 func test_the_server_builds_collision_only_and_leaves_nothing_half_built() -> void:
 	var s := _scatter()
 	s.set(&"_visual", false)
-	# The camp's chunks were built when it was added, with grass and roads.
-	var grass := (s.get(&"_grass_cells") as Dictionary).size()
+	# The camp's chunks were built when it was added, with roads.
 	var roads := (s.get(&"_roads") as Dictionary).size()
 	var at := _at()
 	await _plans_ready(s, at)
@@ -159,38 +141,7 @@ func test_the_server_builds_collision_only_and_leaves_nothing_half_built() -> vo
 		s.update_around([at], 0.0, true)
 	assert_bool(_busy(s)).is_false()
 	assert_int(s.loaded_chunks().size()).is_greater(0)
-	assert_int((s.get(&"_grass_cells") as Dictionary).size()).is_less_equal(grass)
 	assert_int((s.get(&"_roads") as Dictionary).size()).is_less_equal(roads)
-
-
-func test_a_crater_dug_while_grass_is_planned_still_clears_it() -> void:
-	var s := _scatter()
-	var at := _at()
-	await _plans_ready(s, at)
-	var here := s.chunk_at(at.x, at.z)
-	var area: Rect2 = s.call(&"_chunk_area", here)
-	# Off the road, in the middle of the chunk: grass grows round there.
-	var spot := Vector3(area.get_center().x, 0.0, area.get_center().y)
-	spot.y = WorldMaps.shape_or_default().height_at(spot.x, spot.z)
-	s.clear_grass(spot, 6.0)
-	for call in 2000:
-		if not _busy(s):
-			break
-		s.update_around([at], 4.0, true)
-	# Read from the buffer: a headless run's MultiMesh gives back the buffer it was given but
-	# not single instances.
-	var near := 0
-	var hidden := 0
-	for inst: MultiMeshInstance3D in (s.get(&"_grass_cells") as Dictionary).values():
-		var buffer := inst.multimesh.buffer
-		for b in range(0, buffer.size(), SceneryScatter.GRASS_STRIDE):
-			var origin := Vector3(buffer[b + 3], buffer[b + 7], buffer[b + 11]) + inst.position
-			if buffer[b] == 0.0 and buffer[b + 5] == 0.0 and buffer[b + 10] == 0.0:
-				hidden += 1
-			elif origin.distance_to(spot) < 6.0:
-				near += 1
-	assert_int(hidden).is_greater(0)
-	assert_int(near).is_equal(0)
 
 
 func _shapes(s: SceneryScatter, i: int) -> int:
