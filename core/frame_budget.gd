@@ -50,10 +50,15 @@ static func open(who: StringName) -> bool:
 	return true
 
 
+## Whether a loading screen hides the frames, so they may take long.
+static func is_rushing() -> bool:
+	return allowance > MS
+
+
 ## How many pieces to put up this frame for one who puts up `usual` a frame while playing: as
 ## many as there is time for while the game loads.
 static func pieces(usual: int) -> int:
-	return maxi(usual, 1) if allowance <= MS else MOST_PIECES
+	return MOST_PIECES if is_rushing() else maxi(usual, 1)
 
 
 ## Something is on its way that isn't asking to be built yet: a thread is still making it.

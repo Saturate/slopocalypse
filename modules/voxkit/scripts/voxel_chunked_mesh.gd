@@ -11,10 +11,11 @@ extends Node3D
 ## instance per section rather than one surface per section, because an `ArrayMesh` surface
 ## cannot be replaced on its own.
 ##
-## Models that are not `editable` get a stand-in once drawn, made on voxkit's mesher threads
+## Models that are not `editable` get a stand-in, made on voxkit's mesher threads
 ## (docs/decisions/0033): past `sections.far_distance` metres only their outside is drawn,
 ## neighbours of about one colour as one face, and their shadow comes at any distance from a
-## mesh of the same walls and rooms without their colours.
+## mesh of the same walls and rooms without their colours. One drawn gradually asks for it
+## first, so a town far off stands before the insides of its houses do.
 
 ## A model drawn with `refresh_gradually` is all there.
 signal drawn
@@ -51,11 +52,15 @@ const FAR_GLASS := 0.45
 const BEHIND_SMOKE := -2
 ## Chunks meshed between looks at the clock while drawing gradually: a few ms at most.
 const CHUNKS_A_STEP := 4
+## The loading screen waits for the sections of models this many far distances round the camera.
+const LOADED_ROUND := 1.5
 ## Everything still drawing a section at a time (`refresh_gradually`), all in the tree.
 static var _drawing: Array[VoxelChunkedMesh] = []
 static var _drawn_frame := -1
 ## Whether a stand-in is wanted that no job has been started for yet.
 var _far_wanted := false
+## Whether the model has changed since its stand-in was asked for.
+var _far_stale := true
 ## Mesher jobs for the stand-in: walls, glass, shadow. Empty when none are out.
 var _far_jobs := PackedInt64Array()
 ## Changed sections being meshed again on the mesher threads: section id -> its jobs, walls and
@@ -76,6 +81,7 @@ var _clear_parts: Dictionary[int, MeshInstance3D] = {}
 ## Rebuilds the sections changed since the last refresh. Returns how many it rebuilt.
 func refresh() -> int:
 	var rebuilt := _rebuild(func() -> Dictionary: return model.remesh_dirty_sections())
+	_far_stale = true
 	_finish()
 	return rebuilt
 
@@ -90,13 +96,16 @@ func refresh_gradually() -> void:
 		return
 	if not _drawing.has(self):
 		_drawing.append(self)
+	_want_far()
 	set_process(true)
 
 
 ## Shows an edit: at once, or when its turn comes for a model still drawing gradually. A
 ## `refresh()` would draw all the rest of that one with it.
 func redraw() -> void:
-	if not is_drawing():
+	if is_drawing():
+		_far_stale = true
+	else:
 		refresh()
 
 
@@ -104,6 +113,7 @@ func redraw() -> void:
 ## sections, where joining one again takes longer than a frame has. What stood there is drawn
 ## until then.
 func redraw_soon() -> void:
+	_far_stale = true
 	if model == null or is_drawing():
 		return
 	if not FrameBudget.limited:
@@ -229,16 +239,28 @@ func _process(_delta: float) -> void:
 		else:
 			_take_edited()
 		return
+	_step_far()
 	var frame := Engine.get_process_frames()
 	if frame == _drawn_frame:
 		return
 	_drawn_frame = frame
 	var camera := get_viewport().get_camera_3d()
-	while not _drawing.is_empty() and FrameBudget.open(&"mesh_sections"):
-		var next := _nearest(camera.global_position if camera != null else global_position)
+	var eye := camera.global_position if camera != null else global_position
+	while not _drawing.is_empty():
+		var next := _nearest(eye)
+		# The loading screen need not wait for the inside of a house that shows as its stand-in.
+		if FrameBudget.is_rushing() and not next._shows_inside(eye):
+			return
+		if not FrameBudget.open(&"mesh_sections"):
+			return
 		next._rebuild(func() -> Dictionary: return next.model.remesh_some(CHUNKS_A_STEP))
 		if next.model == null or next.model.is_drawn():
 			next._finish()
+
+
+## Whether someone at `eye` can see its sections, or could after a few steps.
+func _shows_inside(eye: Vector3) -> bool:
+	return editable or far_distance() <= 0.0 or global_position.distance_to(eye) < far_distance() * LOADED_ROUND
 
 
 static func _nearest(to: Vector3) -> VoxelChunkedMesh:
@@ -253,10 +275,12 @@ static func _nearest(to: Vector3) -> VoxelChunkedMesh:
 
 
 func _finish() -> void:
-	set_process(not _edited.is_empty())
-	_want_far()
-	if is_drawing():
-		_drawing.erase(self)
+	var was_drawing := is_drawing()
+	_drawing.erase(self)
+	set_process(not _edited.is_empty() or _far_wanted or not _far_jobs.is_empty())
+	if _far_stale:
+		_want_far()
+	if was_drawing:
 		drawn.emit()
 
 
@@ -264,9 +288,10 @@ func _finish() -> void:
 ## lamp's look) is never seen from far off.
 func _want_far() -> void:
 	_drop_far_jobs()
-	if editable or model == null or not is_inside_tree() or far_distance() <= 0.0 or DisplayServer.get_name() == "headless":
+	if editable or model == null or not is_inside_tree() or far_distance() <= 0.0 or not FrameBudget.limited:
 		return
 	_far_wanted = true
+	_far_stale = false
 	set_process(true)
 
 
@@ -279,7 +304,7 @@ func _step_far() -> void:
 			_far_jobs = model.mesh_far_start()
 			Prof.stop(&"voxkit/far_start", t)
 	elif _far_jobs.is_empty():
-		set_process(false)
+		set_process(is_drawing())
 	else:
 		_take_far()
 
@@ -299,7 +324,7 @@ func _take_far() -> void:
 			return
 	if not FrameBudget.open(&"mesh_far"):
 		return
-	set_process(false)
+	set_process(is_drawing())
 	var t := Prof.start()
 	var arrays: Array[Array] = []
 	for job in _far_jobs:

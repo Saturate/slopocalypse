@@ -24,3 +24,4 @@ Streets do the same with less: past `street_detail_distance` (city.json) only th
 - Buildings that get shot at (`editable`) are drawn whole at any distance: a stand-in would have to be made again for every hole.
 - A model takes a little longer to load fully, and its stand-in stays in graphics memory beside it. The city's come to 0.8 million triangles.
 - A generator needs nothing extra for this; anything drawn through `VoxelChunkedMesh` gets it.
+- A house going up asks for its stand-in before its sections are drawn (#709), so a town far off is there at once and its rooms follow while you play. While a loading screen is up only houses within one and a half far distances are drawn whole, and the screen waits for no others.

@@ -11,6 +11,7 @@ func before_test() -> void:
 
 func after_test() -> void:
 	FrameBudget.limited = _before
+	FrameBudget.allowance = FrameBudget.MS
 
 
 func _drawn(model: VoxelModel) -> VoxelChunkedMesh:
@@ -42,7 +43,7 @@ func test_a_refresh_draws_all_that_is_left() -> void:
 	mesh.refresh_gradually()
 	mesh.refresh()
 	assert_int(mesh.part_count()).is_equal(4)
-	assert_bool(mesh.is_processing()).is_false()
+	assert_bool(mesh.is_drawing()).is_false()
 
 
 func test_the_one_nearest_the_camera_is_drawn_first() -> void:
@@ -100,3 +101,46 @@ func test_a_wall_shot_while_it_goes_up_ends_up_with_the_hole_in_it() -> void:
 		await get_tree().process_frame
 	assert_bool(mesh.is_drawing()).is_false()
 	assert_int(mesh.part_count()).is_equal(14)
+
+
+func _frames_until(done: Callable) -> bool:
+	for i in 300:
+		if done.call():
+			return true
+		await get_tree().process_frame
+	return false
+
+
+func test_one_far_off_shows_from_outside_before_its_rooms_are_drawn() -> void:
+	var camera: Camera3D = auto_free(Camera3D.new())
+	add_child(camera)
+	camera.current = true
+	FrameBudget.allowance = FrameBudget.MS + 1
+	var mesh := _drawn(_long_wall())
+	mesh.position.z = -VoxelChunkedMesh.far_distance() * 3.0
+	mesh.refresh_gradually()
+	var stands := await _frames_until(func() -> bool: return mesh.has_node(^"Far"))
+	# While a loading screen is up its sections are left for later, and nobody waits for them.
+	assert_bool(stands).is_true()
+	assert_int(mesh.part_count()).is_equal(0)
+	for i in 3:
+		await get_tree().process_frame
+	assert_int(FrameBudget.quiet_frames()).is_greater(1)
+	FrameBudget.allowance = FrameBudget.MS
+	assert_bool(await _frames_until(func() -> bool: return not mesh.is_drawing())).is_true()
+	assert_int(mesh.part_count()).is_equal(4)
+
+
+func test_one_edited_while_it_goes_up_gets_a_new_outside() -> void:
+	var mesh := _drawn(_long_wall())
+	mesh.refresh_gradually()
+	assert_bool(await _frames_until(func() -> bool: return mesh.has_node(^"Far"))).is_true()
+	var before := (mesh.get_node(^"Far") as MeshInstance3D).mesh.get_aabb().size.x
+	var second := _drawn(_long_wall())
+	second.refresh_gradually()
+	second.model.carve_box(Vector3(5, -1, -1), Vector3(13, 2, 1))
+	second.redraw()
+	var shorter := func() -> bool:
+		var far := second.get_node_or_null(^"Far") as MeshInstance3D
+		return far != null and far.mesh.get_aabb().size.x < before - 5.0
+	assert_bool(await _frames_until(shorter)).is_true()

@@ -113,6 +113,7 @@ func bounds() -> AABB:
 func _show_when_ready() -> void:
 	if not _entry.has("parts"):
 		if not WorkerThreadPool.is_task_completed(int(_entry["task"])):
+			FrameBudget.expect()
 			return
 		_finish(_entry)
 	set_process(false)

@@ -163,7 +163,7 @@ static func _ready_mesh(key: String) -> ArrayMesh:
 		Prof.stop(&"voxkit/shared_mesh", taking)
 		return entry["mesh"]
 	var frame := Engine.get_process_frames()
-	if frame == _built_frame and FrameBudget.allowance <= FrameBudget.MS:
+	if frame == _built_frame and not FrameBudget.is_rushing():
 		FrameBudget.expect()
 		return null
 	if not FrameBudget.open(&"shared_meshes"):
