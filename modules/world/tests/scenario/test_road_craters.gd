@@ -71,3 +71,12 @@ static func _near_config(reach: float) -> String:
 	file.store_string(JSON.stringify(data))
 	file.close()
 	return path
+
+
+func test_a_blast_throws_asphalt_on_the_road_and_earth_beside_it() -> void:
+	var land: VoxelWorld = auto_free(VoxelWorld.new())
+	land.heights = WorldMaps.shape_or_default()
+	var at := _road_point()
+	var side := WorldMaps.shape_or_default().forward().cross(Vector3.UP)
+	assert_that(land.debris_colour_at(at, Vector3.UP)).is_equal(VoxelWorld.ASPHALT_CHIPS)
+	assert_that(land.debris_colour_at(at + side * 30.0, Vector3.UP)).is_equal(VoxelWorld.DIRT)

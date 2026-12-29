@@ -495,6 +495,13 @@ func material_at(point: Vector3, normal: Vector3) -> String:
 	return str(VoxMaterials.at(_model.material_at(local))["name"])
 
 
+## What a blast against the surface at `point` (world, facing `normal`) knocks off it: the
+## colour of the voxel there, or see-through where there is none.
+func debris_colour_at(point: Vector3, normal: Vector3) -> Color:
+	var struck := struck_voxel(point, -normal)
+	return _model.colour_at(struck) if struck != Vector3.INF else Color(0.0, 0.0, 0.0, 0.0)
+
+
 func segment_count() -> int:
 	return _segments.size()
 

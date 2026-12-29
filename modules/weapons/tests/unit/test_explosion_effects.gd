@@ -143,3 +143,39 @@ func test_soot_on_a_floor_stays_out_of_the_storeys_over_and_under_it() -> void:
 	assert_float(on_floor.position.y - on_floor.size.y * 0.5).is_equal_approx(-BlastMarks.INTO_FLOOR, 0.001)
 	var in_crater := marks.add(Vector3.ZERO, Vector3.UP, 3.0, true)
 	assert_float(in_crater.position.y - in_crater.size.y * 0.5).is_equal_approx(-3.0, 0.001)
+
+
+class Painted:
+	extends StaticBody3D
+	var colour := Color.RED
+
+	func debris_colour_at(_point: Vector3, _normal: Vector3) -> Color:
+		return colour
+
+
+func test_debris_takes_the_colour_of_what_was_hit() -> void:
+	var wall: Painted = auto_free(Painted.new())
+	var hit := {"collider": wall, "position": Vector3.ZERO, "normal": Vector3.UP}
+	assert_that(ExplosionEffects.debris_colour(hit, Color.BLUE)).is_equal(Color.RED)
+	var part := Node3D.new()
+	wall.add_child(part)
+	hit["collider"] = part
+	assert_that(ExplosionEffects.debris_colour(hit, Color.BLUE)).is_equal(Color.RED)
+	wall.colour = Color(0, 0, 0, 0)
+	assert_that(ExplosionEffects.debris_colour(hit, Color.BLUE)).is_equal(Color.BLUE)
+	assert_that(ExplosionEffects.debris_colour({}, Color.BLUE)).is_equal(Color.BLUE)
+	assert_that(ExplosionEffects.debris_colour({"collider": auto_free(StaticBody3D.new())}, Color.BLUE)).is_equal(Color.BLUE)
+
+
+func test_paving_laid_over_the_terrain_answers_before_the_earth_under_it() -> void:
+	var earth: Painted = auto_free(Painted.new())
+	earth.add_to_group(&"terrain")
+	add_child(earth)
+	var paving: Painted = auto_free(Painted.new())
+	paving.colour = Color.GREEN
+	paving.add_to_group(&"paved")
+	add_child(paving)
+	var hit := {"collider": earth, "position": Vector3.ZERO, "normal": Vector3.UP}
+	assert_that(ExplosionEffects.debris_colour(hit, Color.BLUE)).is_equal(Color.GREEN)
+	paving.colour = Color(0, 0, 0, 0)
+	assert_that(ExplosionEffects.debris_colour(hit, Color.BLUE)).is_equal(Color.RED)
