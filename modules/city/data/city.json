@@ -43,6 +43,13 @@
     "refill_seconds": 600.0,
     "refill_distance": 150.0
   },
+  "blast": {
+    "_comment": "Server: what a blast takes out of an apartment block (#161), as shares of the blast's radius. hole_share: the hole's radius. bites: smaller holes round its edge, so it comes out ragged, each up to bite_share of the hole. glass_share: windows break this far out.",
+    "hole_share": 0.65,
+    "bites": 9.0,
+    "bite_share": 0.5,
+    "glass_share": 2.2
+  },
   "builds_per_frame": 2.0,
   "street_detail_distance": 50.0,
   "lit_windows": {

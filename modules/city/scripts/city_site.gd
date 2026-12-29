@@ -48,6 +48,8 @@ var buildings: Array[CityBuilding] = []
 var blocks_placed: Array[CityBlockNode] = []
 
 var _queue: Array[Dictionary] = []
+## Building index -> cuts that came before it was put up.
+var _early_cuts: Dictionary[int, PackedByteArray] = {}
 var _body := RID()
 var _shapes: Array[RID] = []
 var _visual := DisplayServer.get_name() != "headless"
@@ -187,6 +189,37 @@ func _put_up(b: Dictionary) -> void:
 	building.transform = Transform3D(Basis(Vector3.UP, float(b["yaw"])), Vector3(foot.get_center().x, KERB, foot.get_center().y))
 	add_child(building)
 	buildings.append(building)
+	var index := buildings.size() - 1
+	if _early_cuts.has(index):
+		building.apply_edits(_early_cuts[index], building.bounds())
+		_early_cuts.erase(index)
+
+
+## Cuts `bytes` out of building `index`, `around` (its own space) holding all of it; kept for
+## when the building stands if it doesn't yet.
+func cut(index: int, bytes: PackedByteArray, around: AABB) -> void:
+	if index >= buildings.size():
+		var early: PackedByteArray = _early_cuts.get(index, PackedByteArray())
+		early.append_array(bytes)
+		_early_cuts[index] = early
+	elif not buildings[index].apply_edits(bytes, around):
+		Log.warn(&"city", "building %d: unreadable cuts from the server" % index)
+
+
+## The cuts a blast of `radius` at `at` (world) makes: {index, edits, around} per building it
+## reaches.
+func blast_cuts(at: Vector3, radius: float, blast: Dictionary, rng: RandomNumberGenerator) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var reach := BuildingBlast.reach(radius, blast)
+	for i in buildings.size():
+		var building := buildings[i]
+		var local := building.global_transform.affine_inverse() * at
+		if not building.bounds().grow(reach).has_point(local):
+			continue
+		var edits := BuildingBlast.edits(building, local, radius, blast, rng)
+		if not edits.is_empty():
+			out.append({"index": i, "edits": edits, "around": AABB(local, Vector3.ZERO).grow(reach)})
+	return out
 
 
 func _box(centre: Vector3, size: Vector3) -> void:

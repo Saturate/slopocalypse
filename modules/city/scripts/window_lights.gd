@@ -15,7 +15,13 @@ const NOON := 12.0
 ## hides them from anyone looking along the street.
 const INSET := 0.02
 
+## How far either side of the wall's outer face a window's glass may sit.
+const GLASS_DEPTH := 0.4
+
 static var _material: ShaderMaterial
+
+## The windows that light up.
+var _lit: Array[Dictionary] = []
 
 
 static func material() -> ShaderMaterial:
@@ -109,7 +115,24 @@ static func _between(hours: Array, t: float) -> float:
 	return since_noon(float(hours[0])) + fposmod(float(hours[1]) - float(hours[0]), 24.0) * t
 
 
+## Where the glass of `window` (a `VoxApartment.windows` entry) is, in the building's space.
+static func box_of(window: Dictionary) -> AABB:
+	var at: Vector3 = window["at"]
+	var size: Vector2 = window["size"]
+	return AABB(Vector3(at.x - size.x / 2.0, at.y, at.z - GLASS_DEPTH), Vector3(size.x, size.y, GLASS_DEPTH * 2.0))
+
+
+## Puts out every window `still_there(window) -> bool` turns down: its glass is gone, and a
+## pane of light would hang in the hole.
+func keep(still_there: Callable) -> void:
+	var left := _lit.filter(still_there)
+	if left.size() < _lit.size():
+		mesh = null
+		show_windows(left)
+
+
 func show_windows(lit: Array[Dictionary]) -> void:
+	_lit = lit
 	if lit.is_empty():
 		return
 	var tool := SurfaceTool.new()

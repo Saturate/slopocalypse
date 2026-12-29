@@ -306,34 +306,55 @@ impl Grid {
     /// should pass, furniture nobody needs to bump). For collision: the boxes cover exactly
     /// the cells kept, so doors, windows and stairs come out as they are drawn.
     pub fn boxes(&self, skip: &[bool; 256]) -> Vec<([f32; 3], [f32; 3])> {
+        self.boxes_in([0; 3], [self.nx, self.ny, self.nz], skip)
+    }
+
+    /// `boxes` for the cells `lo..hi` (`hi` exclusive, clipped to the grid) alone: what is
+    /// left of a collision box after an edit went through it, without merging the whole
+    /// building again.
+    pub fn boxes_in(
+        &self,
+        lo: [usize; 3],
+        hi: [usize; 3],
+        skip: &[bool; 256],
+    ) -> Vec<([f32; 3], [f32; 3])> {
         const FREE: u8 = 1;
         const TAKEN: u8 = 0;
+        let hi = [hi[0].min(self.nx), hi[1].min(self.ny), hi[2].min(self.nz)];
+        if (0..3).any(|a| lo[a] >= hi[a]) {
+            return Vec::new();
+        }
+        let (nx, ny, nz) = (hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
         // A byte a cell, so whole rows are searched at once instead of cell by cell.
-        let mut left: Vec<u8> = self
-            .cells
-            .iter()
-            .zip(&self.materials)
-            .map(|(&c, &m)| u8::from(c != EMPTY && !skip[m as usize]))
-            .collect();
+        let mut left: Vec<u8> = Vec::with_capacity(nx * ny * nz);
+        for y in lo[1]..hi[1] {
+            for z in lo[2]..hi[2] {
+                let row = self.index(lo[0], y, z)..self.index(lo[0], y, z) + nx;
+                left.extend(
+                    self.cells[row.clone()]
+                        .iter()
+                        .zip(&self.materials[row])
+                        .map(|(&c, &m)| u8::from(c != EMPTY && !skip[m as usize])),
+                );
+            }
+        }
+        let index = |x: usize, y: usize, z: usize| (y * nz + z) * nx + x;
         let mut out = Vec::new();
         let o = self.origin();
-        for y in 0..self.ny {
-            for z in 0..self.nz {
-                let row = self.index(0, y, z);
+        for y in 0..ny {
+            for z in 0..nz {
+                let row = index(0, y, z);
                 let mut x = 0;
-                while let Some(gap) = left[row + x..row + self.nx].iter().position(|&c| c == FREE) {
+                while let Some(gap) = left[row + x..row + nx].iter().position(|&c| c == FREE) {
                     x += gap;
-                    let rest = &left[row + x..row + self.nx];
+                    let rest = &left[row + x..row + nx];
                     let x1 = x + rest.iter().position(|&c| c == TAKEN).unwrap_or(rest.len());
-                    let run =
-                        |y: usize, z: usize| self.index(x, y, z)..self.index(x, y, z) + x1 - x;
+                    let run = |y: usize, z: usize| index(x, y, z)..index(x, y, z) + x1 - x;
                     let all_free = |y: usize, z: usize| !left[run(y, z)].contains(&TAKEN);
-                    let z1 = (z + 1..self.nz)
-                        .find(|&zz| !all_free(y, zz))
-                        .unwrap_or(self.nz);
-                    let y1 = (y + 1..self.ny)
+                    let z1 = (z + 1..nz).find(|&zz| !all_free(y, zz)).unwrap_or(nz);
+                    let y1 = (y + 1..ny)
                         .find(|&yy| !(z..z1).all(|zz| all_free(yy, zz)))
-                        .unwrap_or(self.ny);
+                        .unwrap_or(ny);
                     for yy in y..y1 {
                         for zz in z..z1 {
                             left[run(yy, zz)].fill(TAKEN);
@@ -342,9 +363,9 @@ impl Grid {
                     let v = self.voxel;
                     let corner = |x: usize, y: usize, z: usize| {
                         [
-                            o[0] + x as f32 * v,
-                            o[1] + y as f32 * v,
-                            o[2] + z as f32 * v,
+                            o[0] + (lo[0] + x) as f32 * v,
+                            o[1] + (lo[1] + y) as f32 * v,
+                            o[2] + (lo[2] + z) as f32 * v,
                         ]
                     };
                     out.push((corner(x, y, z), corner(x1, y1, z1)));
@@ -2486,6 +2507,32 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn re_merging_the_boxes_a_cut_touched_covers_the_same_cells_as_merging_everything() {
+        let mut g = Grid::new([4.0, 4.0, 4.0], 0.2);
+        g.fill_box([-1.5, 0.4, -1.5], [1.5, 3.4, 1.5], Op::Fill(Paint::solid(RED)));
+        let skip = [false; 256];
+        let before = g.boxes(&skip);
+        g.fill_ellipsoid([1.4, 1.6, 0.0], [0.9, 0.9, 0.9], Op::Carve);
+        let covered = |boxes: &[([f32; 3], [f32; 3])]| -> usize {
+            boxes
+                .iter()
+                .map(|(a, b)| {
+                    (0..3)
+                        .map(|i| ((b[i] - a[i]) / 0.2).round() as usize)
+                        .product::<usize>()
+                })
+                .sum()
+        };
+        let mut after = Vec::new();
+        for (a, b) in before {
+            let (lo, hi) = g.cells_in_box(a, b);
+            after.extend(g.boxes_in(lo.map(|c| c as usize), hi.map(|c| c as usize), &skip));
+        }
+        assert_eq!(covered(&after), g.filled());
+        assert!(g.boxes_in([5, 0, 0], [5, 9, 9], &skip).is_empty());
     }
 
     #[test]

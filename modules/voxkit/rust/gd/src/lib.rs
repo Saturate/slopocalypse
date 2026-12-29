@@ -232,16 +232,27 @@ impl VoxelModel {
     fn collision_boxes(&self, skip: PackedInt32Array) -> Array<Aabb> {
         let mut out = Array::new();
         if let Some(g) = self.grid.as_ref() {
-            let mut leave = [false; 256];
-            for &m in skip.as_slice() {
-                if (0..256).contains(&m) {
-                    leave[m as usize] = true;
-                }
+            for b in g.boxes(&left_out(&skip)) {
+                out.push(aabb(b));
             }
-            for (min, max) in g.boxes(&leave) {
-                let lo = Vector3::new(min[0], min[1], min[2]);
-                let hi = Vector3::new(max[0], max[1], max[2]);
-                out.push(Aabb::new(lo, hi - lo));
+        }
+        out
+    }
+
+    /// What is left of `boxes` (from `collision_boxes`) after an edit: the cells still filled
+    /// inside each, merged again. Touches nothing outside them, so a hole in a wall doesn't
+    /// cost the whole building.
+    #[func]
+    fn collision_boxes_within(&self, boxes: Array<Aabb>, skip: PackedInt32Array) -> Array<Aabb> {
+        let mut out = Array::new();
+        if let Some(g) = self.grid.as_ref() {
+            let leave = left_out(&skip);
+            for b in boxes.iter_shared() {
+                let (lo, hi) = g.cells_in_box(v3(b.position), v3(b.position + b.size));
+                let cell = |c: [i64; 3]| c.map(|a| a.max(0) as usize);
+                for left in g.boxes_in(cell(lo), cell(hi), &leave) {
+                    out.push(aabb(left));
+                }
             }
         }
         out
@@ -806,6 +817,22 @@ fn section_pair(mesh: &Mesh, clear: &Mesh) -> VarArray {
     pair.push(&arrays_of(mesh).to_variant());
     pair.push(&arrays_of(clear).to_variant());
     pair
+}
+
+/// Materials to leave out, by index.
+fn left_out(skip: &PackedInt32Array) -> [bool; 256] {
+    let mut leave = [false; 256];
+    for &m in skip.as_slice() {
+        if (0..256).contains(&m) {
+            leave[m as usize] = true;
+        }
+    }
+    leave
+}
+
+fn aabb((min, max): ([f32; 3], [f32; 3])) -> Aabb {
+    let lo = Vector3::new(min[0], min[1], min[2]);
+    Aabb::new(lo, Vector3::new(max[0], max[1], max[2]) - lo)
 }
 
 fn v3(v: Vector3) -> [f32; 3] {
