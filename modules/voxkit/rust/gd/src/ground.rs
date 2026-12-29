@@ -4,15 +4,9 @@
 //! the inputs are copied out of Godot's types on the main thread instead, meshed here on a
 //! plain Rust thread, and handed back as ready buffers for the main thread to wrap.
 
+use super::meshers::{self, Buffers};
 use super::{colour_of, shading, to_color};
-use godot::classes::mesh::ArrayType;
 use godot::prelude::*;
-use std::collections::HashMap;
-use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, LazyLock, Mutex, OnceLock};
-use std::thread;
 use voxkit_core::heightfield::{self, Tile};
 use voxkit_core::ways::Look;
 use voxkit_core::{Colour, OPEN};
@@ -42,15 +36,6 @@ struct TileInput {
     ways: Vec<f32>,
     look: Look,
     dug: Vec<u8>,
-}
-
-/// A meshed tile in Godot's layout, made without calling into Godot.
-#[derive(Default)]
-struct TileBuffers {
-    vertices: Vec<Vector3>,
-    normals: Vec<Vector3>,
-    colours: Vec<Color>,
-    indices: Vec<i32>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -105,7 +90,7 @@ fn tile_input(
 
 /// Meshes `t`. Touches no Godot API (only gdext's plain value types), so it runs on any
 /// thread.
-fn mesh_tile(t: &TileInput) -> TileBuffers {
+fn mesh_tile(t: &TileInput) -> Buffers {
     let tile = Tile {
         heights: &t.heights,
         cn: t.cn,
@@ -132,7 +117,7 @@ fn mesh_tile(t: &TileInput) -> TileBuffers {
     };
     let (mesh, tilted) = heightfield::mesh_marked(&tile);
     if mesh.indices.is_empty() {
-        return TileBuffers::default();
+        return Buffers::default();
     }
     let levels = t.levels.unwrap_or([1.0; 4]);
     // Alpha marks how the ground shader draws a vertex: 1 plain, 0.75 painted by a way,
@@ -155,7 +140,7 @@ fn mesh_tile(t: &TileInput) -> TileBuffers {
             Color::from_rgba(col.r * k, col.g * k, col.b * k, a)
         })
         .collect();
-    TileBuffers {
+    Buffers {
         vertices: mesh
             .positions
             .iter()
@@ -168,99 +153,6 @@ fn mesh_tile(t: &TileInput) -> TileBuffers {
             .collect(),
         colours,
         indices: mesh.indices.iter().map(|&i| i as i32).collect(),
-    }
-}
-
-/// Arrays for `ArrayMesh.add_surface_from_arrays`, or empty when there is nothing to draw.
-fn arrays_of(b: &TileBuffers) -> VarArray {
-    if b.indices.is_empty() {
-        return VarArray::new();
-    }
-    let mut arrays = VarArray::new();
-    arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
-    let set = |arrays: &mut VarArray, slot: ArrayType, value: Variant| {
-        arrays.set(slot.ord() as usize, &value);
-    };
-    set(
-        &mut arrays,
-        ArrayType::VERTEX,
-        PackedVector3Array::from(b.vertices.as_slice()).to_variant(),
-    );
-    set(
-        &mut arrays,
-        ArrayType::NORMAL,
-        PackedVector3Array::from(b.normals.as_slice()).to_variant(),
-    );
-    set(
-        &mut arrays,
-        ArrayType::COLOR,
-        PackedColorArray::from(b.colours.as_slice()).to_variant(),
-    );
-    set(
-        &mut arrays,
-        ArrayType::INDEX,
-        PackedInt32Array::from(b.indices.as_slice()).to_variant(),
-    );
-    arrays
-}
-
-/// A tile handed to the mesher threads: waiting, meshed, or failed (the mesher panicked; the
-/// main thread reports it, as a mesher thread can't call into Godot). A dropped one has no
-/// entry.
-enum Slot {
-    Waiting,
-    Done(TileBuffers),
-    Failed,
-}
-
-static SLOTS: LazyLock<Mutex<HashMap<i64, Slot>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-static NEXT_ID: AtomicI64 = AtomicI64::new(1);
-static QUEUE: OnceLock<Mutex<Sender<(i64, TileInput)>>> = OnceLock::new();
-
-fn slots() -> std::sync::MutexGuard<'static, HashMap<i64, Slot>> {
-    // A mesher that panicked holding the lock leaves plain data behind: still usable.
-    SLOTS.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-/// The mesher threads, started on first use. Godot's worker pool already keeps every core
-/// busy with ground and scenery sampling, so meshing gets a few threads of its own, at most
-/// half the cores: enough to keep up with a car (a tile is a few milliseconds at most).
-fn queue() -> &'static Mutex<Sender<(i64, TileInput)>> {
-    QUEUE.get_or_init(|| {
-        let (send, receive) = channel::<(i64, TileInput)>();
-        let receive = Arc::new(Mutex::new(receive));
-        let count = thread::available_parallelism()
-            .map_or(2, |n| n.get() / 2)
-            .clamp(1, 4);
-        for k in 0..count {
-            let receive = Arc::clone(&receive);
-            let spawned = thread::Builder::new()
-                .name(format!("ground mesher {k}"))
-                .spawn(move || mesher(&receive));
-            if spawned.is_err() {
-                godot_error!("VoxelGround: could not start a mesher thread");
-            }
-        }
-        Mutex::new(send)
-    })
-}
-
-fn mesher(receive: &Mutex<Receiver<(i64, TileInput)>>) {
-    loop {
-        let next = receive.lock().unwrap_or_else(|e| e.into_inner()).recv();
-        let Ok((id, input)) = next else {
-            return;
-        };
-        // Dropped while it waited: not worth meshing.
-        if !slots().contains_key(&id) {
-            continue;
-        }
-        // A panic must not take the thread (and every tile queued behind it) down: the tile
-        // comes back failed instead.
-        let meshed = catch_unwind(AssertUnwindSafe(|| mesh_tile(&input)));
-        if let Some(slot) = slots().get_mut(&id) {
-            *slot = meshed.map_or(Slot::Failed, Slot::Done);
-        }
     }
 }
 
@@ -302,7 +194,7 @@ impl VoxelGround {
         match tile_input(
             &heights, cn, spacing, &colours, cc, n, voxel, seed, &look, &ways, &dug,
         ) {
-            Some(input) => arrays_of(&mesh_tile(&input)),
+            Some(input) => mesh_tile(&input).arrays(),
             None => VarArray::new(),
         }
     }
@@ -329,24 +221,13 @@ impl VoxelGround {
         ) else {
             return 0;
         };
-        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-        slots().insert(id, Slot::Waiting);
-        let sent = queue()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .send((id, input));
-        if sent.is_err() {
-            slots().remove(&id);
-            godot_error!("VoxelGround: no mesher thread to take the tile");
-            return 0;
-        }
-        id
+        meshers::start(move || mesh_tile(&input))
     }
 
     /// Whether job `id` has been meshed (true for an unknown id, so nobody waits on it).
     #[func]
     fn mesh_ready(id: i64) -> bool {
-        !matches!(slots().get(&id), Some(Slot::Waiting))
+        meshers::ready(id)
     }
 
     /// Job `id`'s arrays (as `tile_arrays` returns them), and the job is forgotten; empty
@@ -354,32 +235,20 @@ impl VoxelGround {
     /// nothing to draw, or when meshing failed (reported as an error).
     #[func]
     fn mesh_take(id: i64) -> VarArray {
-        let mut slots = slots();
-        if matches!(slots.get(&id), Some(Slot::Waiting) | None) {
-            return VarArray::new();
-        }
-        let taken = slots.remove(&id);
-        drop(slots);
-        match taken {
-            Some(Slot::Done(buffers)) => arrays_of(&buffers),
-            _ => {
-                godot_error!("VoxelGround: meshing a ground tile failed");
-                VarArray::new()
-            }
-        }
+        meshers::take(id)
     }
 
     /// Forgets job `id`, done or not: its result is thrown away.
     #[func]
     fn mesh_drop(id: i64) {
-        slots().remove(&id);
+        meshers::drop_job(id);
     }
 
     /// How many jobs are waiting or meshed but not taken (for tests: dropped and taken jobs
     /// leave nothing behind).
     #[func]
     fn mesh_jobs() -> i64 {
-        slots().len() as i64
+        meshers::jobs()
     }
 }
 

@@ -5,8 +5,9 @@
 // binding crates allow unsafe at crate level. Pure crates keep it denied; keep logic there.
 #![allow(unsafe_code)]
 
-use godot::classes::mesh::ArrayType;
+use godot::init::InitStage;
 use godot::prelude::*;
+use meshers::Buffers;
 use std::sync::RwLock;
 use voxkit_core::edits::Edit;
 use voxkit_core::{Colour, Grid, Mesh, OPEN, Op, Paint};
@@ -22,7 +23,13 @@ fn shading() -> Option<[f32; 4]> {
 struct VoxkitExtension;
 
 #[gdextension]
-unsafe impl ExtensionLibrary for VoxkitExtension {}
+unsafe impl ExtensionLibrary for VoxkitExtension {
+    fn on_stage_deinit(stage: InitStage) {
+        if stage == InitStage::Scene {
+            meshers::stop();
+        }
+    }
+}
 
 /// GDScript: `var m := VoxelModel.new(); m.setup(Vector3(2, 10, 2), 0.1)`, then fills, then
 /// `mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m.mesh_arrays())`.
@@ -592,6 +599,39 @@ impl VoxelModel {
         arrays_of(&grid.mesh())
     }
 
+    /// `mesh_arrays` on a mesher thread, for a model that is only wanted as a mesh: the cells
+    /// go with the job, so this model is empty afterwards. Returns a job id for `mesh_ready`
+    /// and `mesh_take` (0 when there is no model); every id must end in `mesh_take` or
+    /// `mesh_drop`.
+    #[func]
+    fn mesh_start(&mut self) -> i64 {
+        let Some(mut grid) = self.grid.take() else {
+            return 0;
+        };
+        let levels = shading();
+        grid.corners = levels.is_some();
+        meshers::start(move || buffers_of(&grid.mesh(), levels))
+    }
+
+    /// Whether job `id` is done (true for an unknown id, so nobody waits on it).
+    #[func]
+    fn mesh_ready(id: i64) -> bool {
+        meshers::ready(id)
+    }
+
+    /// Job `id`'s arrays, as `mesh_arrays` gives them, and the job is forgotten; empty while
+    /// it is still meshing (check `mesh_ready`).
+    #[func]
+    fn mesh_take(id: i64) -> VarArray {
+        meshers::take(id)
+    }
+
+    /// Forgets job `id`, done or not.
+    #[func]
+    fn mesh_drop(id: i64) {
+        meshers::drop_job(id);
+    }
+
     /// A copy of the cells inside the box `min..max` (model space) as its own model:
     /// `{model, offset}`, where `offset` is where the copy's origin sits in this model, so a
     /// mesh of it placed there lines up with the original (a falling piece of wall).
@@ -738,38 +778,29 @@ fn to_color(c: Colour) -> Color {
 
 /// Arrays for `ArrayMesh.add_surface_from_arrays`, or empty when there is nothing to draw.
 fn arrays_of(mesh: &Mesh) -> VarArray {
-    if mesh.indices.is_empty() {
-        return VarArray::new();
+    buffers_of(mesh, shading()).arrays()
+}
+
+/// `mesh` in Godot's layout, face corners darkened by `levels` (`shading()`). Touches no
+/// Godot API, so it can run on a mesher thread.
+fn buffers_of(mesh: &Mesh, levels: Option<[f32; 4]>) -> Buffers {
+    let levels = levels.unwrap_or([1.0; 4]);
+    let to_vectors = |v: &[[f32; 3]]| v.iter().map(|p| Vector3::new(p[0], p[1], p[2])).collect();
+    Buffers {
+        vertices: to_vectors(&mesh.positions),
+        normals: to_vectors(&mesh.normals),
+        colours: mesh
+            .colours
+            .iter()
+            .zip(mesh.shade.iter().chain(std::iter::repeat(&OPEN)))
+            .map(|(&c, &l)| {
+                let k = levels[usize::from(l.min(OPEN))];
+                let col = to_color(c);
+                Color::from_rgba(col.r * k, col.g * k, col.b * k, col.a)
+            })
+            .collect(),
+        indices: mesh.indices.iter().map(|&i| i as i32).collect(),
     }
-    let vertices: PackedVector3Array = mesh
-        .positions
-        .iter()
-        .map(|p| Vector3::new(p[0], p[1], p[2]))
-        .collect();
-    let normals: PackedVector3Array = mesh
-        .normals
-        .iter()
-        .map(|n| Vector3::new(n[0], n[1], n[2]))
-        .collect();
-    let levels = shading().unwrap_or([1.0; 4]);
-    let colours: PackedColorArray = mesh
-        .colours
-        .iter()
-        .zip(mesh.shade.iter().chain(std::iter::repeat(&OPEN)))
-        .map(|(&c, &l)| {
-            let k = levels[usize::from(l.min(OPEN))];
-            let col = to_color(c);
-            Color::from_rgba(col.r * k, col.g * k, col.b * k, col.a)
-        })
-        .collect();
-    let indices: PackedInt32Array = mesh.indices.iter().map(|&i| i as i32).collect();
-    let mut arrays = VarArray::new();
-    arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
-    arrays.set(ArrayType::VERTEX.ord() as usize, &vertices.to_variant());
-    arrays.set(ArrayType::NORMAL.ord() as usize, &normals.to_variant());
-    arrays.set(ArrayType::COLOR.ord() as usize, &colours.to_variant());
-    arrays.set(ArrayType::INDEX.ord() as usize, &indices.to_variant());
-    arrays
 }
 
 fn encode(e: Edit) -> PackedByteArray {
@@ -788,3 +819,4 @@ fn colour_of(c: Color) -> Colour {
 }
 
 mod ground;
+mod meshers;

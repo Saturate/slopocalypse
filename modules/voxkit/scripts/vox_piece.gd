@@ -14,9 +14,8 @@ var params: Dictionary = {}
 var model: VoxelModel
 ## For pieces put up many times alike (pylons, poles): drawn with one mesh per generator,
 ## parameters and detail step, kept until `clear_shared`, and no model kept. The meshes are
-## built here, at most one a frame across all pieces (a voxel model can't be touched off the
-## main thread), each piece's coarsest step first; until a step's mesh is ready the piece
-## draws nothing at that distance.
+## made on voxkit's mesher threads, from models built here at most one a frame, each piece's
+## coarsest step first; until a step's mesh is ready the piece draws nothing at that distance.
 var shared := false
 ## A shared piece's detail steps, [[until (metres from the camera), voxel size], ...], each
 ## drawn from where the one before ends and fading into the next over `lod_fade` metres;
@@ -24,10 +23,10 @@ var shared := false
 var lods: Array = []
 var lod_fade := 0.0
 
-## Shared meshes by generator, parameters and voxel size: {generator, params, mesh (once
-## built)}.
+## Shared meshes by generator, parameters and voxel size: {generator, params, job (while it
+## is meshed), mesh (once built)}.
 static var _shared: Dictionary[String, Dictionary] = {}
-## The frame a shared mesh was last built in.
+## The frame a shared mesh's model was last built in.
 static var _built_frame := -1
 ## This piece's steps still waiting for their mesh: {key, params, name, begin, until}.
 var _waiting: Array[Dictionary] = []
@@ -127,27 +126,45 @@ static func _request(key: String, gen: VoxGenerator, p: Dictionary) -> void:
 		_shared[key] = {"generator": gen, "params": p}
 
 
-## The mesh for `key` once built; builds it now if no shared mesh was built this frame.
+## The mesh for `key` once there is one. The model is built here, at most one a frame across
+## all pieces; meshing it took up to 95 ms, so that runs on voxkit's mesher threads.
 static func _ready_mesh(key: String) -> ArrayMesh:
 	var entry: Dictionary = _shared.get(key, {})
 	if entry.is_empty():
 		return null
 	if entry.has("mesh"):
 		return entry["mesh"]
+	var job := int(entry.get("job", 0))
+	if job != 0:
+		if not VoxelModel.mesh_ready(job) or not FrameBudget.open(&"shared_meshes"):
+			return null
+		var taking := Prof.start()
+		entry["mesh"] = VoxGenerator.mesh_of(VoxelModel.mesh_take(job))
+		entry.erase("job")
+		Prof.stop(&"voxkit/shared_mesh", taking)
+		return entry["mesh"]
 	var frame := Engine.get_process_frames()
 	if frame == _built_frame or not FrameBudget.open(&"shared_meshes"):
 		return null
 	_built_frame = frame
 	var t := Prof.start()
-	var mesh := VoxGenerator.to_mesh((entry["generator"] as VoxGenerator).build(entry["params"]))
-	Prof.stop(&"voxkit/shared_mesh", t)
-	entry["mesh"] = mesh
-	return mesh
+	VoxShading.ensure()
+	var built := (entry["generator"] as VoxGenerator).build(entry["params"])
+	job = built.mesh_start() if built != null else 0
+	Prof.stop(&"voxkit/shared_model", t)
+	if job == 0:
+		entry["mesh"] = ArrayMesh.new()
+		return entry["mesh"]
+	entry["job"] = job
+	return null
 
 
 ## Forgets every shared mesh: for whoever put shared pieces up, when the world they stood in
 ## goes.
 static func clear_shared() -> void:
+	for entry: Dictionary in _shared.values():
+		if entry.has("job"):
+			VoxelModel.mesh_drop(int(entry["job"]))
 	_shared.clear()
 
 
