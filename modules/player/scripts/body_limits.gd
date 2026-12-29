@@ -23,3 +23,5 @@ var exhausted := false
 var pace := 1.0
 ## How much wider shots spread for the same reasons, on top of `spread`.
 var unsteady := 1.0
+## Doubled over from a smell: a soldier holds fire.
+var retching := false

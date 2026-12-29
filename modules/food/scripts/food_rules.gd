@@ -83,9 +83,13 @@ static func seconds(eating: Dictionary) -> float:
 	return float(eating.get("assemble", 0.0)) + float(eating["seconds"])
 
 
-## `stomach` as numbers by field name, as a save keeps it, and back.
+## `stomach` as numbers by field name, as a save keeps it, and back. What sugar still costs is
+## taken off now, so leaving and coming back does not get out of it.
 static func to_fields(stomach: Dictionary) -> Dictionary:
-	return {"food.energy": float(stomach["energy"]), "food.hydration": float(stomach["hydration"])}
+	var hydration := float(stomach["hydration"])
+	for due: Dictionary in stomach["later"]:
+		hydration += float(due["hydration"])
+	return {"food.energy": float(stomach["energy"]), "food.hydration": clampf(hydration, 0.0, FULL)}
 
 
 static func apply_fields(stomach: Dictionary, fields: Dictionary) -> void:

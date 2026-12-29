@@ -11,26 +11,27 @@ const STINK := Color("9fd14a")
 const STINK_SIZE := 30.0
 const STINK_RANGE := 40.0
 const STINK_OVER := 0.75
+## What this calls itself on the shared ProgressPlate.
+const EATING := &"eating"
 
 ## The food module.
 var module: Node
 var player: PlayerController
 
 var _canvas: Control
-var _plate: ProgressPlate
 ## Peer -> seconds they still smell.
 var _stinking: Dictionary[int, float] = {}
 
 
 func _ready() -> void:
 	layer = UiLayers.HUD
+	# A car stops everything under its driver, who still gets thirsty.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_canvas = Control.new()
 	_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.draw.connect(_draw)
 	add_child(_canvas)
-	_plate = ProgressPlate.new()
-	add_child(_plate)
 	EventBus.subscribe(&"food.eating", _on_eating)
 	EventBus.subscribe(&"food.stink", _on_stink)
 
@@ -45,15 +46,22 @@ func _on_stink(p: Dictionary) -> void:
 
 
 func _on_eating(news: Dictionary) -> void:
-	var note := str(news["note"])
-	if float(news["seconds"]) > 0.0:
+	var plate := ProgressPlate.of(player)
+	if news.has("refused"):
+		plate.say(str(news["refused"]))
+	elif float(news["seconds"]) > 0.0:
 		var inventory := get_tree().get_first_node_in_group(&"inventory_api")
 		var named := str((inventory.call(&"item_info", str(news["item"])) as Dictionary).get("name", "")) if inventory != null else ""
-		_plate.begin(named + ("  ·  assembling, keep still" if float(news["assemble"]) > 0.0 else ""), float(news["seconds"]))
-	elif _plate.is_running():
-		_plate.finish(note)
-	elif not note.is_empty():
-		_plate.say(note)
+		plate.begin(EATING, _doing(named, news), float(news["seconds"]))
+	else:
+		plate.finish(EATING, str(news["note"]))
+
+
+func _doing(named: String, news: Dictionary) -> String:
+	if float(news["assemble"]) > 0.0:
+		return "Assembling %s: keep still" % named
+	var eating: Dictionary = module.call(&"eating_of", str(news["item"]))
+	return ("Drinking: %s" if float(eating["hydration"]) > float(eating["energy"]) else "Eating: %s") % named
 
 
 func _process(delta: float) -> void:
@@ -62,7 +70,6 @@ func _process(delta: float) -> void:
 		_stinking[peer] -= delta
 		if _stinking[peer] <= 0.0:
 			_stinking.erase(peer)
-	_plate.visible = not bool(player.get_meta(&"dead", false))
 	_canvas.queue_redraw()
 	Prof.stop(&"food/hud:frame", prof)
 
@@ -79,6 +86,8 @@ func _draw() -> void:
 		for need: Array in [["energy", ConditionIcons.LOW_ENERGY], ["hydration", ConditionIcons.LOW_HYDRATION]]:
 			if FoodRules.is_low(needs, need[0], module.get(&"config")):
 				ConditionIcons.draw(_canvas, need[1], at, SIGN)
+				if float(needs[need[0]]) <= 0.0:
+					_canvas.draw_rect(Rect2(at - Vector2.ONE * SIGN * 0.5, Vector2.ONE * SIGN).grow(2.0), UiPalette.BAD, false, 2.0)
 				at.x += SIGN + SIGN_GAP
 	_draw_stink()
 

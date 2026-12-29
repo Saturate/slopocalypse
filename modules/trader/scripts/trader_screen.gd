@@ -662,7 +662,7 @@ func _draw_good(tile: Control, item: String) -> void:
 		tile.draw_rect(Rect2(Vector2.ONE * GridPainter.GAP, Vector2(size * CELL) - Vector2.ONE * GridPainter.GAP * 2), UiPalette.STEEL_SUNK)
 	GridPainter.draw_tile(tile, inventory, {"item": item}, Vector2.ZERO, size.x, size.y, CELL, 1.0 if afford else UNAFFORDABLE_ALPHA)
 	var price := str(int(trader.call(&"price_of", item)))
-	GridPainter.draw_tag(tile, Vector2.ZERO, size.x, size.y, CELL, price, ACCENT if afford else Color(DIM, 0.6))
+	GridPainter.draw_tag(tile, Vector2.ZERO, size.x, size.y, CELL, price, ACCENT if afford else UiPalette.BAD)
 	if item == _hover:
 		tile.draw_rect(Rect2(Vector2.ZERO, tile.size).grow(-GridPainter.GAP), ACCENT, false, 2.0)
 	if inventory.call(&"item_icon_pending", item):

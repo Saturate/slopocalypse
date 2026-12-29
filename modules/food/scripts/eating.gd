@@ -36,6 +36,8 @@ func start(player: PlayerController, item: String) -> String:
 	stop(player)
 	var assembling := float(eating.get("assemble", 0.0))
 	_meals[player] = {"item": item, "assembling": assembling, "left": float(eating["seconds"])}
+	if eating.has("stink"):
+		_open(player, item, eating)
 	changed.emit(player, {"item": item, "seconds": FoodRules.seconds(eating), "assemble": assembling, "note": ""})
 	return ""
 
@@ -63,10 +65,12 @@ func stop(player: PlayerController, note := "Stopped") -> void:
 func tick(delta: float) -> void:
 	for player: PlayerController in _meals.keys():
 		var meal: Dictionary = _meals[player]
-		if _unfit(player) or player.intent().fire or player.is_sprinting():
+		# In a car the player is stopped as they were when they got in, sprint and all.
+		var moving := player.can_process()
+		if _unfit(player) or (moving and (player.intent().fire or player.is_sprinting())):
 			stop(player)
 		elif float(meal["assembling"]) > 0.0:
-			if player.horizontal_speed() > float(config["still_speed"]):
+			if moving and player.horizontal_speed() > float(config["still_speed"]):
 				stop(player, STEP_MISSING)
 			else:
 				meal["assembling"] = float(meal["assembling"]) - delta
@@ -74,6 +78,19 @@ func tick(delta: float) -> void:
 			meal["left"] = float(meal["left"]) - delta
 			if float(meal["left"]) <= 0.0:
 				stop(player, _finish(player, str(meal["item"])))
+
+
+## A tin smells from when it is opened, eaten or not, and only the once.
+func _open(player: PlayerController, item: String, eating: Dictionary) -> void:
+	var inventory := _inventory()
+	var peer := _peer(player)
+	var tin: Dictionary = inventory.call(&"server_most_used", peer, item, int(eating.get("uses", 1)))
+	var data: Dictionary = (inventory.call(&"item_data", int(tin["uid"])) as Dictionary).duplicate(true)
+	if data.has("opened"):
+		return
+	data["opened"] = true
+	inventory.call(&"server_set_item_data", peer, int(tin["uid"]), data)
+	smelled.emit(player, eating["stink"])
 
 
 ## Eats it, and returns what there is to say about it.
@@ -94,8 +111,6 @@ func _finish(player: PlayerController, item: String) -> String:
 	if left <= pieces:
 		for id: String in eating.get("leaves", []):
 			inventory.call(&"server_give", peer, id)
-	if eating.has("stink"):
-		smelled.emit(player, eating["stink"])
 	if randf() < float(eating.get("gag", 0.0)):
 		return GAGGED
 	var extra := FoodRules.eat(stomach_of.call(player), item, pieces, config)

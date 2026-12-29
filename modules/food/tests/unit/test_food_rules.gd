@@ -105,3 +105,10 @@ func test_every_food_has_its_model_and_leaves_things_that_exist() -> void:
 	for pair: Dictionary in _cfg["pairs"]:
 		for id: String in pair["items"]:
 			assert_bool(foods.has(id)).is_true()
+
+
+func test_a_save_takes_what_sugar_still_costs() -> void:
+	var stomach := FoodRules.fresh()
+	stomach["hydration"] = 50.0
+	stomach["later"] = [{"left": 60.0, "hydration": -8.0}]
+	assert_float(FoodRules.to_fields(stomach)["food.hydration"]).is_equal(42.0)

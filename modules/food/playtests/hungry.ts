@@ -62,7 +62,7 @@ export default playtest({ title: "Hungry: running low, eating, running dry, and 
 		await s.give("Bo", "surstroemming");
 		t.expect(await s.server.call("food:server_eat", mate.peerId, "surstroemming"), "Bo starts on the tin").toBe(true);
 		await t.expect.poll(() => need(me.path, "wobble"), { what: "seconds of Ana's unsteady aim", timeout: 8000 }).toBeGreaterThan(0);
-		t.expect(await s.count("Bo", "surstroemming"), "tins Bo has left").toBe(0);
+		await t.expect.poll(() => s.count("Bo", "surstroemming"), { what: "tins Bo has left", timeout: 9000 }).toBe(0);
 		if (t.headless) return;
 		const there = await s.position("Bo");
 		await s.lookAt("Ana", [there[0], there[1] + 1.4, there[2]]);

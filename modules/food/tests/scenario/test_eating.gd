@@ -117,13 +117,20 @@ func test_flat_pack_dinner_fails_when_you_move_and_leaves_a_screw() -> void:
 
 func test_the_bag_never_holds_what_it_says_for_long() -> void:
 	_give("koettbollar")
-	var eaten := 0
-	while _count("koettbollar") > 0 and eaten < 6:
+	var held := {}
+	for bag in 30:
 		_hungry(_ana, 5.0)
+		if bag > 0:
+			_give("koettbollar")
 		_use("koettbollar")
 		_run(4.1)
-		eaten += 1
-	assert_int(eaten).is_between(3, 4)
+		var opened: Dictionary = _inventory.call(&"server_most_used", ANA, "koettbollar", 99)
+		held[int(opened["left"]) + 5] = true
+		_inventory.call(&"server_set_uses", ANA, int(opened["uid"]), 0)
+		_inventory.call(&"server_take", ANA, "insexnyckel")
+	assert_array(held.keys()).contains([14, 16])
+	for pieces: int in held:
+		assert_int(pieces).is_between(14, 16)
 
 
 func test_running_dry_hurts_everywhere_and_stops_the_sprint() -> void:
@@ -158,13 +165,17 @@ func test_the_tin_throws_everyone_near_and_nobody_far() -> void:
 	_hungry(_ana)
 	_give("surstroemming")
 	_use("surstroemming")
-	_run(5.5)
+	_run(0.5)
+	assert_bool(near.limits.retching).is_true()
+	assert_bool(far.limits.retching).is_false()
 	assert_float(near.limits.pace).is_equal(0.0)
 	assert_float(near.limits.unsteady).is_greater(1.0)
 	assert_float(mate.limits.unsteady).is_greater(1.0)
 	assert_float(far.limits.unsteady).is_equal(1.0)
 	assert_float(far.limits.pace).is_equal(1.0)
 	_run(6.0)
+	assert_int(_count("surstroemming")).is_equal(0)
+	assert_bool(near.limits.retching).is_false()
 	assert_float(near.limits.pace).is_equal(1.0)
 	assert_float(near.limits.unsteady).is_equal(1.0)
 	assert_float(mate.limits.unsteady).is_equal(1.0)
@@ -206,3 +217,62 @@ func test_a_save_brings_the_hunger_back() -> void:
 	_food.call(&"server_restore_stomach", _ana, fields)
 	assert_float(_need(_ana, "energy")).is_equal(33.0)
 	assert_float(_need(_ana, "hydration")).is_equal(44.0)
+
+
+func test_a_closed_tin_smells_once() -> void:
+	var smelled: Array[bool] = []
+	_food.get_node(^"Eating").connect(&"smelled", func(_who: PlayerController, _stink: Dictionary) -> void: smelled.append(true))
+	_hungry(_ana)
+	_give("surstroemming")
+	for attempt in 3:
+		_use("surstroemming")
+		_ana.intent().fire = true
+		_run(0.1)
+		_ana.intent().fire = false
+	assert_int(_count("surstroemming")).is_equal(1)
+	assert_int(smelled.size()).is_equal(1)
+
+
+func test_a_passenger_who_ran_to_the_car_can_still_assemble_dinner() -> void:
+	_hungry(_ana)
+	_give("snabbmiddag")
+	_ana.intent().fire = true
+	_ana.velocity = Vector3(0.0, 0.0, -7.0)
+	_ana.process_mode = Node.PROCESS_MODE_DISABLED
+	_use("snabbmiddag")
+	_run(25.5)
+	assert_int(_count("snabbmiddag")).is_equal(0)
+
+
+func test_a_refused_second_course_leaves_the_first_on_the_plate() -> void:
+	var told: Array[Dictionary] = []
+	var hear := func(news: Dictionary) -> void: told.append(news)
+	EventBus.subscribe(&"food.eating", hear)
+	_ana = _person(1, Vector3(20.0, 0.0, 0.0))
+	_food.call(&"server_set_need", _ana, "hydration", 20.0)
+	for item: String in ["akva", "lefse"]:
+		assert_bool(_inventory.call(&"server_give", 1, item)).is_true()
+		_food.call(&"server_eat", 1, item)
+	EventBus.unsubscribe(&"food.eating", hear)
+	assert_bool(told[0].has("refused")).is_false()
+	assert_str(told[1]["refused"]).is_equal("You are full")
+	assert_bool(_food.get_node(^"Eating").call(&"is_eating", _ana)).is_true()
+
+
+func test_a_loaded_world_goes_on_counting_a_sandwichs_hour() -> void:
+	var first: LootItem = _inventory.call(&"server_spawn_loot", "smoerrebroed", Vector3.ZERO, {"spoils_at": 1234.0})
+	assert_float(first.get_meta(&"data")["spoils_at"]).is_equal(1234.0)
+
+
+func test_an_unsteady_hand_and_an_empty_stomach_reach_the_gun_and_the_legs() -> void:
+	var rifle: HitscanWeapon = (load("res://modules/weapons/scenes/rifle.tscn") as PackedScene).instantiate()
+	rifle.holder = _ana
+	_ana.get_node(^"Head/Camera").add_child(rifle)
+	var steady := rifle.spread_scale(false)
+	_ana.limits.unsteady = 1.5
+	assert_float(rifle.spread_scale(false)).is_equal_approx(steady * 1.5, 0.001)
+	_ana.intent().move = Vector2(0.0, 1.0)
+	_ana.intent().sprint = true
+	assert_bool(_ana.call(&"_wants_sprint")).is_true()
+	_ana.limits.exhausted = true
+	assert_bool(_ana.call(&"_wants_sprint")).is_false()

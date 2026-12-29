@@ -147,13 +147,16 @@ func _on_tile_tag(ask: Dictionary) -> void:
 		ask["tag"] = ["%d" % int((ask.get("data", {}) as Dictionary).get("uses", uses_of(item))), UiPalette.TEXT]
 
 
-## Fresh food left on the ground goes off, from when it was put there.
+## Fresh food left on the ground goes off, from when it was first put there: a world loaded
+## from a save goes on counting.
 func _on_loot_spawned(p: Dictionary) -> void:
 	var minutes := float(eating_of(str(p["item"])).get("rots_minutes", 0.0))
 	if minutes <= 0.0:
 		return
 	var loot := p["loot"] as Node
 	var data: Dictionary = (loot.get_meta(&"data", {}) as Dictionary).duplicate()
+	if data.has("spoils_at"):
+		return
 	data["spoils_at"] = Time.get_unix_time_from_system() + minutes * 60.0
 	loot.set_meta(&"data", data)
 
@@ -209,7 +212,8 @@ func _tick(seconds: float) -> void:
 		var reel: Dictionary = _reeling[soldier]
 		reel["stopped"] = float(reel["stopped"]) - seconds
 		reel["unsteady"] = float(reel["unsteady"]) - seconds
-		soldier.limits.pace = 0.0 if float(reel["stopped"]) > 0.0 else 1.0
+		soldier.limits.retching = float(reel["stopped"]) > 0.0
+		soldier.limits.pace = 0.0 if soldier.limits.retching else 1.0
 		soldier.limits.unsteady = float(config["wobble_spread"]) if float(reel["unsteady"]) > 0.0 else 1.0
 		if float(reel["stopped"]) <= 0.0 and float(reel["unsteady"]) <= 0.0:
 			_reeling.erase(soldier)
@@ -222,12 +226,14 @@ func _tick(seconds: float) -> void:
 
 func _digest(player: PlayerController, seconds: float) -> void:
 	var health := player.get_node_or_null(^"Health") as HealthComponent
-	if health == null or health.invulnerable:
+	if health == null:
 		return
 	var bodies := get_tree().get_first_node_in_group(&"body_api")
 	var effort := float(bodies.call(&"server_drain_of", player)) if bodies != null else 1.0
 	if player.can_process() and player.is_sprinting():
 		effort *= float(config["sprint_drain"])
+	if health.invulnerable:
+		effort = 0.0
 	var stomach := _stomachs[player]
 	FoodRules.tick(stomach, seconds, effort, config)
 	var out := FoodRules.empty(stomach)
@@ -296,7 +302,7 @@ func server_eat(peer: int, item: String) -> bool:
 		if int(player.get_meta(&"peer_id", 0)) == peer:
 			var why := _eating.start(player, item)
 			if not why.is_empty():
-				_tell_eating(peer, {"item": item, "note": why, "seconds": 0.0})
+				_tell_eating(peer, {"item": item, "refused": why})
 			return why.is_empty()
 	return false
 
@@ -317,7 +323,7 @@ func _receive_eating(news: Dictionary) -> void:
 	EventBus.publish(&"food.eating", news)
 
 
-## Server: `player` ate something that smells: everyone sees it over them, and those too close
+## Server: `player` opened something that smells: everyone sees it over them, and those too close
 ## lose their aim. Soldiers stop to retch.
 func _on_smelled(player: PlayerController, stink: Dictionary) -> void:
 	Net.server_broadcast(&"food.stink", {"peer": int(player.get_meta(&"peer_id", 1)), "seconds": float(stink["seconds"])})

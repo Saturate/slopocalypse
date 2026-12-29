@@ -8,13 +8,19 @@ const INVENTORY := "res://modules/inventory/inventory_module.gd"
 const BODY := "res://modules/body/body_module.gd"
 const FOOD := "res://modules/food/food_module.gd"
 const TRADER := "res://modules/trader/trader_module.gd"
+const WEAPONS := "res://modules/weapons/weapons_module.gd"
+const MISSIONS := "res://modules/missions/missions_module.gd"
+## Enough for some of the shelf and not for all of it.
+const TOKENS := 5
 const CARRIED: Array[String] = ["rugbroed", "koettbollar", "akva", "lefse", "surstroemming", "insexnyckel"]
 
 
 func _ready() -> void:
 	var shopping := "--view=trader" in OS.get_cmdline_user_args()
 	var world := await VoxelWorld.add_and_wait(self, WORLD)
+	_module(WEAPONS)
 	var inventory := _module(INVENTORY)
+	_module(MISSIONS).call(&"server_set_tokens", 1, TOKENS)
 	_module(BODY)
 	var food := _module(FOOD)
 	var trader := _module(TRADER)

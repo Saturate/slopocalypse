@@ -285,3 +285,19 @@ func test_wounds_come_back_with_the_player() -> void:
 	assert_int(leg["bleeding"]).is_equal(BodyRules.Bleeding.HEAVY)
 	assert_float(leg["health"]).is_equal(0.0)
 	assert_float((again.get_node("Health") as HealthComponent).health).is_equal_approx(left, 0.01)
+
+
+func test_hunger_comes_back_with_the_player_with_or_without_a_body_module() -> void:
+	var food: Node = auto_free((load("res://modules/food/food_module.gd") as GDScript).new())
+	add_child(food)
+	food.set_physics_process(false)
+	var first := _spawn(89)
+	assert_bool(_saves.call(&"server_admit", 89, "Hungry", "key-h")).is_true()
+	food.call(&"server_set_need", first, "energy", 31.0)
+	food.call(&"server_set_need", first, "hydration", 12.0)
+	_leave(89, first)
+	var again := _spawn(90)
+	assert_bool(_saves.call(&"server_admit", 90, "Hungry", "key-h")).is_true()
+	var stomach: Dictionary = food.call(&"server_stomach", again)
+	assert_float(stomach["energy"]).is_equal_approx(31.0, 0.01)
+	assert_float(stomach["hydration"]).is_equal_approx(12.0, 0.01)

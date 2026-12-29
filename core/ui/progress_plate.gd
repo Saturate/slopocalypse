@@ -1,18 +1,42 @@
 class_name ProgressPlate
 extends Control
 ## Client only: a line over the crosshair with a bar under it for something that takes a while
-## (treating a wound, eating), and short notes in the same place.
+## (treating a wound, eating), and short notes in the same place. One per player, shared by the
+## modules that need it, so two of them never write over each other.
 
+const LAYER := ^"ProgressPlateLayer"
 const BAR := Vector2(260, 6)
 ## From the middle of the screen: over the crosshair, clear of the gun and the prompts.
 const LINE_Y := -190.0
 const PAD := Vector2(16, 8)
 const NOTE_SECONDS := 2.0
 
+var player: Node
+
 var _line: Label
+var _text := ""
+var _note := ""
+var _owner := &""
 var _seconds := 0.0
 var _left := 0.0
 var _note_left := 0.0
+
+
+## The plate of `whose`, made the first time. It keeps going while they sit in a car, which
+## stops everything else under the player.
+static func of(whose: Node) -> ProgressPlate:
+	var layer := whose.get_node_or_null(LAYER)
+	if layer != null:
+		return layer.get_child(0) as ProgressPlate
+	var made := CanvasLayer.new()
+	made.name = String(LAYER)
+	made.layer = UiLayers.HUD
+	made.process_mode = Node.PROCESS_MODE_ALWAYS
+	var plate := ProgressPlate.new()
+	plate.player = whose
+	made.add_child(plate)
+	whose.add_child(made)
+	return plate
 
 
 func _ready() -> void:
@@ -28,45 +52,52 @@ func _ready() -> void:
 	add_child(_line)
 
 
-func is_running() -> bool:
-	return _seconds > 0.0
+## Whether `by` has something running.
+func is_running(by: StringName) -> bool:
+	return _seconds > 0.0 and _owner == by
 
 
-func begin(text: String, seconds: float) -> void:
-	_line.text = text
+## What the line says now, or "".
+func shown() -> String:
+	return _note if _note_left > 0.0 else (_text if _seconds > 0.0 else "")
+
+
+## Starts a bar for `by`, in place of whatever ran before.
+func begin(by: StringName, text: String, seconds: float) -> void:
+	_owner = by
+	_text = text
 	_seconds = seconds
 	_left = seconds
-	queue_redraw()
+	_note_left = 0.0
 
 
-## Ends what was running, if anything was; `note` says how it went.
-func finish(note := "") -> void:
-	if not is_running():
+## Ends what `by` had running, if it still is; `note` says how it went.
+func finish(by: StringName, note := "") -> void:
+	if not is_running(by):
 		return
 	_seconds = 0.0
 	_note_left = 0.0
 	if not note.is_empty():
 		say(note)
-	queue_redraw()
 
 
-func say(text: String) -> void:
-	if is_running():
-		return
-	_line.text = text
+## A short note; what is running comes back after it.
+func say(note: String) -> void:
+	_note = note
 	_note_left = NOTE_SECONDS
 
 
 func _process(delta: float) -> void:
 	_left = maxf(0.0, _left - delta)
-	_note_left -= delta
-	_line.visible = is_running() or _note_left > 0.0
-	if is_running():
+	_note_left = maxf(0.0, _note_left - delta)
+	visible = not shown().is_empty() and not bool(player.get_meta(&"dead", false))
+	if visible:
+		_line.text = shown()
 		queue_redraw()
 
 
 func _draw() -> void:
-	if not is_running():
+	if _seconds <= 0.0:
 		return
 	var bar := Rect2(Vector2(size.x * 0.5 - BAR.x * 0.5, size.y * 0.5 + LINE_Y + 32.0), BAR)
 	var plate := Rect2(bar.position - Vector2(0, 32), Vector2(BAR.x, BAR.y + 32))

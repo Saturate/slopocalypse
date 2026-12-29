@@ -14,6 +14,8 @@ const MARKER_LYING := 0.1
 const MARKER_RANGE := 60.0
 const PAIN_ALPHA := 0.55
 const FADE_RATE := 3.0
+## What this calls itself on the shared ProgressPlate.
+const TREATING := &"treating"
 
 ## The body module.
 var module: Node
@@ -22,7 +24,6 @@ var player: PlayerController
 var _canvas: Control
 var _edges: GradientTexture2D
 var _pain := 0.0
-var _plate: ProgressPlate
 
 
 func _ready() -> void:
@@ -32,8 +33,6 @@ func _ready() -> void:
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.draw.connect(_draw)
 	add_child(_canvas)
-	_plate = ProgressPlate.new()
-	add_child(_plate)
 	var fade := Gradient.new()
 	fade.set_color(0, Color(0.0, 0.0, 0.0, 0.0))
 	fade.set_color(1, Color(0.0, 0.0, 0.0, 1.0))
@@ -59,7 +58,7 @@ func _notification(what: int) -> void:
 
 func _on_treating(news: Dictionary) -> void:
 	if news.has("refused"):
-		_plate.say("%s: %s" % [_item_name(str(news["item"])), news["refused"]])
+		ProgressPlate.of(player).say("%s: %s" % [_item_name(str(news["item"])), news["refused"]])
 		return
 	if float(news["seconds"]) > 0.0:
 		var part: String = BodyScreen.NAMES[str(news["part"])]
@@ -68,9 +67,9 @@ func _on_treating(news: Dictionary) -> void:
 		var whose := ("your %s  ·  keep still" if patient == me else str(module.call(&"name_of", patient)).replace("%", "") + "'s %s  ·  keep still") % part.to_lower()
 		if patient == me and int(news["medic"]) != me:
 			whose = "%s is treating your %s" % [module.call(&"name_of", int(news["medic"])), part.to_lower()]
-		_plate.begin("%s: %s" % [_item_name(str(news["item"])), whose], float(news["seconds"]))
+		ProgressPlate.of(player).begin(TREATING, "%s: %s" % [_item_name(str(news["item"])), whose], float(news["seconds"]))
 	else:
-		_plate.finish("" if bool(news["done"]) else "Stopped")
+		ProgressPlate.of(player).finish(TREATING, "" if bool(news["done"]) else "Stopped")
 
 
 func _item_name(item: String) -> String:
@@ -83,8 +82,7 @@ func _process(delta: float) -> void:
 	var body: Dictionary = module.call(&"body_of", int(player.get_meta(&"peer_id", 1)))
 	var hurting := not body.is_empty() and not _dead() and BodyRules.in_pain(body)
 	_pain = lerpf(_pain, 1.0 if hurting else 0.0, 1.0 - exp(-FADE_RATE * delta))
-	_plate.visible = not _dead()
-	var mate: int = module.call(&"hurt_in_reach") if not _plate.is_running() and not _dead() else 0
+	var mate: int = module.call(&"hurt_in_reach") if not ProgressPlate.of(player).is_running(TREATING) and not _dead() else 0
 	if mate != 0:
 		PromptStack.of(get_tree()).set_line(&"treat", &"inventory", "Treat %s" % module.call(&"name_of", mate), 1)
 	else:

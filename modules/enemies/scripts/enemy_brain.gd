@@ -272,6 +272,8 @@ func _carry_on(delta: float) -> void:
 	else:
 		intent.move = _body_move(_move_world)
 	_hold_out(intent)
+	if (body as PlayerController).limits.retching:
+		intent.fire = false
 	if intent.fire:
 		_burst_left -= delta
 		if _burst_left <= 0.0:
