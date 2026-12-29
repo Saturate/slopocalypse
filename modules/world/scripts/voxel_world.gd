@@ -622,7 +622,7 @@ func _dent(x: float, z: float, depth: float, radius: float) -> void:
 		_dig_log.remove_at(0)
 	var dig := Vector4(x, depth, z, radius)
 	# Tiles it only scorches know of it too, but their ground stands as it did.
-	var reach := radius * _scorch if radius >= GrassMap.SCORCH_FROM else radius
+	var reach := GrassMap.scorch_reach(radius, _scorch)
 	var low := _tile_of(center - Vector3(reach, 0, reach))
 	var high := _tile_of(center + Vector3(reach, 0, reach))
 	var dug_area := Rect2(x - radius, z - radius, radius * 2.0, radius * 2.0)
@@ -638,7 +638,7 @@ func _dent(x: float, z: float, depth: float, radius: float) -> void:
 				_collision[key].queue_free()
 				_collision[key] = _build_collision(key)
 			_touch(key)
-	ground_changed.emit(dug_area)
+	ground_changed.emit(Rect2(x - reach, z - reach, reach * 2.0, reach * 2.0))
 	var puddle := heights.water.flood(center, radius, depth)
 	if puddle != Vector4.ZERO:
 		flooded.emit(puddle)
@@ -1134,14 +1134,15 @@ func _dug_mask(key: Vector2i, spacing: float, digs: Array) -> PackedByteArray:
 		return mask
 	var n := int(TILE / spacing) + 1
 	mask.resize(n * n)
+	var scorching := GrassMap.scorchers(digs)
 	for j in n:
 		for i in n:
 			var x := key.x * TILE + i * spacing
 			var z := key.y * TILE + j * spacing
 			if _dig_into(0.0, x, z, digs) < -DUG_DEPTH:
 				mask[j * n + i] = 1
-			else:
-				var burnt := GrassMap.scorched(x, z, digs, _scorch)
+			elif not scorching.is_empty():
+				var burnt := GrassMap.scorched(x, z, scorching, _scorch)
 				mask[j * n + i] = 2 + int(burnt * 253.0) if burnt > 0.0 else 0
 	return mask
 

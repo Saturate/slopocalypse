@@ -63,8 +63,9 @@ pub struct Tile<'a> {
 
 /// What `Tile::dug` holds where a crater is.
 pub const DUG: u8 = 1;
-/// Burnt ground.
-const CHAR: Colour = 0x1C1712;
+/// Burnt ground: at a crater's rim, and where the fire only browned it.
+const CHAR: Colour = 0x241C15;
+const SINGED: Colour = 0x5E4A2C;
 
 impl Tile<'_> {
     fn size(&self) -> f32 {
@@ -160,8 +161,8 @@ impl Tile<'_> {
         self.dug[iz * self.cn + ix] == DUG
     }
 
-    /// `ground` as column (`a`, `b`) at (x, z) shows it: some of its cells charred near a
-    /// crater, fewer the further off.
+    /// `ground` as column (`a`, `b`) at (x, z) shows it: charred beside a crater, browned
+    /// further off, each cell a little more or less than the next.
     fn scorched(&self, ground: Colour, x: f32, z: f32, a: usize, b: usize) -> Colour {
         if self.dug.len() < self.cn * self.cn {
             return ground;
@@ -171,11 +172,13 @@ impl Tile<'_> {
         let ix = (x / self.spacing + stray(43)).round().clamp(0.0, last) as usize;
         let iz = (z / self.spacing + stray(47)).round().clamp(0.0, last) as usize;
         let burnt = f32::from(self.dug[iz * self.cn + ix].saturating_sub(DUG)) / 254.0;
-        if hash(a as u32, b as u32, 53, self.seed) < burnt {
-            ways::mix(ground, CHAR, 0.45 + 0.4 * burnt)
-        } else {
-            ground
+        if burnt <= 0.0 {
+            return ground;
         }
+        // In steps, so neighbouring cells still merge into bigger faces.
+        let level = burnt + (hash(a as u32, b as u32, 53, self.seed) - 0.5) * 0.4;
+        let level = (level * 5.0).round().clamp(0.0, 5.0) / 5.0;
+        ways::mix(ground, ways::mix(SINGED, CHAR, level), level.sqrt() * 0.92)
     }
 
     /// Whether column (`a`, `b`) at (x, z) is bared by a crater: as `dug_at`, with an edge that
@@ -1365,7 +1368,7 @@ mod tests {
     }
 
     #[test]
-    fn scorched_ground_chars_some_cells_and_keeps_its_shape() {
+    fn scorched_ground_darkens_towards_the_crater_and_keeps_its_shape() {
         let heights = [1.0; 25];
         let green = [0x00FF00; 4];
         let mut t = tile(&heights, 5, &green);
@@ -1383,8 +1386,18 @@ mod tests {
             burnt_tops.iter().all(|&c| c != t.side),
             "scorched is not dug"
         );
-        assert!(burnt_tops.contains(&0x00FF00));
-        assert!(burnt_tops.iter().any(|&c| c != 0x00FF00));
+        let green_left = |tops: &[Colour]| {
+            tops.iter().map(|c| f64::from((c >> 8) & 0xFF)).sum::<f64>() / tops.len() as f64
+        };
+        let faint = [30u8; 25];
+        let full = [255u8; 25];
+        t.dug = &faint;
+        let faint_tops = tops(&mesh(&t));
+        t.dug = &full;
+        let full_tops = tops(&mesh(&t));
+        assert!(green_left(&faint_tops) < 255.0);
+        assert!(green_left(&burnt_tops) < green_left(&faint_tops));
+        assert!(green_left(&full_tops) < green_left(&burnt_tops));
         let highest = |m: &Mesh| m.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
         assert_eq!(highest(&plain), highest(&burnt));
     }

@@ -18,6 +18,8 @@ const YARD_GAP := 0.5
 const DIG_GAP := 0.3
 ## Smaller craters than this (a bullet's) scorch nothing.
 const SCORCH_FROM := 0.8
+## How far in or out the edge of scorched grass wanders, in crater radii.
+const RAGGED := 0.35
 ## How tall fully scorched grass stands, as a share.
 const STUBBLE := 0.3
 ## Woods, dryness and the like change slowly: sampled this many texels apart.
@@ -75,6 +77,7 @@ func bake(cell: Vector2i, level: Callable, digs: Array, clearings: Array[Vector3
 	var texels := PackedFloat32Array()
 	texels.resize(SIDE * SIDE * 4)
 	var bare := true
+	var scorching := scorchers(digs)
 	for j in SIDE:
 		for i in SIDE:
 			var at := (j * SIDE + i) * 4
@@ -90,6 +93,11 @@ func bake(cell: Vector2i, level: Callable, digs: Array, clearings: Array[Vector3
 			var here := country[c].lerp(country[c + 1], u).lerp(country[c + across].lerp(country[c + across + 1], u), v)
 			texels[at + 2] = here.x
 			texels[at + 3] = here.y
+			# Before anything is left out: the shader reads between texels, and a bare one beside
+			# a charred one would pass through straw on the way.
+			var burnt := scorched(x, z, scorching, float(_cfg["scorch"]), _uneven.get_noise_2d(x * 3.0, z * 3.0) * RAGGED) if not scorching.is_empty() else 0.0
+			if burnt > 0.0:
+				texels[at + 2] = 1.0 + burnt
 			if here.y <= 0.02:
 				continue
 			var right := ground[k + 1] if i < SIDE - 1 else ground[k - 1]
@@ -97,11 +105,8 @@ func bake(cell: Vector2i, level: Callable, digs: Array, clearings: Array[Vector3
 			if Vector2(right - ground[k], down - ground[k]).length() / STEP > float(_cfg["max_steepness"]) and _heights.road_edge_distance(x, z) > BANK:
 				continue
 			var stands := _height_at(x, z, digs, clearings, yards)
-			var burnt := scorched(x, z, digs, float(_cfg["scorch"]), _uneven.get_noise_2d(x * 3.0, z * 3.0) * 0.35)
 			stands *= lerpf(1.0, STUBBLE, burnt)
 			texels[at + 1] = stands
-			if burnt > 0.0:
-				texels[at + 2] = 1.0 + burnt
 			bare = bare and stands <= 0.0
 	var image := Image.create_from_data(SIDE, SIDE, false, Image.FORMAT_RGBAF, texels.to_byte_array())
 	image.convert(Image.FORMAT_RGBAH)
@@ -126,6 +131,17 @@ func _height_at(x: float, z: float, digs: Array, clearings: Array[Vector3], yard
 	if _heights.on_site(x, z) or _heights.near_camp(x, z, 0.0):
 		return kept
 	return lerpf(kept, stands, smoothstep(ROAD_GAP, float(_cfg["verge"]), road))
+
+
+## Those of `digs` big enough to scorch what is round them.
+static func scorchers(digs: Array) -> Array:
+	return digs.filter(func(d: Vector4) -> bool: return d.w >= SCORCH_FROM)
+
+
+## Metres from its middle a crater of `radius` changes the ground or the grass, with scorching
+## out to `reach` times its radius.
+static func scorch_reach(radius: float, reach: float) -> float:
+	return radius * (maxf(reach, 1.0) + RAGGED) if radius >= SCORCH_FROM else radius
 
 
 ## How scorched it is at (x, z), 1 at a crater's rim to 0 at `reach` times its radius. `ragged`
