@@ -753,24 +753,13 @@ impl VoxelModel {
     /// from here on: put up what the jobs give.
     #[func]
     fn remesh_edited_start(&mut self) -> VarDictionary {
-        let mut out = VarDictionary::new();
-        let Some(grid) = self.grid.as_mut() else {
-            return out;
-        };
-        let levels = shading();
-        grid.corners = levels.is_some();
-        for (id, section) in grid.take_edited() {
-            let (send, receive) = std::sync::mpsc::channel();
-            let walls = meshers::start(move || {
-                let (walls, glass) = section.mesh();
-                // The other job may have been dropped; then nobody wants the glass.
-                let _ = send.send(buffers_of(&glass, levels));
-                buffers_of(&walls, levels)
-            });
-            let glass = meshers::start(move || receive.recv().unwrap_or_default());
-            out.set(id as i64, &PackedInt64Array::from([walls, glass]));
-        }
-        out
+        self.start_sections(voxkit_core::Grid::take_edited)
+    }
+
+    /// As `remesh_edited_start`, with the sections never drawn too.
+    #[func]
+    fn remesh_undrawn_start(&mut self) -> VarDictionary {
+        self.start_sections(voxkit_core::Grid::take_undrawn)
     }
 
     /// Whether job `id` is done (true for an unknown id, so nobody waits on it).
@@ -1000,6 +989,30 @@ impl VoxelModel {
 }
 
 impl VoxelModel {
+    fn start_sections(
+        &mut self,
+        take: fn(&mut voxkit_core::Grid) -> Vec<(usize, voxkit_core::SectionCopy)>,
+    ) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        let Some(grid) = self.grid.as_mut() else {
+            return out;
+        };
+        let levels = shading();
+        grid.corners = levels.is_some();
+        for (id, section) in take(grid) {
+            let (send, receive) = std::sync::mpsc::channel();
+            let walls = meshers::start(move || {
+                let (walls, glass) = section.mesh();
+                // The other job may have been dropped; then nobody wants the glass.
+                let _ = send.send(buffers_of(&glass, levels));
+                buffers_of(&walls, levels)
+            });
+            let glass = meshers::start(move || receive.recv().unwrap_or_default());
+            out.set(id as i64, &PackedInt64Array::from([walls, glass]));
+        }
+        out
+    }
+
     fn with(&mut self, f: impl FnOnce(&mut Grid, f32)) {
         let k = self.jitter_scale;
         if let Some(g) = self.grid.as_mut() {

@@ -1,6 +1,6 @@
 class_name CityBuilding
 extends Node3D
-## One apartment block (VoxApartment) you can walk into: in through the front door, up the
+## One apartment block (VoxApartment) or office tower (VoxOffice) you can walk into: in through the front door, up the
 ## stairs, along the flats, out onto a flat roof. Its collision is the model's own voxels
 ## merged into boxes (`VoxelModel.collision_boxes`), so doors, windows and stairs are open
 ## exactly where they are drawn; glass and furniture are left out, so rounds and eyes pass
@@ -33,7 +33,8 @@ const FACE_STEP := 0.05
 ## What lies deeper than this under the street, in a basement, stays there.
 const BURIED := -0.5
 
-## VoxApartment's parameters.
+## Which of the kit's generators made it, and its parameters.
+var generator := "VoxApartment"
 var params: Dictionary = {}
 ## city.json `lit_windows`; empty leaves every window dark.
 var lit_windows: Dictionary = {}
@@ -57,14 +58,14 @@ var _heap: RubbleHeap
 var _details: ApartmentDetails
 ## Client: whole pieces of what is falling, for the heap: {model, size}.
 var _slabs: Array[Dictionary] = []
-## VoxApartment.windows, worked out on first use.
+## What the generator's `windows` gave, worked out on first use.
 var _windows: Array[Dictionary] = []
 var _visual := DisplayServer.get_name() != "headless"
 
 
 func _ready() -> void:
 	var t := Prof.start()
-	model = VoxApartment.new().build(params)
+	model = VoxCatalog.by_name(generator).build(params)
 	_skip = PackedInt32Array([VoxMaterials.index_of("window_glass"), VoxMaterials.index_of("furniture")])
 	_body = PhysicsServer3D.body_create()
 	PhysicsServer3D.body_set_mode(_body, PhysicsServer3D.BODY_MODE_STATIC)
@@ -85,8 +86,9 @@ func _ready() -> void:
 		_mesh.model = model
 		add_child(_mesh)
 		_mesh.refresh_gradually()
-		WindowLights.add_to(self, params, lit_windows)
-		_details = ApartmentDetails.add_to(self, params)
+		WindowLights.add_to(self, windows(), int(params.get("seed", 0)), lit_windows)
+		if generator == "VoxApartment":
+			_details = ApartmentDetails.add_to(self, params)
 	Prof.stop(&"city/building", t)
 
 
@@ -108,6 +110,24 @@ func _free_physics() -> void:
 	for shape in _shapes:
 		PhysicsServer3D.free_rid(shape)
 	_shapes.clear()
+
+
+## Places, `step` metres apart, where something solid stands at the height `y`, inside `within`
+## (its own space) seen from above.
+func standing_at(y: float, within: AABB, step: float) -> PackedVector3Array:
+	var found: Dictionary[Vector2i, bool] = {}
+	var slice := AABB(Vector3(within.position.x, y - step / 2.0, within.position.z), Vector3(within.size.x, step, within.size.z))
+	for box in _boxes:
+		var here := box.intersection(slice)
+		if not here.has_volume():
+			continue
+		for x in range(floori(here.position.x / step), ceili(here.end.x / step)):
+			for z in range(floori(here.position.z / step), ceili(here.end.z / step)):
+				found[Vector2i(x, z)] = true
+	var out := PackedVector3Array()
+	for cell in found:
+		out.append(Vector3((cell.x + 0.5) * step, y, (cell.y + 0.5) * step))
+	return out
 
 
 func shape_count() -> int:
@@ -154,10 +174,11 @@ func fall(parts: Array, long_ago := false) -> bool:
 	var t := Prof.start()
 	var good := true
 	var arounds: Array[AABB] = []
+	var falling: Array[VoxelChunkedMesh] = []
 	for part: Dictionary in parts:
 		var box := (part["box"] as AABB).grow(model.voxel_size())
 		if pieces != null and not long_ago:
-			_show_falling(part)
+			falling.append_array(_show_falling(part))
 		if not model.apply_edits(part["edits"]):
 			good = false
 			continue
@@ -168,7 +189,7 @@ func fall(parts: Array, long_ago := false) -> bool:
 	if not arounds.is_empty():
 		_recut_collision(arounds)
 		if _mesh != null:
-			_mesh.redraw_soon()
+			_mesh.redraw_after(falling)
 			_put_out_broken_windows()
 	Prof.stop(&"city/building_fell", t)
 	return good
@@ -239,17 +260,23 @@ func _keep_slabs(part: Dictionary, copy: Dictionary) -> void:
 
 
 ## Client: `part`, still standing, starts to come down: in chunks, or as a few loose bits.
-func _show_falling(part: Dictionary) -> void:
+## Returns what draws the chunks.
+func _show_falling(part: Dictionary) -> Array[VoxelChunkedMesh]:
+	var out: Array[VoxelChunkedMesh] = []
 	if bool(part["crumb"]):
 		_drop_bits(part["box"], CRUMB_BITS)
-		return
+		return out
 	var copy := model.copy_of_cut(part["edits"])
 	if not copy.is_empty():
 		_keep_slabs(part, copy)
 		for chunk in FallingPart.chunks_of(part, copy, pieces, collapse):
 			if _details != null:
 				chunk.take(_details)
+			chunk.house_mesh = _mesh
 			add_child(chunk)
+			if chunk.mesh != null:
+				out.append(chunk.mesh)
+	return out
 
 
 ## Client: bits come loose over `box` as the house groans.
@@ -305,7 +332,7 @@ func edits() -> PackedByteArray:
 
 func windows() -> Array[Dictionary]:
 	if _windows.is_empty():
-		_windows = VoxApartment.new().windows(params)
+		_windows = VoxCatalog.by_name(generator).call(&"windows", params)
 	return _windows
 
 
@@ -359,6 +386,6 @@ func _wake(around: AABB) -> void:
 			PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, false)
 
 
-## The plan in metres (VoxApartment.layout), for placing people and checking reach.
+## The plan in metres (the generator's `layout`), for placing people and checking reach.
 func plan() -> Dictionary:
-	return VoxApartment.new().layout(params)
+	return VoxCatalog.by_name(generator).call(&"layout", params)

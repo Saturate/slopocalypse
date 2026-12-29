@@ -37,10 +37,10 @@ static func edits(building: CityBuilding, at: Vector3, radius: float, config: Di
 	var hole := radius * float(config["hole_share"])
 	var bite := hole * float(config["bite_share"])
 	var out := PackedByteArray()
-	out.append_array(_tear(building, at, hole, rng))
+	out.append_array(tear(building, at, hole, rng))
 	for i in int(config["bites"]):
 		var way := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
-		out.append_array(_tear(building, at + way * hole, bite * rng.randf_range(0.6, 1.0), rng))
+		out.append_array(tear(building, at + way * hole, bite * rng.randf_range(0.6, 1.0), rng))
 	if out.is_empty():
 		return _windows(building, at, 0.0, radius * float(config["glass_share"]))
 	out.append_array(_windows(building, at, _torn(hole, config), radius * float(config["glass_share"])))
@@ -52,7 +52,8 @@ static func edits(building: CityBuilding, at: Vector3, radius: float, config: Di
 	return out
 
 
-static func _tear(building: CityBuilding, at: Vector3, radius: float, rng: RandomNumberGenerator) -> PackedByteArray:
+## One torn hole of `radius` at `at` (the building's own space); empty when that is outside it.
+static func tear(building: CityBuilding, at: Vector3, radius: float, rng: RandomNumberGenerator) -> PackedByteArray:
 	if not building.bounds().grow(radius).has_point(at):
 		return PackedByteArray()
 	var cells := radius / building.model.voxel_size()

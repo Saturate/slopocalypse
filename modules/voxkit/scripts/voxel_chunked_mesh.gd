@@ -46,6 +46,9 @@ static var _far_glass: StandardMaterial3D
 
 ## Share of a pane's colour left in the stand-in, the rest being the dark behind it.
 const FAR_GLASS := 0.45
+## Drawn before lit panes (-1) and smoke (0): sorted by distance alone, whole sections of glass
+## behind a cloud showed through it.
+const BEHIND_SMOKE := -2
 ## Chunks meshed between looks at the clock while drawing gradually: a few ms at most.
 const CHUNKS_A_STEP := 4
 ## Everything still drawing a section at a time (`refresh_gradually`), all in the tree.
@@ -58,6 +61,8 @@ var _far_jobs := PackedInt64Array()
 ## Changed sections being meshed again on the mesher threads: section id -> its jobs, walls and
 ## glass.
 var _edited: Dictionary[int, PackedInt64Array] = {}
+## Others drawing what this model has just lost (`redraw_after`).
+var _instead: Array[VoxelChunkedMesh] = []
 ## What is drawn past the far distance; its walls decide for the rest whether that is now.
 var _far: Array[MeshInstance3D] = []
 ## Whether the section size has been set on the model yet.
@@ -116,8 +121,50 @@ func redraw_soon() -> void:
 		refresh_gradually()
 
 
+## As `redraw_soon`, for a model never drawn: all of it is meshed on the mesher threads.
+func draw_soon() -> void:
+	if model == null:
+		return
+	if not FrameBudget.limited:
+		refresh()
+		return
+	VoxShading.ensure()
+	if editable and not _sized:
+		model.set_section_chunks(editable_chunks())
+	_sized = true
+	var t := Prof.start()
+	_edited = {}
+	var started := model.remesh_undrawn_start()
+	for id: int in started:
+		_edited[id] = started[id]
+	Prof.stop(&"voxkit/remesh_start", t)
+	set_process(true)
+
+
+## As `redraw_soon`, for a model that lost something `instead` now draws in the same place: what
+## stood there stays until all of those are up, or there would be a gap. The stand-in goes then
+## too, since from far off it would show the lost part standing until the next one is made.
+func redraw_after(instead: Array[VoxelChunkedMesh]) -> void:
+	_instead.append_array(instead)
+	redraw_soon()
+
+
+## Whether all of the model as it is now is on screen, near by.
+func is_up() -> bool:
+	return not is_drawing() and _edited.is_empty()
+
+
+func _waits_for_others() -> bool:
+	for other: Variant in _instead:
+		if is_instance_valid(other) and not (other as VoxelChunkedMesh).is_up():
+			return true
+	return false
+
+
 ## Puts up the changed sections whose jobs are done, as the frame allows.
 func _take_edited() -> void:
+	if _waits_for_others():
+		return
 	for id: int in _edited.keys():
 		var jobs := _edited[id]
 		if not VoxelModel.mesh_ready(jobs[0]) or not VoxelModel.mesh_ready(jobs[1]):
@@ -132,6 +179,9 @@ func _take_edited() -> void:
 			_show(_clear_parts, id, glass, glass_material(), "Glass%d" % id)
 		Prof.stop(&"voxkit/remesh_take", t)
 	if _edited.is_empty():
+		if not _instead.is_empty():
+			_instead.clear()
+			_clear_far()
 		_want_far()
 
 
@@ -407,7 +457,7 @@ static func surface_material() -> ShaderMaterial:
 	if _surfaces == null:
 		_surfaces = ShaderMaterial.new()
 		_surfaces.shader = load("res://modules/voxkit/shaders/voxel_surface.gdshader")
-		for name: String in ["brick", "concrete", "plaster", "lath", "roof_tile", "wood"]:
+		for name: String in ["brick", "concrete", "reinforced_concrete", "cladding", "plaster", "lath", "roof_tile", "wood"]:
 			_surfaces.set_shader_parameter(name, VoxMaterials.index_of(name))
 	return _surfaces
 
@@ -417,6 +467,7 @@ static func glass_material() -> ShaderMaterial:
 	if _glass == null:
 		_glass = ShaderMaterial.new()
 		_glass.shader = load("res://modules/voxkit/shaders/glass.gdshader")
+		_glass.render_priority = BEHIND_SMOKE
 	return _glass
 
 

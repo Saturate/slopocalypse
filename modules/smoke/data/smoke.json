@@ -11,6 +11,8 @@
   "sources": {
     "blast": {"r0": 1.5, "r1": 5.0, "grow_seconds": 3.0, "lifetime": 14.0, "density": 0.5},
     "drone": {"r0": 1.0, "r1": 3.5, "grow_seconds": 4.0, "lifetime": 25.0, "density": 0.6},
-    "collapse": {"r0": 2.0, "r1": 5.5, "grow_seconds": 2.0, "lifetime": 12.0, "density": 0.45, "sooty": 0.0}
+    "collapse": {"r0": 2.0, "r1": 5.5, "grow_seconds": 2.0, "lifetime": 12.0, "density": 0.45, "sooty": 0.0},
+    "great_collapse": {"r0": 6.0, "r1": 15.0, "grow_seconds": 4.0, "lifetime": 15.0, "density": 0.4, "sooty": 0.0},
+    "rolling_dust": {"r0": 2.5, "r1": 9.0, "grow_seconds": 5.0, "lifetime": 13.0, "density": 0.3, "sooty": 0.0}
   }
 }

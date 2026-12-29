@@ -23,6 +23,8 @@ The limits, in kg per square metre, are `bears` (down), `hangs` and `reaches` (s
 
 Sideways, divided by the density, is how far a material reaches out over nothing: wood 4 m, sheet metal and furniture 3 m, concrete 2.9 m, painted wood 1.5 m, glass 0.8 m. Brick and plaster reach 2 m: much less, and one lost window pier drops the wall above it. Lath and plaster, what ceilings and inner walls are made of, reaches 6 m, since a ceiling is one voxel thick here and has its joists inside it. Roof tiles reach 1 m, from rafter to rafter. Rafters carry 400 m, which stands for a beam as deep as it needs to be: what counts is that nearly nothing hangs from them, so a roof rests on the wall under its eaves and goes when that goes.
 
+Office towers (`VoxOffice`) stand on `reinforced_concrete`: columns that bear twenty storeys, and beams that reach 20 m by the rule. A beam's cross-section is made to hold half a bay at each end and not a whole one, so a row of columns gone takes its bay down on every floor and leaves the next. Their outside walls are `cladding`, which bears its own few storeys at most: walls of `concrete` would hold a tower up after its columns went.
+
 ## Alternatives
 
 - **Is it still connected to the ground?** Cheap, but a building stands on its last pillar.

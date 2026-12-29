@@ -57,7 +57,38 @@ func test_corner_posts_and_patrols_are_on_pavements() -> void:
 			assert_bool(on_pavement.call(p)).is_true()
 
 
-func test_roof_posts_only_on_flat_roofs() -> void:
-	var s := _spots()
+func test_roof_posts_only_on_flat_roofs_with_the_street_in_range() -> void:
+	var s := CityGuards.spots(_plan(), {"roof_posts": 50}, 3)
+	assert_int((s["roofs"] as Array).size()).is_greater(0)
 	for r: Dictionary in s["roofs"]:
-		assert_float(float(((r["building"] as Dictionary)["params"] as Dictionary)["roof"])).is_equal(2.0)
+		var b: Dictionary = r["building"]
+		if b.get("generator", "") == "VoxOffice":
+			assert_float(float((b["params"] as Dictionary)["floors"])).is_less_equal(CityGuards.HIGHEST_ROOF)
+		else:
+			assert_float(float((b["params"] as Dictionary)["roof"])).is_equal(2.0)
+
+
+func test_towers_have_guards_on_floors_and_roofs_that_are_there() -> void:
+	var all := CityGuards.spots(_plan(), {"window_posts": 500, "roof_posts": 50, "corner_posts": 0, "patrols": 0}, 3)
+	var gen := VoxOffice.new()
+	var posts := 0
+	for kind: String in ["windows", "roofs"]:
+		for spot: Dictionary in all[kind]:
+			var b: Dictionary = spot["building"]
+			if b.get("generator", "") != "VoxOffice":
+				continue
+			posts += 1
+			var layout := gen.layout(b["params"])
+			var centre := (b["footprint"] as Rect2).get_center()
+			var at: Vector3 = spot["at"]
+			var local := Basis(Vector3.UP, -float(b["yaw"])) * (at - Vector3(centre.x, CitySite.KERB, centre.y))
+			var levels: Array = layout["levels"]
+			var storey := levels.size() - 1
+			if kind == "windows":
+				storey = levels.find_custom(func(l: float) -> bool: return absf(l - local.y) < 0.01)
+				assert_int(storey).is_between(2, CityGuards.HIGHEST_POST)
+			else:
+				assert_float(local.y).is_equal_approx(float(layout["eaves"]), 0.01)
+			var outline: Rect2 = (layout["outlines"] as Array)[storey]
+			assert_bool(outline.has_point(Vector2(local.x, local.z))).is_true()
+	assert_int(posts).is_greater(8)

@@ -82,3 +82,24 @@ func test_a_wiped_out_garrison_comes_back_only_with_nobody_near() -> void:
 	for i in 20:
 		await get_tree().process_frame
 	assert_int(_fake.calls.size()).is_greater(first)
+
+
+func test_no_building_stands_in_the_way_of_a_patrol() -> void:
+	var space := _site.get_world_3d().direct_space_state
+	var body := CapsuleShape3D.new()
+	body.radius = 0.35
+	body.height = 1.6
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = body
+	query.collision_mask = PhysicsLayers.SOLID
+	var routes: Array = CityGuards.spots(_site.plan, {"patrols": 50}, 1)["routes"]
+	assert_int(routes.size()).is_greater(4)
+	for route: Array in routes:
+		for i in route.size():
+			var from: Vector3 = route[i]
+			var to: Vector3 = route[(i + 1) % route.size()]
+			for step in ceili(from.distance_to(to) / 0.2):
+				var at := from.move_toward(to, step * 0.2)
+				query.transform = Transform3D(Basis.IDENTITY, _site.global_transform * at + Vector3.UP * 1.0)
+				for hit in space.intersect_shape(query, 8):
+					assert_bool(hit["collider"] is CityBuilding).override_failure_message("a building stands on a patrol at %s" % at).is_false()

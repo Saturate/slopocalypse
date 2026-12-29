@@ -67,14 +67,14 @@ static func since_noon(hour: float) -> float:
 	return fposmod(hour - NOON, 24.0)
 
 
-## Lights the apartment block `building` (its VoxApartment `params`); nothing on a server or
+## Lights `building`, whose `windows` its generator gave and whose dice are `seed`; nothing on a server or
 ## without `config` (city.json `lit_windows`).
-static func add_to(building: Node3D, params: Dictionary, config: Dictionary) -> void:
+static func add_to(building: Node3D, windows: Array[Dictionary], seed: int, config: Dictionary) -> void:
 	if config.is_empty() or DisplayServer.get_name() == "headless":
 		return
 	var lights := WindowLights.new()
 	lights.name = "WindowLights"
-	lights.show_windows(roll(params, config))
+	lights.show_windows(roll(windows, seed, config))
 	building.add_child(lights)
 	# Not before the walls round them, or the panes glow in mid-air.
 	var walls := building.get_node_or_null(^"Mesh") as VoxelChunkedMesh
@@ -83,16 +83,19 @@ static func add_to(building: Node3D, params: Dictionary, config: Dictionary) -> 
 		walls.drawn.connect(lights.show)
 
 
-## The windows of the block `params` describes that light up: `VoxApartment.windows` entries
+## Those of `windows` that light up: the same entries
 ## with `tone`, `on` and `off` (hours since noon) added.
-static func roll(params: Dictionary, config: Dictionary) -> Array[Dictionary]:
+static func roll(windows: Array[Dictionary], seed: int, config: Dictionary) -> Array[Dictionary]:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([int(params.get("seed", 0)), "lit windows"])
+	rng.seed = hash([seed, "lit windows"])
 	var tones: Array = config["tones"]
 	var on: Array = config["on"]
 	var off: Array = config["off"]
 	var out: Array[Dictionary] = []
-	for window: Dictionary in VoxApartment.new().windows(params):
+	for window: Dictionary in windows:
+		# The panes of light only face the street and the courtyard.
+		if window.has("across"):
+			continue
 		# Every window takes its rolls, lit or not, so changing the share keeps the rest.
 		var chance := rng.randf()
 		var tone: Array = tones[rng.randi() % tones.size()]
@@ -115,10 +118,12 @@ static func _between(hours: Array, t: float) -> float:
 	return since_noon(float(hours[0])) + fposmod(float(hours[1]) - float(hours[0]), 24.0) * t
 
 
-## Where the glass of `window` (a `VoxApartment.windows` entry) is, in the building's space.
+## Where the glass of `window` (an entry of the generator's `windows`) is, in the building's space.
 static func box_of(window: Dictionary) -> AABB:
 	var at: Vector3 = window["at"]
 	var size: Vector2 = window["size"]
+	if window.has("across"):
+		return AABB(Vector3(at.x - GLASS_DEPTH, at.y, at.z - size.x / 2.0), Vector3(GLASS_DEPTH * 2.0, size.y, size.x))
 	return AABB(Vector3(at.x - size.x / 2.0, at.y, at.z - GLASS_DEPTH), Vector3(size.x, size.y, GLASS_DEPTH * 2.0))
 
 
@@ -143,7 +148,7 @@ func show_windows(lit: Array[Dictionary]) -> void:
 		var side: float = window["side"]
 		var z := at.z - side * INSET
 		# Alpha says whether the window has bars for the glow to leave free.
-		tool.set_color(Color(window["tone"], 0.0 if bool(window["stairs"]) else 1.0))
+		tool.set_color(Color(window["tone"], 0.0 if bool(window["stairs"]) or window.get("plain", false) else 1.0))
 		tool.set_uv2(Vector2(float(window["on"]), float(window["off"])))
 		var right := side * size.x / 2.0
 		var corners: Array[Vector3] = [

@@ -554,10 +554,7 @@ impl Grid {
             best
         };
         let owner = self.unit_owners(r, unit, &nearest);
-        let n = [x1 - x0, y1 - y0, z1 - z0].map(|v| v.max(1));
-        let mut parts: Vec<Grid> = seeds.iter().map(|_| self.blank(n)).collect();
-        let mut lo = vec![[usize::MAX; 3]; seeds.len()];
-        let mut hi = vec![[0usize; 3]; seeds.len()];
+        let mut parts: Vec<Vec<[usize; 3]>> = vec![Vec::new(); seeds.len()];
         for y in y0..y1 {
             for z in z0..z1 {
                 for x in x0..x1 {
@@ -569,41 +566,44 @@ impl Grid {
                         Some(&o) => o,
                         None => nearest(self.centre(x, y, z), x, y, z),
                     };
-                    let g = &mut parts[to];
-                    let local = [x - x0, y - y0, z - z0];
-                    let k = g.index(local[0], local[1], local[2]);
-                    g.cells[k] = self.cells[i];
-                    g.materials[k] = self.materials[i];
-                    for a in 0..3 {
-                        lo[to][a] = lo[to][a].min(local[a]);
-                        hi[to][a] = hi[to][a].max(local[a]);
-                    }
+                    parts[to].push([x, y, z]);
                 }
             }
         }
+        parts
+            .iter()
+            .filter(|cells| !cells.is_empty())
+            .map(|cells| self.fragment(cells))
+            .collect()
+    }
+
+    /// `cells` as a grid of their own, no larger than they are: a dozen as large as the whole
+    /// they came from took hundreds of megabytes for a tower.
+    fn fragment(&self, cells: &[[usize; 3]]) -> Fragment {
+        let (mut lo, mut hi) = ([usize::MAX; 3], [0; 3]);
+        for c in cells {
+            for a in 0..3 {
+                lo[a] = lo[a].min(c[a]);
+                hi[a] = hi[a].max(c[a] + 1);
+            }
+        }
+        let n = [0, 1, 2].map(|a| hi[a] - lo[a]);
+        let mut grid = self.blank(n);
+        for &[x, y, z] in cells {
+            let from = self.index(x, y, z);
+            let to = grid.index(x - lo[0], y - lo[1], z - lo[2]);
+            grid.cells[to] = self.cells[from];
+            grid.materials[to] = self.materials[from];
+        }
         let o = self.origin();
         let v = self.voxel;
-        let at = [
-            o[0] + x0 as f32 * v + n[0] as f32 * v / 2.0,
-            o[1] + y0 as f32 * v,
-            o[2] + z0 as f32 * v + n[2] as f32 * v / 2.0,
-        ];
-        let mut out = Vec::new();
-        for (i, g) in parts.into_iter().enumerate() {
-            if lo[i][0] == usize::MAX {
-                continue;
-            }
-            let go = g.origin();
-            let l = [0, 1, 2].map(|a| go[a] + lo[i][a] as f32 * v);
-            let h = [0, 1, 2].map(|a| go[a] + (hi[i][a] + 1) as f32 * v);
-            out.push(Fragment {
-                grid: g,
-                offset: at,
-                lo: l,
-                hi: h,
-            });
+        let own = grid.origin();
+        Fragment {
+            offset: [0, 1, 2].map(|a| o[a] + lo[a] as f32 * v - own[a]),
+            lo: own,
+            hi: [0, 1, 2].map(|a| own[a] + n[a] as f32 * v),
+            grid,
         }
-        out
     }
 
     /// For `fracture`: every cell of material `unit` inside the cell range `r`, mapped to the
@@ -1022,10 +1022,20 @@ impl Grid {
     /// from here on: whoever takes them must mesh them. A section still to be drawn a first
     /// time is left for `remesh_some`.
     pub fn take_edited(&mut self) -> Vec<(usize, SectionCopy)> {
+        self.take_dirty(false)
+    }
+
+    /// As `take_edited`, with the sections never drawn too.
+    pub fn take_undrawn(&mut self) -> Vec<(usize, SectionCopy)> {
+        self.partial = None;
+        self.take_dirty(true)
+    }
+
+    fn take_dirty(&mut self, new_too: bool) -> Vec<(usize, SectionCopy)> {
         let mut ids: Vec<usize> = (0..self.dirty.len())
             .filter(|&chunk| self.dirty[chunk])
             .map(|chunk| self.section_of_chunk(chunk))
-            .filter(|&section| self.built[section])
+            .filter(|&section| new_too || self.built[section])
             .collect();
         ids.sort_unstable();
         ids.dedup();
@@ -1037,6 +1047,7 @@ impl Grid {
                     self.meshed[chunk] = Default::default();
                 }
                 self.kept[section] = false;
+                self.built[section] = true;
                 (section, self.copy_section(section))
             })
             .collect()
@@ -2421,6 +2432,29 @@ mod tests {
             })
             .count();
         assert_eq!(with_brick, 1);
+        for p in &parts {
+            let size = [p.grid.nx, p.grid.ny, p.grid.nz];
+            for (a, cells) in size.into_iter().enumerate() {
+                let wide = p.hi[a] - p.lo[a];
+                assert!((wide - cells as f32 * 0.1).abs() < 1e-4, "an empty rim");
+            }
+            for y in 0..size[1] {
+                for z in 0..size[2] {
+                    for x in 0..size[0] {
+                        let cell = p.grid.cells[p.grid.index(x, y, z)];
+                        let c = p.grid.centre(x, y, z);
+                        let [(i, _), (j, _), (k, _)] = g.range_centres(
+                            [0, 1, 2].map(|a| c[a] + p.offset[a] - 0.04),
+                            [0, 1, 2].map(|a| c[a] + p.offset[a] + 0.04),
+                        );
+                        assert!(
+                            cell == EMPTY || cell == g.cells[g.index(i, j, k)],
+                            "out of place"
+                        );
+                    }
+                }
+            }
+        }
         let again = g.fracture([-1.0, 0.0, -0.5], [1.0, 1.0, 0.5], &seeds, 7, 1.5, 3);
         let sizes = |f: &[Fragment]| f.iter().map(|p| p.grid.filled()).collect::<Vec<_>>();
         assert_eq!(sizes(&parts), sizes(&again));
@@ -2546,6 +2580,31 @@ mod tests {
             let chunked = area_by_colour(&chunk_meshes(&g), g.voxel);
             assert_eq!(chunked, whole);
         }
+    }
+
+    #[test]
+    fn a_model_never_drawn_can_be_meshed_whole_from_copies() {
+        let mut g = Grid::new([12.0, 8.0, 9.0], 0.1);
+        g.fill_box([-6.0, 0.0, -4.5], [6.0, 8.0, 4.5], fill(RED));
+        let mut at_once = g.clone();
+        // Part of the way through drawing it the slow way.
+        g.remesh_some(1);
+        let taken: Vec<Mesh> = g.take_undrawn().iter().map(|(_, s)| s.mesh().0).collect();
+        assert!(g.is_drawn());
+        let whole: Vec<Mesh> = at_once
+            .remesh_dirty_sections()
+            .into_iter()
+            .map(|(_, m, _)| m)
+            .collect();
+        assert_eq!(
+            area_by_colour(&taken, g.voxel),
+            area_by_colour(&whole, g.voxel)
+        );
+        g.fill_box([-0.6, 1.5, -5.0], [0.7, 6.6, -3.9], Op::Carve);
+        assert!(
+            !g.take_edited().is_empty(),
+            "an edit later is one of a drawn model"
+        );
     }
 
     #[test]

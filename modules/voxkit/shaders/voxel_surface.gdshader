@@ -7,6 +7,8 @@ shader_type spatial;
 uniform float detail : hint_range(0.0, 1.0) = 1.0;
 uniform int brick = -1;
 uniform int concrete = -1;
+uniform int reinforced_concrete = -1;
+uniform int cladding = -1;
 uniform int plaster = -1;
 uniform int lath = -1;
 uniform int roof_tile = -1;
@@ -49,13 +51,13 @@ vec3 surface(vec2 p, int m, bool level) {
 		float face = 0.86 + 0.26 * b.y + 0.1 * (grain - 0.5);
 		return vec3(b.x * 0.006 + grain * 0.0006, mix(1.12 + 0.1 * (grain - 0.5), face, b.x), 0.95 - 0.1 * b.x);
 	}
-	if (m == concrete) {
+	if (m == concrete || m == reinforced_concrete) {
 		float broad = noise(p * 1.3);
 		float fine = noise(p * 90.0);
 		float pit = smoothstep(0.86, 0.95, noise(p * 34.0));
 		return vec3(-pit * 0.003 + fine * 0.0005, 0.9 + 0.16 * broad + 0.06 * (fine - 0.5) - 0.22 * pit, 0.88);
 	}
-	if (m == plaster || m == lath) {
+	if (m == plaster || m == lath || m == cladding) {
 		float trowel = noise(p * vec2(7.0, 11.0));
 		float fine = noise(p * 130.0);
 		return vec3(trowel * 0.002 + fine * 0.0006, 0.95 + 0.08 * noise(p * 0.9) + 0.03 * (fine - 0.5), 0.93);

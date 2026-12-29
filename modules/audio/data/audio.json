@@ -65,7 +65,9 @@
     "painted_wood": "wood",
     "lath": "concrete",
     "rafter": "wood",
-    "steel_beam": "concrete"
+    "steel_beam": "concrete",
+    "reinforced_concrete": "concrete",
+    "cladding": "concrete"
   },
   "surface_hit_range": 60.0,
   "surface_break_range": 160.0,

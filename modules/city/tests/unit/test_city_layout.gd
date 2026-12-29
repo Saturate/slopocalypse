@@ -368,3 +368,54 @@ func test_hand_made_blocks_replace_generated_ones_and_never_repeat_side_by_side(
 func test_without_hand_made_blocks_nothing_changes() -> void:
 	var cfg := CFG.duplicate()
 	assert_str(var_to_str(CityLayout.make(cfg, 5))).is_equal(var_to_str(CityLayout.make(cfg, 5, [])))
+
+
+func _with_towers(seed := 5) -> Dictionary:
+	return CityLayout.make(CFG.merged({"towers": {"count": 4.0, "floors": [9.0, 18.0]}}), seed)
+
+
+func _towers(p: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for b: Dictionary in p["buildings"]:
+		if b.get("generator", "") == "VoxOffice":
+			out.append(b)
+	return out
+
+
+func test_office_towers_stand_round_the_square_and_face_it() -> void:
+	for seed in [1, 5, 9, 2601]:
+		var p := _with_towers(seed)
+		var towers := _towers(p)
+		assert_int(towers.size()).is_equal(4)
+		var square: Rect2 = p["squares"][0]
+		var floors: Array[float] = []
+		for t in towers:
+			var foot: Rect2 = t["footprint"]
+			var facing: Vector2 = t["facing"]
+			assert_float((square.get_center() - foot.get_center()).normalized().dot(facing)).is_greater(0.8)
+			floors.append(float((t["params"] as Dictionary)["floors"]))
+		assert_float(floors.max()).is_equal(18.0)
+		assert_float(floors.min()).is_equal(9.0)
+
+
+func test_towers_keep_inside_their_block_with_a_row_of_houses_behind() -> void:
+	for seed in 60:
+		var p := _with_towers(seed)
+		for t in _towers(p):
+			var foot: Rect2 = t["footprint"]
+			var blocks: Array = (p["blocks"] as Array).filter(func(b: Rect2) -> bool: return b.grow(0.01 - float(CFG["pavement"])).encloses(foot))
+			assert_int(blocks.size()).is_equal(1)
+			var behind := (p["buildings"] as Array).filter(func(b: Dictionary) -> bool: return b != t and (blocks[0] as Rect2).encloses(b["footprint"]))
+			assert_int(behind.size()).is_equal(1)
+			for b: Dictionary in p["buildings"]:
+				if b != t:
+					assert_bool(foot.grow(CityLayout.TOWER_ALLEY - 0.05).intersects(b["footprint"])).is_false()
+
+
+func test_blocks_too_small_for_a_tower_get_none() -> void:
+	var p := CityLayout.make(CFG.merged({"blocks": 5, "towers": {"count": 4.0, "floors": [9.0, 18.0]}}, true), 5)
+	assert_int(_towers(p).size()).is_equal(0)
+
+
+func test_a_city_without_towers_has_none() -> void:
+	assert_int(_towers(_plan()).size()).is_equal(0)

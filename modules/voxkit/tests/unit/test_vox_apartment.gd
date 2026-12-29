@@ -503,3 +503,20 @@ func test_rooms_are_painted_in_more_than_one_colour_and_the_same_each_time() -> 
 			assert_that(ApartmentRooms.paint_of(room, storey * 3.0)).is_equal(paint)
 			seen[paint] = true
 	assert_int(seen.size()).is_greater(3)
+
+
+func test_no_window_is_cut_in_half_by_a_gateway() -> void:
+	var glass := VoxMaterials.index_of("window_glass")
+	for width: float in [2.5, 3.0, 3.6]:
+		var values := {"stairwells": 2.0, "floors": 3.0, "basement": 1.0, "gateway": 1.0, "gateway_width": width, "flat_width": 4.6}
+		var m := _gen.build(values)
+		var kept := _gen.windows(values)
+		var gone := 0
+		for w: Dictionary in _gen.windows(values.merged({"gateway": 0.0}, true)):
+			if kept.any(func(k: Dictionary) -> bool: return k["at"] == w["at"]):
+				continue
+			gone += 1
+			var at: Vector3 = w["at"]
+			var half := Vector3((w["size"] as Vector2).x / 2.0, 0.0, 0.5)
+			assert_int(m.count_material(at - half, at + half + Vector3.UP * (w["size"] as Vector2).y, glass)).is_equal(0)
+		assert_int(gone).is_greater(0)

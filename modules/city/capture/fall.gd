@@ -7,7 +7,7 @@ const FIRST_AT := 60
 const EVERY := 6
 const ENDS_AT := 470
 ## Down in the street, the dust gone.
-const CLOSE_AT := 1000
+var close_at := 1000
 
 var _city: Node = (load(CITY) as GDScript).new()
 var _smoke: Node = (load("res://modules/smoke/smoke_module.gd") as GDScript).new()
@@ -17,6 +17,7 @@ var _frame := 0
 var _worst := 0.0
 var _last := 0
 var _told := PackedStringArray()
+var _charges := PackedVector3Array()
 
 
 func _ready() -> void:
@@ -41,20 +42,45 @@ func _ready() -> void:
 	add_child(_site)
 	_site.set_process(false)
 	_site.lay_ground()
-	_site.call(&"_put_up", (_site.plan["buildings"] as Array)[0])
+	_site.call(&"_put_up", _which(_site.plan["buildings"]))
 	_city.set(&"site", _site)
 	_city.call(&"start_collapsing")
 	VoxelChunkedMesh.finish_all()
 	add_child(_camera)
 	_camera.fov = 62.0
 	var house := _site.buildings[0]
-	_camera.global_position = house.global_transform * Vector3(-7.0, 2.6, -21.0)
-	_camera.look_at(house.global_transform * Vector3(1.0, 6.0, -4.0))
+	_watch(house)
 	_camera.make_current()
+	_charges = _charge_spots(house)
 	EventBus.subscribe(&"city.building_strains", func(p: Dictionary) -> void: _told.append("%d strains %s" % [_frame, p["box"]]))
 	EventBus.subscribe(&"city.building_fell", func(p: Dictionary) -> void:
 		for part: Dictionary in p["parts"]:
 			_told.append("%d falls %d kg drop %.2f size %s bytes %d" % [_frame, part["kilos"], part["drop"], (part["box"] as AABB).size, (part["edits"] as PackedByteArray).size()]))
+
+
+func _which(buildings: Array) -> Dictionary:
+	return buildings[0]
+
+
+func _watch(house: CityBuilding) -> void:
+	_camera.global_position = house.global_transform * Vector3(-7.0, 2.6, -21.0)
+	_camera.look_at(house.global_transform * Vector3(1.0, 6.0, -4.0))
+
+
+func _watch_close(house: CityBuilding) -> void:
+	_camera.global_position = house.global_transform * Vector3(-9.0, 1.7, -16.5)
+	_camera.look_at(house.global_transform * Vector3(-1.0, 1.4, -5.0))
+
+
+## Where the charges go off, one after the other, in the house's space.
+func _charge_spots(house: CityBuilding) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var half := house.bounds().size.x / 2.0
+	var x := -half
+	while x < half * 0.5:
+		out.append(Vector3(x, 1.0, -float(house.plan()["depth"]) / 2.0))
+		x += 2.2
+	return out
 
 
 func _process(_delta: float) -> void:
@@ -71,13 +97,11 @@ func _process(_delta: float) -> void:
 	_last = now
 	_frame += 1
 	var house := _site.buildings[0]
-	var half := house.bounds().size.x / 2.0
 	var n := (_frame - FIRST_AT) / EVERY
-	if _frame >= FIRST_AT and (_frame - FIRST_AT) % EVERY == 0 and -half + 2.2 * n < half * 0.5:
-		Net.server_broadcast(&"explosion", {"position": house.global_transform * Vector3(-half + 2.2 * n, 1.0, -float(house.plan()["depth"]) / 2.0), "radius": 3.0})
-	if _frame == CLOSE_AT:
-		_camera.global_position = house.global_transform * Vector3(-9.0, 1.7, -16.5)
-		_camera.look_at(house.global_transform * Vector3(-1.0, 1.4, -5.0))
+	if _frame >= FIRST_AT and (_frame - FIRST_AT) % EVERY == 0 and n < _charges.size():
+		Net.server_broadcast(&"explosion", {"position": house.global_transform * _charges[n], "radius": 3.0})
+	if _frame == close_at:
+		_watch_close(house)
 	if _frame == ENDS_AT:
 		var lying: BrokenPieces = _site.get(&"_pieces")
 		_told.append("%d pieces, %d moving" % [lying.count(), lying.moving()])
