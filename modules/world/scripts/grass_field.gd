@@ -33,6 +33,8 @@ var ground: Node
 ## (x, z, radius) and rectangles nothing grows in.
 var clearings: Array[Vector3] = []
 var yards: Array[Rect2] = []
+## What bends it, or null where the data leaves that out.
+var press: GrassPress
 
 var _cfg: Dictionary
 var _material: ShaderMaterial
@@ -55,6 +57,8 @@ static func create(cfg: Dictionary, shape: GroundShape, biomes: GroundBiomes, se
 	var out := GrassField.new()
 	out.name = "Grass"
 	out._cfg = cfg
+	if cfg.get("press") is Dictionary:
+		out.press = GrassPress.create(cfg["press"], where + " press")
 	out.heights = shape
 	out.maps = GrassMap.new(shape, biomes, cfg, seed_value)
 	out._make()
@@ -86,6 +90,9 @@ func _make() -> void:
 	_material.set_shader_parameter(&"tall_grass", _cfg["tall"])
 	_material.set_shader_parameter(&"green", _linear(VoxelWorld.GRASS))
 	_material.set_shader_parameter(&"straw", _linear(VoxelWorld.STRAW))
+	if press != null:
+		_material.set_shader_parameter(&"press", press.texture)
+		_material.set_shader_parameter(&"blast_seconds", (_cfg["press"] as Dictionary)["blast_seconds"])
 	_plant()
 
 
@@ -188,6 +195,25 @@ func update_around(eye: Vector3, all := false) -> void:
 		elif not _jobs.has(cell):
 			_start(cell)
 		_todo.pop_front()
+
+
+## Bends the grass round whoever stands or drives in it. Once a frame.
+func bend(delta: float, eye: Vector3) -> void:
+	if press == null:
+		return
+	press.step(delta, eye)
+	press.press_groups(get_tree(), surface())
+	press.upload()
+	_material.set_shader_parameter(&"press_corner", press.corner)
+	_material.set_shader_parameter(&"press_now", press.now)
+	_material.set_shader_parameter(&"blast_count", press.blasts.size())
+	if not press.blasts.is_empty():
+		_material.set_shader_parameter(&"blasts", press.blasts)
+
+
+## (x, z) -> the height of the ground as it stands.
+func surface() -> Callable:
+	return Callable(ground, &"surface_height") if ground != null else heights.height_at
 
 
 func _look_round(eye: Vector3) -> void:

@@ -25,6 +25,19 @@ uniform float gust_speed = 4.5;
 
 global uniform float storm_wind;
 
+// GrassPress: its texture, its low corner on the ground, its clock and its blasts.
+uniform sampler2D press : filter_nearest, repeat_enable;
+uniform vec2 press_corner = vec2(1e9);
+uniform float press_now = 0.0;
+uniform vec4 blasts[4];
+uniform int blast_count = 0;
+uniform float blast_seconds = 6.0;
+const float PRESS_SIDE = 256.0;
+const float PRESS_STEP = 0.25;
+const float HELD = 0.35;
+// Metres a second a blast's push travels.
+const float BLAST_SPEED = 45.0;
+
 varying vec3 colour;
 varying float shade;
 
@@ -39,6 +52,26 @@ float gust_at(vec2 at) {
 	float wave = sin(along / gust_metres * 6.283 + sin(across * 0.13) * 1.6);
 	float ripple = sin(along * 1.1 + across * 0.7) * 0.5 + 0.5;
 	return smoothstep(-0.3, 1.0, wave) * 0.75 + ripple * 0.25;
+}
+
+// Which way the grass at `at` is pressed, as long as it is hard: 1 lies flat.
+vec2 pressed_at(vec2 at) {
+	vec2 out_way = vec2(0.0);
+	vec2 inside = at - press_corner;
+	if (min(inside.x, inside.y) > 1.0 && max(inside.x, inside.y) < PRESS_SIDE * PRESS_STEP - 1.0) {
+		vec4 texel = textureLod(press, (at / PRESS_STEP + 0.5) / PRESS_SIDE, 0.0);
+		out_way = texel.rg * (1.0 - smoothstep(HELD, 1.0, (press_now - texel.b) / max(texel.a, 0.01)));
+	}
+	for (int i = 0; i < blast_count; i++) {
+		vec2 from = at - blasts[i].xy;
+		float far = length(from);
+		if (far < blasts[i].z) {
+			float age = press_now - blasts[i].w;
+			float hard = (1.0 - far / blasts[i].z) * smoothstep(0.0, 1.5, age * BLAST_SPEED - far) * (1.0 - smoothstep(HELD, 1.0, age / blast_seconds));
+			out_way += from / max(far, 0.01) * min(hard * 1.6, 1.0);
+		}
+	}
+	return out_way / max(length(out_way), 1.0);
 }
 
 void vertex() {
@@ -67,16 +100,21 @@ void vertex() {
 		lean += wind * gust * mix(0.12, 0.42, tall);
 		lean += vec2(sin(TIME * 3.1 + root.x * 2.0 + UV.x), cos(TIME * 2.7 + root.z * 2.0)) * 0.05;
 		lean += (wind * (0.5 + 0.4 * gust) + vec2(sin(TIME * 9.0 + root.x), cos(TIME * 8.0 + root.z)) * 0.08) * storm_wind;
+		vec2 pressed = pressed_at(root.xz);
+		float flat_down = length(pressed);
+		lean *= 1.0 - flat_down * 0.8;
 		float leaning = min(length(lean), 1.1);
 		lean *= leaning / max(length(lean), 0.0001) * bend * high;
-		VERTEX.xz = root.xz + turn * UV2 * inversesqrt(share) + side * wide + lean;
-		VERTEX.y = root.y + map.r + up * high * (1.0 - 0.35 * leaning * leaning * bend);
+		VERTEX.xz = root.xz + turn * UV2 * inversesqrt(share) + side * wide + lean + pressed * high * up * 0.85;
+		VERTEX.y = root.y + map.r + up * high * (1.0 - 0.35 * leaning * leaning * bend) * (1.0 - 0.88 * flat_down);
 		// Seeded tips turn to straw first, and tall grass seeds.
 		float dry = clamp(map.b * 0.85 + (INSTANCE_CUSTOM.w - 0.5) * 0.3, 0.0, 1.0);
 		float seeded = tall * smoothstep(0.6, 1.0, up) * step(0.45, INSTANCE_CUSTOM.w) * 0.55;
 		colour = mix(green, straw * 0.8, max(dry, seeded)) * mix(0.7, 1.15, INSTANCE_CUSTOM.z);
 		// Down among the blades it is dark, darker the deeper; a gust turns their light side up.
 		shade = mix(mix(0.6, 0.2, tall), 1.05, up) * (1.0 + gust * tall * up * 0.3);
+		// Lying down it shows its sides to the sky.
+		shade = mix(shade, 0.85, flat_down * 0.7);
 	}
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
