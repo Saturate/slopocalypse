@@ -42,6 +42,9 @@ pub struct Rules {
     pub cell: usize,
     /// By a voxel's material index; an index past the end counts as the first.
     pub materials: Vec<Material>,
+    /// Most passes over the building one solve makes, at least 1. A count and not a time, so
+    /// every machine stops at the same place.
+    pub passes: u32,
 }
 
 /// Up to 4 x 4 x 4 voxels of a piece: bit `(y * 4 + z) * 4 + x` is the voxel that far from `at`.
@@ -83,6 +86,9 @@ pub struct Outcome {
     /// What still stands but would come off at the warning share of the strength, heaviest
     /// first: where to creak and drop dust.
     pub strained: Vec<Piece>,
+    /// The solve ran out of passes: nothing is known to fall, and nothing is said to. The next
+    /// solve goes on from here.
+    pub unfinished: bool,
 }
 
 /// One connected bit of one strength inside a coarse cell.
@@ -112,9 +118,14 @@ pub struct Structure {
     /// By cell, `first[c]..first[c + 1]` being cell `c`'s.
     nodes: Vec<Node>,
     first: Vec<u32>,
-    /// The last solve's flow, and where its nodes are in `nodes` now.
+    /// The last solve's flow at the warning share, and where its nodes are in `nodes` now.
     flow: Flow,
     moved: Vec<u32>,
+    /// The last solve's flow at full strength, if it ran out of passes on that one. Without it
+    /// every later solve would start that sum over and stop at the same place.
+    cut_short: Option<Flow>,
+    most_passes: u32,
+    passes: u32,
 }
 
 const GONE: u32 = u32::MAX;
@@ -155,7 +166,8 @@ fn connected(mask: u64) -> u64 {
     loop {
         let mut grown = found;
         for axis in 0..3 {
-            grown |= step_up(grown, axis) | step_down(grown, axis);
+            // From `found`, not `grown`: two steps at once would join voxels across an edge.
+            grown |= step_up(found, axis) | step_down(found, axis);
         }
         grown &= mask;
         if grown == found {
@@ -219,6 +231,9 @@ impl Structure {
             first: Vec::new(),
             flow: Flow::default(),
             moved: Vec::new(),
+            cut_short: None,
+            most_passes: rules.passes.max(1),
+            passes: 0,
         };
         s.read_all(grid);
         s
@@ -229,6 +244,7 @@ impl Structure {
         self.cells = self.size.map(|n| n.div_ceil(self.side));
         self.voxel_um = micrometres(grid.voxel);
         self.flow = Flow::default();
+        self.cut_short = None;
         self.moved.clear();
         self.nodes.clear();
         self.first.clear();
@@ -249,9 +265,9 @@ impl Structure {
     }
 
     /// Reads the voxels `lo..hi` (`hi` exclusive, clipped) again after they changed. A grid of
-    /// another size is read whole.
+    /// another size or voxel is read whole.
     pub fn update(&mut self, grid: &Grid, lo: [usize; 3], hi: [usize; 3]) {
-        if self.size != [grid.nx, grid.ny, grid.nz] {
+        if self.size != [grid.nx, grid.ny, grid.nz] || self.voxel_um != micrometres(grid.voxel) {
             return self.read_all(grid);
         }
         let hi: [usize; 3] = std::array::from_fn(|a| hi[a].min(self.size[a]));
@@ -327,27 +343,47 @@ impl Structure {
     }
 
     /// What comes off with every limit at `strength` percent, and what would at `warn` percent
-    /// of that.
+    /// of that. How many passes it takes depends on the solves before it, the answer does not.
     pub fn solve(&mut self, strength: u32, warn: u32) -> Outcome {
         let strength = u64::from(strength.min(MAX_PERCENT));
         let warn = u64::from(warn.min(100));
         // The weaker sum first: it is nearly always all delivered, and then the full one is too.
         let mut flow = Flow::new(self, strength * warn);
         flow.carry(&self.flow, &self.moved);
-        let weak = flow.run();
-        let mut out = Outcome::default();
-        if weak.contains(&true) {
+        let mut left = self.most_passes;
+        let weak = flow.run(&mut left);
+        let mut out = Outcome {
+            unfinished: weak.is_none(),
+            ..Outcome::default()
+        };
+        let cut_short = self.cut_short.take();
+        if let Some(weak) = weak.filter(|w| w.contains(&true)) {
             let mut full = Flow::new(self, strength * 100);
-            let same: Vec<u32> = (0..index(self.nodes.len())).collect();
-            full.carry(&flow, &same);
-            let falls = full.run();
-            let strained: Vec<bool> = (0..weak.len()).map(|i| weak[i] && !falls[i]).collect();
-            out.falls = self.pieces(&full, &falls);
-            out.strained = self.pieces(&full, &strained);
+            match &cut_short {
+                Some(old) => full.carry(old, &self.moved),
+                None => {
+                    let same: Vec<u32> = (0..index(self.nodes.len())).collect();
+                    full.carry(&flow, &same);
+                }
+            }
+            if let Some(falls) = full.run(&mut left) {
+                let strained: Vec<bool> = (0..weak.len()).map(|i| weak[i] && !falls[i]).collect();
+                out.falls = self.pieces(&full, &falls);
+                out.strained = self.pieces(&full, &strained);
+            } else {
+                out.unfinished = true;
+                self.cut_short = Some(full);
+            }
         }
+        self.passes = self.most_passes - left;
         self.moved = (0..index(self.nodes.len())).collect();
         self.flow = flow;
         out
+    }
+
+    /// Passes the last solve made, for logs and for choosing `Rules::passes`.
+    pub fn passes(&self) -> u32 {
+        self.passes
     }
 
     fn cell_count(&self) -> usize {
@@ -703,13 +739,18 @@ impl Flow {
         self.ground_room.copy_from_slice(&self.ground_limit);
     }
 
-    /// Sends all weight that can get there to the ground. Returns the nodes that come off.
-    fn run(&mut self) -> Vec<bool> {
+    /// Sends all weight that can get there to the ground. Returns the nodes that come off, or
+    /// nothing when it takes more than `passes`, which it counts down.
+    fn run(&mut self, passes: &mut u32) -> Option<Vec<bool>> {
         let n = self.waiting.len();
         // Links to the ground through contacts with room.
         let mut far = vec![GONE; n];
         let mut order: Vec<u32> = Vec::with_capacity(n);
         while self.measure(&mut far, &mut order) {
+            if *passes == 0 {
+                return None;
+            }
+            *passes -= 1;
             // Farthest first, so what a node gets is handed on in the same pass.
             for &i in order.iter().rev() {
                 self.hand_on(i as usize, &far);
@@ -728,7 +769,7 @@ impl Flow {
                 }
             }
         }
-        falls
+        Some(falls)
     }
 
     /// Works out `far` for every node up to the last one with weight waiting, nearest first in
