@@ -44,6 +44,8 @@ func build(values: Dictionary) -> VoxelModel:
 	var fork := Vector3(rng.randf_range(-0.2, 0.2), h * 0.42, rng.randf_range(-0.2, 0.2))
 	m.fill_capsule(Vector3(0, -0.3, 0), fork, trunk * 0.5, trunk * 0.36, BARK, 0.15, seed)
 	var middle := Vector3(0, h - crown * 0.55, 0)
+	# Up into the crown: the branches that carry it are thinner still.
+	thin_column(m, Vector3(fork.x, middle.y, fork.z), trunk, float(p["voxel"]), BARK, seed)
 	var count := int(p["branches"])
 	var tips: Array[Vector3] = []
 	for b in count:

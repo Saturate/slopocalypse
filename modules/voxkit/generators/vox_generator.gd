@@ -47,6 +47,18 @@ static func new_model() -> VoxelModel:
 	return m
 
 
+## A trunk too thin for its voxels slips between their centres and leaves gaps of sky: this
+## stands one unbroken column of them from the ground to `top` in its place. Nothing for a
+## `trunk` (metres wide) its voxels can draw.
+static func thin_column(m: VoxelModel, top: Vector3, trunk: float, voxel: float, colour: Color, seed_value: int) -> void:
+	if trunk >= voxel * 1.42:
+		return
+	# A voxel wide holds one cell centre each way however the grid lies; the nudge settles which
+	# when both edges fall on one.
+	var low := Vector3(top.x - voxel * 0.49, -0.3, top.z - voxel * 0.49)
+	m.fill_box(low, Vector3(low.x + voxel * 0.999, top.y, low.z + voxel * 0.999), colour, 0.15, seed_value)
+
+
 static func param(key: String, label: String, lo: float, hi: float, step: float, value: float) -> Dictionary:
 	return {"key": key, "label": label, "min": lo, "max": hi, "step": step, "default": value}
 

@@ -40,6 +40,7 @@ func build(values: Dictionary) -> VoxelModel:
 	m.setup(Vector3(r0 * 2.6 + 1.0, h + 1.0, r0 * 2.6 + 1.0), p["voxel"])
 	var trunk: float = p["trunk"]
 	m.fill_capsule(Vector3(0, -0.3, 0), Vector3(0, h * 0.97, 0), trunk * 0.5, trunk * 0.12, BARK, 0.18, seed)
+	thin_column(m, Vector3(0, h * 0.4, 0), trunk, float(p["voxel"]), BARK, seed)
 	var layers := int(p["layers"])
 	var droop: float = p["droop"]
 	# Withered needles go brown and drop: the layers shrink to nothing, the trunk stays.
