@@ -1,7 +1,7 @@
 extends GdUnitTestSuite
 ## The thin parts of a house belong to its wall: where they sit, and that they go with it.
 
-const PARAMS := {"walls": 1.0, "floors": 4.0, "interior": 1.0, "seed": 3.0, "stairwells": 2.0, "gateway": 1.0}
+const PARAMS := {"walls": 1.0, "floors": 4.0, "interior": 1.0, "seed": 3.0, "stairwells": 2.0, "gateway": 1.0, "end_windows": 1.0}
 
 
 func test_every_window_has_a_frame_and_all_of_it_is_held() -> void:
@@ -42,3 +42,13 @@ func test_a_falling_piece_takes_its_windows_along_once() -> void:
 	assert_int(along._things["frame"].size()).is_equal(before)
 	assert_int(details._things["frame"].size()).is_equal(0)
 	assert_object(details.go_with(model, Vector3.ZERO)).is_null()
+
+
+func test_frames_in_the_ends_lie_along_the_end_wall() -> void:
+	var x := float(VoxApartment.new().layout(PARAMS)["length"]) / 2.0
+	var at_ends := ApartmentDetails.things(PARAMS)["frame"].filter(func(t: Dictionary) -> bool: return absf((t["at"] as Transform3D).origin.x) > x - 0.4)
+	assert_int(at_ends.size()).is_greater(0)
+	for thing: Dictionary in at_ends:
+		var along := (thing["at"] as Transform3D).basis.x
+		assert_float(absf(along.z)).is_equal_approx(VoxApartment.WINDOW.x, 0.001)
+		assert_float(along.x).is_equal_approx(0.0, 0.001)

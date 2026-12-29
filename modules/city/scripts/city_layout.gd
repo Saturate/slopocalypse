@@ -281,6 +281,8 @@ static func _building(foot: Rect2, facing: Vector2, size: float, cfg: Dictionary
 		# French balconies, flush with the wall: a street front's courtyard side has the side
 		# buildings butting against both its ends, where balconies standing out would cut in.
 		params["balconies"] = 3.0
+		# Its ends stand on the side streets.
+		params["end_windows"] = 1.0
 	var b := {"footprint": foot, "facing": facing, "yaw": yaw, "doors": doors, "door_out": doors[0], "params": params}
 	if gateway and stairwells >= 2:
 		var width := float(cfg["passage_width"])

@@ -107,9 +107,25 @@ static func things(params: Dictionary) -> Dictionary[String, Array]:
 	var paint: Color = PAINTS[rng.randi() % PAINTS.size()]
 	var out: Dictionary[String, Array] = {"frame": [], "small_frame": [], "curtain": [], "blind": [], "pipe": [], "gutter": []}
 	for window in gen.windows(params):
-		_dress(out, window, plan, paint, rng)
+		if window.has("across"):
+			_dress_end(out, window, plan, paint, rng)
+		else:
+			_dress(out, window, plan, paint, rng)
 	_drain(out, plan, int(params.get("roof", 0)) != 2)
 	return out
+
+
+## As `_dress`, for a window in an end wall: dressed as if that were a front, then turned.
+static func _dress_end(out: Dictionary[String, Array], window: Dictionary, plan: Dictionary, paint: Color, rng: RandomNumberGenerator) -> void:
+	var front: Dictionary[String, Array] = {"frame": [], "small_frame": [], "curtain": [], "blind": []}
+	_dress(front, window.merged({"at": VoxApartment.turned(window["at"]), "side": window["across"]}, true), plan, paint, rng)
+	var turn := Basis(Vector3.UP, -PI / 2.0)
+	for shape in front:
+		for thing: Dictionary in front[shape]:
+			var at: Transform3D = thing["at"]
+			thing["at"] = Transform3D(turn * at.basis, VoxApartment.turned(at.origin))
+			thing["held"] = (thing["held"] as Array).map(func(h: Vector3) -> Vector3: return VoxApartment.turned(h))
+			out[shape].append(thing)
 
 
 static func _dress(out: Dictionary[String, Array], window: Dictionary, plan: Dictionary, paint: Color, rng: RandomNumberGenerator) -> void:
