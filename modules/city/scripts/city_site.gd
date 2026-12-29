@@ -99,13 +99,13 @@ func _process(_delta: float) -> void:
 		return
 	var t := Prof.start()
 	if not _ground_steps.is_empty():
-		while not _ground_steps.is_empty() and FrameBudget.open():
+		while not _ground_steps.is_empty() and FrameBudget.open(&"city"):
 			var step: Callable = _ground_steps.pop_front()
 			step.call()
 		Prof.stop(&"city/ground", t)
 		return
 	for i in maxi(int(config.get("builds_per_frame", 2)), 1):
-		if _queue.is_empty() or not FrameBudget.open():
+		if _queue.is_empty() or not FrameBudget.open(&"city"):
 			break
 		_put_up(_queue.pop_front())
 	Prof.stop(&"city/site", t)
