@@ -37,7 +37,8 @@ limbs that can come off them are cut there too; the main thread only hands meshe
 
 ## Consequences
 - A limb is cut through the middle of a joint, by the bone that carries most of each point.
-- Armour and helmets are still blocks (voxels), worn over a smooth body.
+- Vests and helmets are drawn the same way and carried by the same bones (`ArmourShape`, #710):
+  padding laid over the clothes and shells over the head.
 - Drawing code must not touch nodes or anything another look is drawn with: it runs beside others.
 - A new garment is rings, strips and pads, not boxes. Anything thicker than 6.6 cm on the upper arm
   comes through the armband.

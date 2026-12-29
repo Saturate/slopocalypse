@@ -27,6 +27,8 @@ const ROWS: Array[float] = [
 	0.105, 0.112, 0.119, 0.126, 0.133, 0.142, 0.152, 0.162, 0.172, 0.182, 0.191, 0.199, 0.206, 0.212,
 ]
 const HEAD_SIDES := 34
+## Padding this far inside the clothes is not there.
+const BARE := -0.009
 ## How much closer together the points are over the face than at the back.
 const FACE_FIRST := 0.45
 const EYE := Vector2(0.031, 0.11)
@@ -473,6 +475,109 @@ func _worn_at(height: float) -> BodyShape.Ring:
 			at.y = height
 			return BodyShape.Ring.new(near.bone, shape.rest(near.bone).affine_inverse() * at, _worn[k - 1].half.lerp(_worn[k].half, t), near.colour).boxy(near.square).with(near.other, near.share).folded(maxf(_worn[k - 1].folds, _worn[k].folds))
 	return _worn[-1]
+
+
+## Padding over the clothes, a loop of `sides` points at each of `heights` (metres over the
+## ground). `thick` takes a point on the clothes and gives how far the padding stands off it
+## there; under `BARE` there is none. `tint` takes the same point and gives its colour, and
+## `inside` how many metres it is inside the padding's outline: points just outside are moved
+## onto it, so its edge is a line and not steps. With `lined` it can be seen from inside too, for
+## when nobody is in it.
+func padding(heights: PackedFloat32Array, sides: int, thick: Callable, tint: Callable, inside: Callable, lined := false) -> void:
+	var clothes: Array[PackedVector3Array] = []
+	var riding: Array[BodyShape.Ring] = []
+	for height in heights:
+		var ring := _worn_at(height)
+		var middle := shape.rest(ring.bone) * ring.at
+		var row := PackedVector3Array()
+		for i in sides:
+			var a := TAU * i / sides
+			var power := 2.0 / ring.square
+			row.append(middle + Vector3(signf(cos(a)) * pow(absf(cos(a)), power) * ring.half.x, 0.0, signf(sin(a)) * pow(absf(sin(a)), power) * ring.half.y))
+		clothes.append(row)
+		riding.append(ring)
+	var grid: Array[PackedVector3Array] = []
+	var tints: Array[PackedColorArray] = []
+	for k in clothes.size():
+		var up := clothes[mini(k + 1, clothes.size() - 1)]
+		var down := clothes[maxi(k - 1, 0)]
+		var row := PackedVector3Array()
+		var colours := PackedColorArray()
+		for i in sides:
+			var out := (up[i] - down[i]).cross(clothes[k][(i + 1) % sides] - clothes[k][(i + sides - 1) % sides]).normalized()
+			var at := _onto_edge(clothes[k][i], out, inside)
+			var off := float(thick.call(at))
+			row.append(at + out * off)
+			var colour: Color = tint.call(at)
+			colours.append(Color(colour, 0.0 if off > BARE else -1.0))
+		grid.append(row)
+		tints.append(colours)
+	shape.skin(grid, tints, riding, true, true)
+	if lined:
+		for row in tints:
+			for i in row.size():
+				row[i] = Color(row[i].darkened(0.35), row[i].a)
+		shape.skin(grid, tints, riding, false, true)
+
+
+## `at` moved along the clothes (which face `out`) onto the outline when it is close to it.
+static func _onto_edge(at: Vector3, out: Vector3, inside: Callable) -> Vector3:
+	const NEAR := 0.022
+	# From inside too, or the edge weaves in and out between the points either side of it.
+	const JUST_IN := 0.006
+	const STEP := 0.001
+	var short := float(inside.call(at))
+	if short > JUST_IN or short < -NEAR:
+		return at
+	var uphill := Vector3(float(inside.call(at + Vector3.RIGHT * STEP)) - short, float(inside.call(at + Vector3.UP * STEP)) - short, 0.0) / STEP
+	uphill -= out * uphill.dot(out)
+	var steep := uphill.length_squared()
+	return at if steep < 0.05 else at + (uphill * -short / steep).limit_length(NEAR)
+
+
+## A stiff plate over the clothes between two heights, `half` a Callable that takes a height and
+## gives how far it reaches sideways. It bends round the trunk and stands from `base` metres off
+## the clothes to `base + thick`, with a rounded edge; `tint` takes a height and gives its colour.
+func plate(from: float, to: float, half: Callable, base: float, thick: float, tint: Callable, behind := false) -> void:
+	const ACROSS := 14
+	const ROW := 0.009
+	const RIM: Array[Vector2] = [Vector2(0.0, 0.0), Vector2(0.002, 0.65), Vector2(0.007, 1.0)]
+	var heights: Array[Vector2] = []
+	for step in RIM:
+		heights.append(Vector2(from + step.x, step.y))
+	var y := from + RIM[-1].x + ROW
+	while y < to - RIM[-1].x - ROW * 0.5:
+		heights.append(Vector2(y, 1.0))
+		y += ROW
+	for k in range(RIM.size() - 1, -1, -1):
+		heights.append(Vector2(to - RIM[k].x, RIM[k].y))
+	var grid: Array[PackedVector3Array] = []
+	var tints: Array[PackedColorArray] = []
+	var riding: Array[BodyShape.Ring] = []
+	for height in heights:
+		var ring := _worn_at(height.x)
+		var middle := shape.rest(ring.bone) * ring.at
+		var reach := float(half.call(height.x))
+		var across: Array[Vector2] = []
+		for step in RIM:
+			across.append(Vector2(-reach + step.x, step.y))
+		for i in range(1, ACROSS):
+			across.append(Vector2(lerpf(-reach + RIM[-1].x, reach - RIM[-1].x, i / float(ACROSS)), 1.0))
+		for k in range(RIM.size() - 1, -1, -1):
+			across.append(Vector2(reach - RIM[k].x, RIM[k].y))
+		var row := PackedVector3Array()
+		var colours := PackedColorArray()
+		var colour: Color = tint.call(height.x)
+		for spot in across:
+			var x := -spot.x if behind else spot.x
+			var out := ring.half + Vector2.ONE * (base + thick * minf(height.y, spot.y) + ring.folds)
+			var z := out.y * pow(1.0 - pow(minf(absf(x) / out.x, 0.98), ring.square), 1.0 / ring.square)
+			row.append(middle + Vector3(x, 0.0, z if behind else -z))
+			colours.append(Color(colour.darkened(0.25 * (1.0 - minf(height.y, spot.y))), 0.0))
+		grid.append(row)
+		tints.append(colours)
+		riding.append(ring)
+	shape.sheet(grid, tints, riding)
 
 
 ## A flat strip lying on the clothes through `points` (x from the middle, height over the

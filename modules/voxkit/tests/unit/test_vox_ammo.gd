@@ -1,7 +1,6 @@
 extends GdUnitTestSuite
-## Ammo, magazines, armour and helmets from the voxel kit (#571): every kind builds, round-type
-## bands stay told apart with colour-blind eyes, a magazine shows how full it is, and armour and
-## helmets are hollow where the body goes, so the same model can be worn.
+## Ammo and magazines from the voxel kit (#571): every kind builds, round-type bands stay told
+## apart with colour-blind eyes, and a magazine shows how full it is.
 
 ## OKLab distance every two round-type marks of the same pattern keep for each kind of eye
 ## (the armbands' bar, test_armband.gd): a mark is a few pixels on an icon.
@@ -11,17 +10,6 @@ const VISIONS: Array[StringName] = [&"normal", &"protan", &"deutan", &"tritan"]
 
 func _built(m: VoxelModel) -> bool:
 	return VoxGenerator.to_mesh(m).get_surface_count() > 0
-
-
-## Connected pieces of the model: every filled cell marked as one material, then counted
-## (components skip material 0, which plain fills leave).
-func _pieces(m: VoxelModel) -> int:
-	m.mark_box(Vector3.ONE * -1.0, Vector3.ONE * 1.0, 1)
-	return m.components(1).size()
-
-
-func _empty_at(m: VoxelModel, at: Vector3) -> bool:
-	return m.colour_at(at).a == 0.0
 
 
 func test_every_calibre_and_round_type_builds() -> void:
@@ -77,26 +65,3 @@ func test_every_magazine_part_has_a_kind_and_every_kind_a_part() -> void:
 func test_round_type_tables_line_up() -> void:
 	assert_int(VoxAmmo.BANDS.size()).is_equal(VoxAmmo.TYPES.size())
 	assert_int(VoxAmmo.STRIPED.size()).is_equal(VoxAmmo.TYPES.size())
-
-
-func test_armour_is_hollow_where_the_torso_goes() -> void:
-	for kind in VoxArmour.KINDS.size():
-		var m := VoxArmour.new().build({"kind": kind})
-		assert_bool(_built(m)).is_true()
-		var lift := VoxArmour.FLAP if kind >= 4 else 0.0
-		var middle := VoxArmour.TORSO.y * 0.5 + lift
-		assert_bool(_empty_at(m, Vector3(0.0, middle, 0.0))).override_failure_message("%s is solid inside" % VoxArmour.KINDS[kind]).is_true()
-		assert_bool(_empty_at(m, Vector3(0.0, middle, -VoxArmour.TORSO.z / 2 - 0.006))).override_failure_message("%s has no front panel" % VoxArmour.KINDS[kind]).is_false()
-		# One piece: nothing hangs loose beside the vest on the ground or on an icon.
-		var pieces := _pieces(m)
-		assert_int(pieces).override_failure_message("%s is in %d pieces" % [VoxArmour.KINDS[kind], pieces]).is_equal(1)
-		# The stand-in drawn far off and in shadows (WornArmour) is built from bigger voxels.
-		assert_int(_pieces(VoxArmour.new().build({"kind": kind, "voxel": 0.03}))).override_failure_message("%s falls apart far off" % VoxArmour.KINDS[kind]).is_equal(1)
-
-
-func test_helmets_are_hollow_where_the_head_goes() -> void:
-	for kind in VoxHelmet.KINDS.size():
-		var m := VoxHelmet.new().build({"kind": kind})
-		assert_bool(_built(m)).is_true()
-		assert_bool(_empty_at(m, Vector3(0.0, VoxHelmet.HEAD_MIDDLE + 0.04, 0.0))).override_failure_message("%s is solid inside" % VoxHelmet.KINDS[kind]).is_true()
-		assert_bool(_empty_at(m, Vector3(0.0, VoxHelmet.HEAD_MIDDLE + VoxHelmet.HEAD.y + 0.006, 0.0))).override_failure_message("%s has no crown" % VoxHelmet.KINDS[kind]).is_false()
