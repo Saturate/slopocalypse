@@ -194,7 +194,7 @@ func test_someone_in_a_car_leaves_no_head_behind() -> void:
 
 
 func test_the_box_is_on_the_drawn_head_of_someone_crawling() -> void:
-	for pitch: float in [0.0, 0.3, -0.2]:
+	for pitch: float in [0.0, 0.3, 1.2, -0.2, -0.6, -1.2]:
 		var guard := await _guard(false, 0, pitch)
 		guard.limits.crawling = true
 		for i in 60:
