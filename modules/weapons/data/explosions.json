@@ -1,5 +1,5 @@
 {
-  "_comment": "How a blast looks (#629); what it breaks and hurts is elsewhere. Sizes are shares of the blast's radius. fire: how many glowing cubes and embers, seconds the fireball and the embers last, how bright they are, seconds the light lasts, its energy at the start and how many radii it reaches. dust and debris: how many pieces, seconds they last, and their colour (red, green, blue, and for dust how solid).",
+  "_comment": "How a blast looks (#629); what it breaks and hurts is elsewhere. Sizes are shares of the blast's radius. fire: how many glowing cubes and embers, seconds the fireball and the embers last, how bright they are, seconds the light lasts, its energy at the start and how many radii it reaches. dust and debris: how many pieces, seconds they last, and their colour (red, green, blue, and for dust how solid). wave: the ring of dust a blast on the ground pushes out along it: pieces, seconds, speed (radii a second it starts at), colour. shake: how the view shakes: degrees right beside the blast, falling to nothing at reach radii away, over seconds (the 'Screen shake from blasts' setting turns it off). scorch: the soot left on the ground: size (radii across from the middle), darkness (0 to 1), seconds it stays and fade_seconds it takes to go, most at once.",
   "fire": {
     "cubes": 190.0,
     "embers": 46.0,
@@ -11,5 +11,8 @@
     "light_reach": 7.0
   },
   "dust": {"pieces": 110.0, "seconds": 4.0, "colour": [0.66, 0.57, 0.46, 0.38]},
-  "debris": {"pieces": 40.0, "seconds": 2.0, "colour": [0.42, 0.35, 0.26, 1.0]}
+  "debris": {"pieces": 40.0, "seconds": 2.0, "colour": [0.42, 0.35, 0.26, 1.0]},
+  "wave": {"pieces": 170.0, "seconds": 0.8, "speed": 5.0, "colour": [0.7, 0.62, 0.5, 0.26]},
+  "shake": {"degrees": 2.2, "reach": 14.0, "seconds": 0.7},
+  "scorch": {"size": 1.3, "darkness": 0.85, "seconds": 120.0, "fade_seconds": 20.0, "most": 24.0}
 }

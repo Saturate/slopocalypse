@@ -1,26 +1,35 @@
 class_name ExplosionEffects
 extends Node
-## Client-only: fire and its light, dust cloud and flying debris for every `explosion` event. Purely
-## visual; craters and damage are decided on the server.
+## Client-only: fire and its light, dust, flying debris, a shaken view and, for one on the ground,
+## a ring of dust along it and soot left behind, for every `explosion` event. Purely visual; craters and damage are decided on the server.
 
 const CONFIG := "res://modules/weapons/data/explosions.json"
 const FIRE_FIELDS := {"cubes": TYPE_FLOAT, "embers": TYPE_FLOAT, "fire_seconds": TYPE_FLOAT, "ember_seconds": TYPE_FLOAT, "brightness": TYPE_FLOAT, "light_seconds": TYPE_FLOAT, "light_energy": TYPE_FLOAT, "light_reach": TYPE_FLOAT}
 const PIECE_FIELDS := {"pieces": TYPE_FLOAT, "seconds": TYPE_FLOAT, "colour": TYPE_ARRAY}
+const SHAKE_FIELDS := {"degrees": TYPE_FLOAT, "reach": TYPE_FLOAT, "seconds": TYPE_FLOAT}
+const SCORCH_FIELDS := {"size": TYPE_FLOAT, "darkness": TYPE_FLOAT, "seconds": TYPE_FLOAT, "fade_seconds": TYPE_FLOAT, "most": TYPE_FLOAT}
+const SHAKE_SETTING := "shake_blasts"
+const SHAKE := &"blast"
 
 const DUST_CUBE := 0.5
 const CLOD := Vector3(0.22, 0.16, 0.2)
 const MOST_PIECES := 5000.0
+## How far over a blast the look for ground under it starts, and the ring of dust runs over it.
+const GROUND_ABOVE := 0.5
+const WAVE_LIFT := 0.25
+const WAVE_CUBE := Vector3(0.34, 0.26, 0.34)
 ## The blast drawn at the start of a session: too small to see, this far ahead of the camera.
 const WARM_RADIUS := 0.001
 const WARM_AHEAD := 1.0
 
 var config: Dictionary = {}
+var marks := BlastMarks.new()
 
 
 ## The checked data at `path`, or empty.
 static func read_config(path: String) -> Dictionary:
 	var data: Variant = Data.load_json(path)
-	if not data is Dictionary or not Data.require(path, data, {"fire": TYPE_DICTIONARY, "dust": TYPE_DICTIONARY, "debris": TYPE_DICTIONARY}):
+	if not data is Dictionary or not Data.require(path, data, {"fire": TYPE_DICTIONARY, "dust": TYPE_DICTIONARY, "debris": TYPE_DICTIONARY, "wave": TYPE_DICTIONARY, "shake": TYPE_DICTIONARY, "scorch": TYPE_DICTIONARY}):
 		return {}
 	var out: Dictionary = data
 	if not Data.require("%s fire" % path, out["fire"], FIRE_FIELDS):
@@ -37,7 +46,9 @@ static func read_config(path: String) -> Dictionary:
 	if pieces < 1 or pieces > MOST_PIECES:
 		Log.error(&"weapons", "%s: fire needs 1 to %d cubes and embers together" % [path, MOST_PIECES])
 		return {}
-	for part: String in ["dust", "debris"]:
+	if not Data.require("%s wave" % path, out["wave"], {"speed": TYPE_FLOAT}) or not Data.require("%s shake" % path, out["shake"], SHAKE_FIELDS) or not Data.require("%s scorch" % path, out["scorch"], SCORCH_FIELDS):
+		return {}
+	for part: String in ["dust", "debris", "wave"]:
 		if not Data.require("%s %s" % [path, part], out[part], PIECE_FIELDS):
 			return {}
 		var colour: Array = out[part]["colour"]
@@ -53,6 +64,10 @@ func _ready() -> void:
 	if config.is_empty():
 		return
 	BlastFire.prepare(config["fire"])
+	marks.name = "Marks"
+	marks.top_level = true
+	marks.config = config["scorch"]
+	add_child(marks)
 	EventBus.subscribe(&"explosion", _on_explosion)
 	EventBus.subscribe(&"weapons.thermal", _on_thermal)
 
@@ -101,6 +116,51 @@ func _on_explosion(p: Dictionary) -> void:
 	cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(cloud)
 	root.add_child(_burst(at, radius, _cubes(CLOD), int(debris["pieces"]), Vector2(6.0, 14.0), debris["seconds"], 9.8, _colour(debris)))
+	_shake(at, radius)
+	var ground: Variant = _ground_under(at, radius)
+	if ground is Vector3:
+		marks.add(ground, radius)
+		root.add_child(_wave(ground, radius))
+
+
+## The ground a blast at `at` sits on or just over, or null in the air.
+func _ground_under(at: Vector3, radius: float) -> Variant:
+	var world := get_viewport().find_world_3d()
+	if world == null:
+		return null
+	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * GROUND_ABOVE, at + Vector3.DOWN * radius, PhysicsLayers.SOLID)
+	var hit := world.direct_space_state.intersect_ray(query)
+	return hit["position"] if not hit.is_empty() else null
+
+
+## A player on foot feels a blast near them; the car's camera is the car's own.
+func _shake(at: Vector3, radius: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or not camera.owner is PlayerController or not bool(Settings.value(SHAKE_SETTING)):
+		return
+	var strength := shake_at(camera.global_position.distance_to(at) / maxf(radius, 0.001), config["shake"])
+	CameraShake.on(camera).start(SHAKE, strength, float(config["shake"]["seconds"]))
+
+
+## Radians the view shakes `away` blast radii from the middle.
+static func shake_at(away: float, cfg: Dictionary) -> float:
+	var near := clampf(1.0 - away / maxf(float(cfg["reach"]), 0.001), 0.0, 1.0)
+	return deg_to_rad(float(cfg["degrees"])) * near * near
+
+
+## Dust pushed out along the ground, fast at first and stopping soon.
+func _wave(at: Vector3, radius: float) -> CPUParticles3D:
+	var cfg: Dictionary = config["wave"]
+	var speed := float(cfg["speed"]) * radius
+	var ring := _burst(at + Vector3.UP * WAVE_LIFT, radius, _haze(WAVE_CUBE), int(cfg["pieces"]), Vector2(speed * 0.85, speed), cfg["seconds"], 0.0, _colour(cfg))
+	ring.explosiveness = 1.0
+	ring.direction = Vector3.RIGHT
+	ring.spread = 180.0
+	ring.flatness = 1.0
+	ring.damping_min = speed * 1.4
+	ring.damping_max = speed * 1.6
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return ring
 
 
 static func _colour(part: Dictionary) -> Color:
