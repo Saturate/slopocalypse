@@ -14,13 +14,12 @@ Every 16 m square round the camera draws the same planting of clumps. A small te
 
 - What grows where is decided in `GrassMap` alone: tall and short patches, short verges, sites and camp, nothing on roads, water, yards, clearings or craters.
 - `VoxelWorld.ground_changed` says when ground changed; the squares over it get a new map.
-- It is looks only. The server makes no grass, and nothing is sent.
+- The server draws no grass, and nothing is sent. It only asks how much stands at a point, for hiding in it.
 
 ## Consequences
 
 - Thicker or taller grass costs the graphics card, not script time.
 - What presses the grass down is a second texture, 64 m wide, that wraps round as the camera moves (`GrassPress`). A texel keeps which way and how hard it was pressed, when, and for how long, so the shader raises the grass again by itself and script only works for what moves. Blasts reach too many texels for that, so the last four go to the shader as a list.
 - Each client works that out from what it sees; nothing is sent, and marks out of reach are forgotten.
-- The server works out the same grass at a point (`GrassMap.cover_at`) without drawing any, so soldiers and players agree on where someone can hide. The rule for hiding is the enemies module's; the world only says how much grass there is.
+- The server works out the same grass at a point (`GrassMap.cover_at`) without drawing any, so soldiers and players agree on where someone can hide. Grass pressed flat is the exception: only clients know of it, so it hides as if it stood. The rule for hiding is the enemies module's; the world only says how much grass there is.
 - Scorched grass is worked out from the craters themselves, so it lasts as long as they do and a late joiner sees the same.
-- Hiding in tall grass (#329) would need the server to ask `GrassMap.open_height` for the same field; it is not done here.

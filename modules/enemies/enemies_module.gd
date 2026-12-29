@@ -11,7 +11,7 @@ const PROBE_ABOVE_GROUND := 3.0
 const PROBE_ABOVE_SELF := 1.5
 const SCENE := "res://modules/player/scenes/player.tscn"
 const CONFIG := "res://modules/enemies/data/enemies.json"
-const GRASS_REQUIRED := {"share_from": TYPE_FLOAT, "share_hidden": TYPE_FLOAT, "hidden_range": TYPE_FLOAT, "tracked_range": TYPE_FLOAT, "look_down_degrees": TYPE_ARRAY, "fired_seconds": TYPE_FLOAT}
+const GRASS_REQUIRED := {"low_metres": TYPE_FLOAT, "share_from": TYPE_FLOAT, "share_hidden": TYPE_FLOAT, "hidden_range": TYPE_FLOAT, "tracked_range": TYPE_FLOAT, "look_down_degrees": TYPE_ARRAY, "fired_seconds": TYPE_FLOAT}
 const REQUIRED := {
 	"first_spawn_seconds": TYPE_FLOAT, "max_alive": TYPE_FLOAT, "squad_size": TYPE_ARRAY,
 	"squad_respawn_seconds": TYPE_FLOAT, "spawn_area": TYPE_ARRAY, "spawn_clear": TYPE_FLOAT, "corpse_seconds": TYPE_FLOAT,

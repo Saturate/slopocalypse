@@ -129,3 +129,20 @@ func test_from_above_grass_hides_less() -> void:
 	assert_float(EnemyBrain.spot_range(0.7, 20.0, 12.0, 70.0, cfg)).is_between(35.0, 50.0)
 	assert_float(EnemyBrain.spot_range(1.0, 40.0, 12.0, 70.0, cfg)).is_equal_approx(70.0, 0.01)
 	assert_float(EnemyBrain.spot_range(0.42, 0.0, 12.0, 70.0, cfg)).is_equal_approx(70.0, 0.01)
+
+
+func test_standing_never_hides_however_tall_the_grass() -> void:
+	_grass(1.0)
+	_player.global_position = Vector3(0, 0.1, -65)
+	var enemy := await _enemy_at(Vector3.ZERO)
+	assert_object(_found_from(enemy)).is_same(_player)
+
+
+func test_a_round_passing_gives_away_someone_too_far_off_to_hear() -> void:
+	_grass(0.75)
+	_player.global_position = Vector3(0, 0.1, -55)
+	var enemy := await _enemy_at(Vector3.ZERO)
+	await _down()
+	assert_object(_found_from(enemy)).is_null()
+	EventBus.publish(&"weapon.near_miss", {"round": 1, "holder": _player, "body": enemy, "point": Vector3(1, 1, 0), "distance": 1.0, "from": _player.global_position})
+	assert_object(_found_from(enemy)).is_same(_player)

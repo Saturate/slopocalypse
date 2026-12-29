@@ -116,8 +116,9 @@ var _rng := RandomNumberGenerator.new()
 var _yaw := 0.0
 var _pitch := 0.0
 var _seen_for := 0.0
-## Player's instance id -> physics tick this soldier last heard them fire.
-var _heard_fire: Dictionary[int, int] = {}
+## Player's instance id -> physics tick this soldier last heard them fire, or their round
+## pass.
+var _gave_away: Dictionary[int, int] = {}
 var _lost_for := 0.0
 var _goal := Vector3.ZERO
 var _pause := 0.0
@@ -629,15 +630,16 @@ func _spot_range(who: Node3D, eye: Vector3) -> float:
 	var cfg: Dictionary = config.get("grass", {})
 	if cfg.is_empty() or not who.is_in_group(&"players") or not who.has_method(&"height"):
 		return full
-	var fired := int(_heard_fire.get(who.get_instance_id(), -1))
+	var fired := int(_gave_away.get(who.get_instance_id(), -1))
 	if fired >= 0 and Engine.get_physics_frames() - fired < float(cfg["fired_seconds"]) * Engine.physics_ticks_per_second:
 		return full
 	var near := float(cfg["tracked_range"] if who == target and state == State.FIGHT else cfg["hidden_range"])
 	var away := eye - who.global_position
-	if away.length() <= near:
+	var tall := float(who.call(&"height"))
+	if away.length() <= near or away.length() > full + CHEST or tall > float(cfg["low_metres"]):
 		return full
 	var down := rad_to_deg(asin(clampf(away.normalized().y, -1.0, 1.0)))
-	var share := _grass_over(who) / float(who.call(&"height"))
+	var share := _grass_over(who) / tall
 	return spot_range(share, down, near, full, cfg)
 
 
@@ -717,7 +719,7 @@ func _on_shot_heard(p: Dictionary) -> void:
 		return
 	if body.global_position.distance_to(shooter.global_position) > float(config["hearing_range"]):
 		return
-	_heard_fire[shooter.get_instance_id()] = Engine.get_physics_frames()
+	_gave_away[shooter.get_instance_id()] = Engine.get_physics_frames()
 	if target == null or state == State.PATROL:
 		target = shooter
 		last_seen = shooter.global_position
@@ -738,6 +740,7 @@ func _on_near_miss(p: Dictionary) -> void:
 		return
 	suppression += float(sup.get("per_shot", 0.25))
 	_since_shot_at = 0.0
+	_gave_away[shooter.get_instance_id()] = Engine.get_physics_frames()
 	var new_foe := target == null
 	if new_foe:
 		target = shooter
