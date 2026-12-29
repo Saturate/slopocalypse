@@ -43,9 +43,12 @@ func _ready() -> void:
 	EventBus.subscribe(&"inventory.loot_spawned", _on_loot_spawned)
 	EventBus.subscribe(&"player.corpse_fell", _on_corpse_fell)
 	Net.peer_joined.connect(_on_peer_joined)
+	if Net.has_local_player() and DisplayServer.get_name() != "headless":
+		ArmourShape.prepare()
 
 
 func _exit_tree() -> void:
+	ArmourShape.settle()
 	EventBus.unsubscribe(&"world.ready", _on_world_ready)
 	EventBus.unsubscribe(&"player.spawned", _on_player_spawned)
 	EventBus.unsubscribe(&"inventory.slot_changed", _on_slot_changed)

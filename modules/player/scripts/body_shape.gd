@@ -93,6 +93,21 @@ func mesh(material: Material) -> ImporterMesh:
 	return _stepped(arrays, material)
 
 
+## What was drawn as a thing on its own, on nobody: `origin` (in the skeleton's space) becomes
+## its origin.
+func loose(material: Material, origin: Vector3) -> ImporterMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	var moved := PackedVector3Array()
+	for at in _verts:
+		moved.append(at - origin)
+	arrays[Mesh.ARRAY_VERTEX] = moved
+	arrays[Mesh.ARRAY_NORMAL] = _normals
+	arrays[Mesh.ARRAY_COLOR] = _colours
+	arrays[Mesh.ARRAY_INDEX] = _indices
+	return _stepped(arrays, material)
+
+
 ## A body's mesh, given as the arrays it was made of, with its cloth dyed `tint`; skin and hair
 ## stay as they are.
 static func tinted(source: Array, material: Material, tint: Color) -> ImporterMesh:
@@ -155,8 +170,8 @@ func sweep(rings: Array[Ring], sides: int, sideways := Vector3.ZERO, fold_seed :
 
 ## Points in rows (each a loop round the shape, the same way round as `sweep`'s) as one smooth
 ## skin. `riding` gives the bones of each row. Faces whose corners are all clear (alpha below
-## zero) are left out.
-func skin(grid: Array[PackedVector3Array], tints: Array[PackedColorArray], riding: Array[Ring], outward: bool) -> void:
+## zero) are left out; with `trimmed` those with any clear corner are.
+func skin(grid: Array[PackedVector3Array], tints: Array[PackedColorArray], riding: Array[Ring], outward: bool, trimmed := false) -> void:
 	var first := _verts.size()
 	var rows := grid.size()
 	var sides := grid[0].size()
@@ -172,9 +187,25 @@ func skin(grid: Array[PackedVector3Array], tints: Array[PackedColorArray], ridin
 	for k in rows - 1:
 		for i in sides:
 			var j := (i + 1) % sides
-			if tints[k][i].a < 0.0 and tints[k][j].a < 0.0 and tints[k + 1][i].a < 0.0 and tints[k + 1][j].a < 0.0:
+			var clear := int(tints[k][i].a < 0.0) + int(tints[k][j].a < 0.0) + int(tints[k + 1][i].a < 0.0) + int(tints[k + 1][j].a < 0.0)
+			if clear == 4 or (trimmed and clear > 0):
 				continue
 			_quad(first + k * sides + i, first + k * sides + j, first + (k + 1) * sides + j, first + (k + 1) * sides + i, outward)
+
+
+## Points in rows as a smooth sheet with edges all round: a `skin` that isn't a loop.
+func sheet(grid: Array[PackedVector3Array], tints: Array[PackedColorArray], riding: Array[Ring]) -> void:
+	var first := _verts.size()
+	var wide := grid[0].size()
+	for k in grid.size():
+		var up := grid[mini(k + 1, grid.size() - 1)]
+		var down := grid[maxi(k - 1, 0)]
+		for i in wide:
+			var along := grid[k][mini(i + 1, wide - 1)] - grid[k][maxi(i - 1, 0)]
+			_put(grid[k][i], (up[i] - down[i]).cross(along).normalized(), tints[k][i], riding[k])
+	for k in grid.size() - 1:
+		for i in wide - 1:
+			_quad(first + k * wide + i, first + k * wide + i + 1, first + (k + 1) * wide + i + 1, first + (k + 1) * wide + i, true)
 
 
 ## Closes the hole in the middle of `row`, a loop that ends a `skin`, facing `facing`.

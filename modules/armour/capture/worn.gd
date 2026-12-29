@@ -3,8 +3,7 @@ extends Node3D
 ## light helmet, a heavy carrier with a light helmet, and the heaviest armour with the visor
 ## helmet, the last three as soldiers. Frames 1 to 60 from the front, then from the side
 ## (`--frames 120 --sheet 2`). `--dead` drops them as corpses instead;
-## `--close` looks at the two in heavy
-## armour from above; `--coarse` shows the stand-ins drawn further off.
+## `--close` looks at the two in heavy armour from above.
 
 const ARMOUR := preload("res://modules/armour/armour_module.gd")
 const PLAYER := "res://modules/player/scenes/player.tscn"
@@ -23,8 +22,6 @@ var _ticks := 0
 
 
 func _ready() -> void:
-	if OS.get_cmdline_user_args().has("--coarse"):
-		WornArmour.fine_within = 0.01
 	_light()
 	add_child(_camera)
 	_camera.current = true

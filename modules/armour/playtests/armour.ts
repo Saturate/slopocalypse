@@ -5,9 +5,11 @@
 import { float, list, nodePath, parseVec3, playtest, sleep, vec3, type Game } from "../../../tools/lib/play.ts";
 
 const RANGE = 8;
+// GeometryInstance3D.SHADOW_CASTING_SETTING_ON.
+const DRAWN_WITH_SHADOW = 1;
 
 const field = (o: unknown, key: string): unknown => (typeof o === "object" && o !== null ? Reflect.get(o, key) : undefined);
-const worn = async (g: Game, body: string): Promise<string[]> => (await g.find(`${body}/*Worn_*`, "BoneAttachment3D", 5)).map((f) => f.path.split("/").at(-1) ?? "").sort();
+const worn = async (g: Game, body: string): Promise<string[]> => (await g.find(`${body}/*Worn_*`, "MeshInstance3D", 5)).map((f) => f.path.split("/").at(-1) ?? "").filter((name) => name.startsWith("Worn_")).sort();
 
 export default playtest({ title: "Armour: a vest stops rounds, wears down, shows on everyone", needs: ["armour", "weapons", "enemies", "inventory"] }, async (t) => {
 	const s = await t.session({ clients: ["Ana", "Bo"], time: "day" });
@@ -38,7 +40,7 @@ export default playtest({ title: "Armour: a vest stops rounds, wears down, shows
 		if (t.headless) return;
 		for (const g of [ana, bo]) await t.expect.poll(() => worn(g, guard), { what: `${g.name}'s game: armour drawn on the soldier` }).toEqual(["Worn_armour", "Worn_helmet"]);
 		await s.lookAt("Ana", await head());
-		await ana.screenshot("armoured-soldier", { expect: "A soldier a few metres ahead wearing bulky grey armour over the chest and a helmet with a dark visor over the eyes." });
+		await ana.screenshot("armoured-soldier", { expect: "A soldier a few metres ahead wearing bulky grey armour over the chest and a black helmet with a clear visor before the face." });
 	});
 
 	await t.step("rounds to the chest wear the vest and do little", async () => {
@@ -83,9 +85,9 @@ export default playtest({ title: "Armour: a vest stops rounds, wears down, shows
 			await s.server.node(`${me.path}/Health`).set("invulnerable", false);
 			await s.kill("Ana");
 			const mine = await t.expect.poll(async () => (await ana.find("*Corpse*", "Node3D", 10)).find((f) => !before.has(f.path) && !f.path.includes("Skeleton"))?.path ?? "", { what: "Ana's game: her own body", timeout: 10_000 }).toSatisfy((v) => v !== "", "to be there");
-			const meshes = await ana.find(`${mine}/*Worn_armour*`, "MeshInstance3D", 5);
-			// The fine model, its stand-in further off, and the shadow; her living body has only the last.
-			t.expect(meshes.length, "Ana's game: the meshes of the vest on her own body").toBe(3);
+			const vest = (await ana.find(`${mine}/*Worn_armour*`, "MeshInstance3D", 5))[0]?.path ?? "";
+			// Her living body has only the vest's shadow.
+			t.expect(await ana.node(vest).get("cast_shadow"), "Ana's game: how the vest on her own body is drawn").toBe(DRAWN_WITH_SHADOW);
 		});
 	}
 });
