@@ -100,6 +100,11 @@ func _on_world_ready(payload: Dictionary) -> void:
 	if _spots != null and ground != null and ground.has_method(&"ground_height"):
 		_spots.height = Callable(ground, &"ground_height")
 	_world_ready = true
+	if DisplayServer.get_name() != "headless" and get_node_or_null("CivilianWardrobe") == null:
+		var looks := CivilianWardrobe.new()
+		looks.name = "CivilianWardrobe"
+		looks.wardrobe = (config.get("civilians", {}) as Dictionary).get("wardrobe", {})
+		add_child(looks)
 	if multiplayer.is_server():
 		_next_squad_in = float(config["first_spawn_seconds"])
 		if Net.session_args().has(DeathsBot.FLAG) and get_node_or_null("DeathsBot") == null:
@@ -371,10 +376,15 @@ func server_spawn_guard(at: Vector3, yaw: float, route: Array = [], faction := "
 
 ## Server: an unarmed civilian at `at` (#342), strolling near there and running to the
 ## nearest of `refuges` (world positions, building doors) when shooting starts. Same body,
-## network sync and relevance as soldiers; their own side, which nobody is hostile to.
-func server_spawn_civilian(at: Vector3, yaw: float, refuges: Array) -> Node:
+## network sync and relevance as soldiers; their own side, which nobody is hostile to. `paths`
+## knows the way round what stands there (CivilianBrain.paths); without it they walk straight.
+func server_spawn_civilian(at: Vector3, yaw: float, refuges: Array, paths: Object = null) -> Node:
 	_spawned += 1
-	return _spawner.spawn({"index": _spawned, "position": at + Vector3.UP * 0.3, "home": at, "post_yaw": yaw, "civilian": true, "refuges": refuges})
+	var person := _spawner.spawn({"index": _spawned, "position": at + Vector3.UP * 0.3, "home": at, "post_yaw": yaw, "civilian": true, "refuges": refuges})
+	var brain := person.get_node_or_null("Brain") as CivilianBrain
+	if brain != null:
+		brain.paths = paths
+	return person
 
 
 ## Server: is `soldier` on patrol or at its post with nobody in mind (not fighting, chasing or
@@ -482,6 +492,7 @@ func _on_civilian_ready(person: PlayerController, home: Vector3, info: Dictionar
 	var health := person.get_node("Health") as HealthComponent
 	health.max_health = float(cfg.get("max_health", 60.0))
 	health.server_reset()
+	person.body_scale = CivilianClothes.height_of(int(info["index"]), cfg.get("wardrobe", {}))
 	# No gun, no gear: the weapons module equips nothing for an unarmed body.
 	EventBus.publish(&"player.spawned", {"player": person, "local": false, "npc": true, "unarmed": true, "gear": {}})
 	if multiplayer.is_server():

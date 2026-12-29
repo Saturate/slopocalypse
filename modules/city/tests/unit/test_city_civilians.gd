@@ -7,7 +7,7 @@ class FakeEnemies:
 	extends Node
 	var spawned: Array[Node] = []
 
-	func server_spawn_civilian(at: Vector3, _yaw: float, _refuges: Array) -> Node:
+	func server_spawn_civilian(at: Vector3, _yaw: float, _refuges: Array, _paths: Object = null) -> Node:
 		var n := Node3D.new()
 		n.position = at
 		add_child(n)
@@ -27,7 +27,7 @@ func before_test() -> void:
 	var buildings: Array = []
 	for i in 10:
 		buildings.append({"door_out": Vector2(i * 50.0, 0.0), "doors": [Vector2(i * 50.0, 0.0)]})
-	site.plan = {"buildings": buildings}
+	site.plan = {"buildings": buildings, "blocks": [Rect2(-10.0, -3.0, 520.0, 20.0)], "crossings": []}
 	_people = auto_free(CityCivilians.new())
 	_people.config = {"per_building": [2, 2], "max_alive": 5, "spawn_distance": 60.0, "despawn_distance": 120.0, "refuge_distance": 40.0}
 	_people.site = site

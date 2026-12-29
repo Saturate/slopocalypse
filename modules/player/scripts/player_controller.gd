@@ -86,6 +86,14 @@ enum Mode { NORMAL, MANTLE, VAULT, SLIDE }
 var config: Dictionary = {}
 var mode: Mode = Mode.NORMAL
 
+## How tall this body is drawn, against the usual one; its head is hit there too (HeadHitbox).
+var body_scale := 1.0:
+	set(value):
+		body_scale = value
+		var body := get_node_or_null(^"Body") as Node3D
+		if body != null:
+			body.scale = Vector3.ONE * value
+
 var _intent: PlayerIntent
 var _head: Node3D
 ## A leaning head keeps this far from walls.

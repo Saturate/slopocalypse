@@ -100,6 +100,7 @@ func _ready() -> void:
 	_prepare()
 	EventBus.subscribe(&"player.corpse_fell", _on_corpse_fell)
 	EventBus.subscribe(&"weapon.landed", _on_fired)
+	EventBus.subscribe(&"player.look_made", _on_look_made)
 	EventBus.subscribe(&"explosion", _on_explosion)
 	EventBus.subscribe(&"settings.changed", _on_settings_changed)
 
@@ -107,6 +108,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"player.corpse_fell", _on_corpse_fell)
 	EventBus.unsubscribe(&"weapon.landed", _on_fired)
+	EventBus.unsubscribe(&"player.look_made", _on_look_made)
 	EventBus.unsubscribe(&"explosion", _on_explosion)
 	EventBus.unsubscribe(&"settings.changed", _on_settings_changed)
 
@@ -159,6 +161,20 @@ func _prepare() -> void:
 					cap.mesh = _cap_mesh("", AABB())
 					_warm.add_child(cap)
 	body.free()
+
+
+## A body that looks unlike the usual one was made while loading: cuts its pieces too.
+func _on_look_made(p: Dictionary) -> void:
+	var skeleton := p.get("skeleton") as Skeleton3D
+	if skeleton == null:
+		return
+	for mesh_name in MESHES:
+		var source := skeleton.get_node_or_null(mesh_name) as MeshInstance3D
+		if source == null:
+			continue
+		LimbPieces.bone_boxes(source, skeleton)
+		for limb: String in LimbRules.LIMBS:
+			LimbPieces.piece(source, skeleton, limb)
 
 
 ## Draws one piece and a cap, too small to see, in front of the camera for a couple of frames: pieces

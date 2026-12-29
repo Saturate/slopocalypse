@@ -188,15 +188,23 @@
     "far_seconds": 0.5
   },
   "civilians": {
-    "_comment": "Unarmed people in the city (#342): walk_share (share of walking speed when strolling), stroll_radius (metres around home they wander), pause_seconds (how long they stop between strolls), hearing_range (gunfire or a blast this close alarms them), freeze_share (share who crouch where they stand instead of running), calm_seconds (quiet before they stroll again), max_health, wardrobe (what they wear, drawn on your screen: looks is how many different people there are before they repeat; coats, shirts, trousers, shoes, hair, skin and accents (hats, scarves, bags) are the colours to pick from, [r, g, b]).",
+    "_comment": "Unarmed people in the city (#342): walk_share (share of walking speed when strolling), walk_spread (how much brisker or slower than that each one is, as a share), stroll_radius (metres around home they wander where there are no pavements), stroll_distance (they stroll at least this far from where they stand, and at most this far from home, along the pavements, metres; keep the second near city.json's refuge_distance so there is a door near them), stuck_seconds (blocked this long they go somewhere else), cars (they jump away from a car faster_than this many m/s that passes_within so many metres of them in the next seconds_ahead, for jump_seconds), pause_seconds (how long they stop between strolls), hearing_range (gunfire or a blast this close alarms them), freeze_share (share who crouch where they stand at first), freeze_seconds (how long, then they run too), calm_seconds (quiet before they stroll again), max_health, wardrobe (what they wear, drawn on your screen: looks is how many different people there are before they repeat; coats, shirts, trousers, shoes, hair, skin and accents (hats, scarves, bags) are the colours to pick from, [r, g, b]).",
     "walk_share": 0.45,
+    "walk_spread": 0.2,
     "stroll_radius": 8.0,
+    "stroll_distance": [
+      12.0,
+      40.0
+    ],
+    "stuck_seconds": 3.0,
+    "cars": { "faster_than": 2.0, "passes_within": 2.0, "seconds_ahead": 1.6, "jump_seconds": 0.5 },
     "pause_seconds": [
       2.0,
       7.0
     ],
     "hearing_range": 60.0,
     "freeze_share": 0.25,
+    "freeze_seconds": [2.0, 6.0],
     "calm_seconds": 90.0,
     "max_health": 60.0,
     "wardrobe": {

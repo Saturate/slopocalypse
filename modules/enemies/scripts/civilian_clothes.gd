@@ -38,11 +38,20 @@ static func dress(person: Node, number: int, wardrobe: Dictionary) -> void:
 	var skeleton := person.get_node_or_null(^"Body/Skeleton") as Skeleton3D
 	if skeleton == null:
 		return
-	var look := posmod(number, maxi(1, int(wardrobe.get("looks", 1.0))))
-	var made := meshes(skeleton, look, wardrobe)
+	wear(skeleton, number, wardrobe)
+
+
+## Puts look `number`'s meshes on `skeleton`.
+static func wear(skeleton: Skeleton3D, number: int, wardrobe: Dictionary) -> void:
+	var made := meshes(skeleton, posmod(number, maxi(1, int(wardrobe.get("looks", 1.0)))), wardrobe)
 	(skeleton.get_node(^"Mesh") as MeshInstance3D).mesh = made[0]
 	(skeleton.get_node(^"Arms") as MeshInstance3D).mesh = made[1]
-	(person.get_node(^"Body") as Node3D).scale = Vector3.ONE * float(describe(look, wardrobe)["height"])
+
+
+## How tall look `number` is, against a soldier. The server needs it too, to know where their
+## head is.
+static func height_of(number: int, wardrobe: Dictionary) -> float:
+	return float(describe(posmod(number, maxi(1, int(wardrobe.get("looks", 1.0)))), wardrobe)["height"])
 
 
 static func meshes(skeleton: Skeleton3D, look: int, wardrobe: Dictionary) -> Array:

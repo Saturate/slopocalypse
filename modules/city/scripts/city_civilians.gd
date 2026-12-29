@@ -10,6 +10,8 @@ extends Node
 ## city.json's `civilians` block.
 var config: Dictionary = {}
 var site: CitySite
+## The pavements they walk, made once the city stands.
+var paths: PavementPaths
 
 ## Building index -> its civilians (nodes).
 var _homes: Dictionary[int, Array] = {}
@@ -44,6 +46,10 @@ func server_update(players: Array[Vector3]) -> void:
 		var closest := INF
 		for p: Vector3 in players:
 			closest = minf(closest, p.distance_to(door))
+			# Someone out for a walk may be nearer than their door.
+			for person: Variant in _homes.get(i, []):
+				if is_instance_valid(person):
+					closest = minf(closest, p.distance_to((person as Node3D).global_position))
 		if _homes.has(i):
 			if closest > far:
 				for person: Variant in _homes[i]:
@@ -59,11 +65,14 @@ func _fill(api: Node, i: int, buildings: Array) -> void:
 	var want := mini(_rng.randi_range(int(counts[0]), int(counts[1])), int(config.get("max_alive", 60)) - alive())
 	var people: Array = []
 	var refuges := _refuges_near(i, buildings)
+	if paths == null:
+		paths = PavementPaths.make(site.plan, _where())
 	var door := door_of(buildings[i])
+	var taken := _where_people_are()
 	for k in want:
-		# A step or two out from the door, on the pavement, spread a little.
-		var at := door + Vector3(_rng.randf_range(-2.0, 2.0), 0.0, _rng.randf_range(-2.0, 2.0))
-		people.append(api.call(&"server_spawn_civilian", at, _rng.randf() * TAU, refuges))
+		var spot := paths.spot_near(door, _rng, float(config.get("spread", 12.0)), taken)
+		taken.append(spot)
+		people.append(api.call(&"server_spawn_civilian", spot, _rng.randf() * TAU, refuges, paths))
 	_homes[i] = people
 
 
@@ -89,6 +98,15 @@ func _refuges_near(i: int, buildings: Array) -> Array:
 ## The city's place in the world (its own transform when it isn't in a tree, as in tests).
 func _where() -> Transform3D:
 	return site.global_transform if site.is_inside_tree() else site.transform
+
+
+func _where_people_are() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for people: Array in _homes.values():
+		for person: Variant in people:
+			if is_instance_valid(person):
+				out.append((person as Node3D).global_position)
+	return out
 
 
 func alive() -> int:
