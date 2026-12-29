@@ -6,7 +6,7 @@
   "colour": [0.62, 0.6, 0.57],
   "soot": [0.1, 0.09, 0.085],
   "soot_seconds": 5.0,
-  "cubes": 700,
+  "puffs": 240,
   "thermal_share": 0.15,
   "sources": {
     "blast": {"r0": 1.5, "r1": 5.0, "grow_seconds": 3.0, "lifetime": 14.0, "density": 0.5},
