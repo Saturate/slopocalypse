@@ -98,7 +98,7 @@ A module is `modules/<id>/module.json` (`id`, `depends_on`, `flag`, `entry`; opt
 - Hitches on macOS: under Vulkan (MoltenVK) putting a big mesh on the GPU now and then takes 45 to 110 ms, which shows in whatever zone made the mesh. Metal, which players on a Mac run, took 3 ms at most for the same meshes. Check a hitch with `node tools/bench.ts <scenario> --driver metal` before chasing it.
 - Godot's own `TIME_PROCESS` / `TIME_PHYSICS_PROCESS` monitors are the slowest moment in about the last second, so they are logged as `*_peak_ms`; `physics_nodes_ms` is the measured nodes' physics per tick. A headless process sleeps about 7 ms every frame, so server frame times only mean something with `--uncapped`.
 - Per-function GDScript costs: run the game from the editor (F5), then Debugger > Profiler > Start; the Visual Profiler shows CPU and GPU time per render pass. Engine or Rust hot spots need a native profiler (Superluminal, VTune, Windows Performance Recorder, `perf` on Linux); debug Rust builds carry symbols.
-- Known traps: keep spawned scenes in a member variable (the resource cache drops an unreferenced scene and reloading a generated one costs tens of ms); index anything that grows over a session (craters) by tile instead of looping over all of it.
+- Known traps: work out sort keys once and sort plain numbers (a `sort_custom` that computed distances for 70 chunks took 1 ms on its own and 25 to 90 ms while worker threads ran GDScript); keep spawned scenes in a member variable (the resource cache drops an unreferenced scene and reloading a generated one costs tens of ms); index anything that grows over a session (craters) by tile instead of looping over all of it.
 
 ## Workflow
 
