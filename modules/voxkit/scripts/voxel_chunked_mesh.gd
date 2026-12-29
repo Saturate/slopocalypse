@@ -34,6 +34,8 @@ var layered := false
 ## The look of see-through voxels (glass): their own colour, mostly transparent, a little shine.
 static var _glass: StandardMaterial3D
 
+## Chunks meshed between looks at the clock while drawing gradually: a few ms at most.
+const CHUNKS_A_STEP := 4
 ## Everything still drawing a section at a time (`refresh_gradually`), all in the tree.
 static var _drawing: Array[VoxelChunkedMesh] = []
 static var _drawn_frame := -1
@@ -93,7 +95,8 @@ func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	while not _drawing.is_empty() and FrameBudget.open(&"mesh_sections"):
 		var next := _nearest(camera.global_position if camera != null else global_position)
-		if next._rebuild(func() -> Dictionary: return next.model.remesh_next_section()) == 0:
+		next._rebuild(func() -> Dictionary: return next.model.remesh_some(CHUNKS_A_STEP))
+		if next.model == null or next.model.is_drawn():
 			next._finish()
 
 

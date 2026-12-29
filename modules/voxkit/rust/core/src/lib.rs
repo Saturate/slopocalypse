@@ -11,6 +11,8 @@ pub mod edits;
 pub mod heightfield;
 pub mod ways;
 
+use std::collections::BTreeMap;
+
 /// A cell's colour as 0xRRGGBB; `EMPTY` is air.
 pub type Colour = u32;
 pub const EMPTY: Colour = u32::MAX;
@@ -42,6 +44,8 @@ pub struct Grid {
     section: usize,
     built: Vec<bool>,
     kept: Vec<bool>,
+    /// A section part-way through its first draw (`remesh_some`).
+    partial: Option<Partial>,
     /// Darken face corners by how many cells crowd them (see `corner_level`).
     pub corners: bool,
 }
@@ -138,6 +142,16 @@ impl Mesh {
     }
 }
 
+/// A section's first draw, `done` of its `chunks` meshed so far.
+#[derive(Clone, Debug)]
+struct Partial {
+    section: usize,
+    chunks: Vec<usize>,
+    done: usize,
+    mesh: Mesh,
+    clear: Mesh,
+}
+
 impl Grid {
     /// A grid covering `size` metres (x, y, z) at `voxel` metres per cell, clamped to the
     /// limits above.
@@ -163,6 +177,7 @@ impl Grid {
             section: SECTION,
             built: Vec::new(),
             kept: Vec::new(),
+            partial: None,
             corners: false,
         }
         .with_sections()
@@ -178,6 +193,7 @@ impl Grid {
         let n = self.section_count();
         self.built = vec![false; n];
         self.kept = vec![false; n];
+        self.partial = None;
         self.meshed = vec![Default::default(); self.dirty.len()];
     }
 
@@ -878,29 +894,41 @@ impl Grid {
     /// draw keeps nothing; once it is edited its chunks' meshes are kept, so later edits mesh
     /// only the chunks they touch.
     pub fn remesh_dirty_sections(&mut self) -> Vec<(usize, Mesh, Mesh)> {
-        let mut out: Vec<(usize, Mesh, Mesh)> =
-            std::iter::from_fn(|| self.remesh_next_section()).collect();
-        out.sort_unstable_by_key(|(section, _, _)| *section);
-        out
+        // By id: a section edited while part of it was meshed comes twice, the later one right.
+        let mut out = BTreeMap::new();
+        while let Some((section, mesh, clear)) = self.remesh_some(usize::MAX) {
+            out.insert(section, (mesh, clear));
+        }
+        out.into_iter().map(|(id, (m, c))| (id, m, c)).collect()
     }
 
-    /// One section of what `remesh_dirty_sections` would return, or `None` once everything is
-    /// drawn as it stands: a whole building in one go takes longer than a frame has.
-    pub fn remesh_next_section(&mut self) -> Option<(usize, Mesh, Mesh)> {
+    /// Whether everything is drawn as it stands.
+    pub fn is_drawn(&self) -> bool {
+        self.partial.is_none() && !self.dirty.contains(&true)
+    }
+
+    /// Part of `remesh_dirty_sections`, for a caller with a frame to keep to: meshes up to
+    /// `limit` chunks of a section's first draw and returns the section once it is whole.
+    /// `None` means more is to come, unless `is_drawn`. An edited section comes in one go.
+    pub fn remesh_some(&mut self, limit: usize) -> Option<(usize, Mesh, Mesh)> {
+        if let Some(partial) = self.partial.take() {
+            return self.continue_section(partial, limit);
+        }
         let first = self.dirty.iter().position(|&d| d)?;
         let section = self.section_of_chunk(first);
         let chunks = self.section_chunks(section);
+        if !self.built[section] {
+            let partial = Partial {
+                section,
+                chunks,
+                done: 0,
+                mesh: Mesh::default(),
+                clear: Mesh::default(),
+            };
+            return self.continue_section(partial, limit);
+        }
         let mut mesh = Mesh::default();
         let mut clear = Mesh::default();
-        if !self.built[section] {
-            self.built[section] = true;
-            for chunk in chunks {
-                self.dirty[chunk] = false;
-                mesh.append(&self.mesh_chunk(chunk));
-                clear.append(&self.mesh_chunk_clear(chunk));
-            }
-            return Some((section, mesh, clear));
-        }
         // A one-chunk section is only ever redrawn for its own chunk: nothing to keep.
         if chunks.len() == 1 {
             self.dirty[first] = false;
@@ -925,6 +953,22 @@ impl Grid {
             clear.append(&self.meshed[chunk].1);
         }
         Some((section, mesh, clear))
+    }
+
+    fn continue_section(&mut self, mut p: Partial, limit: usize) -> Option<(usize, Mesh, Mesh)> {
+        let end = p.done.saturating_add(limit.max(1)).min(p.chunks.len());
+        for &chunk in &p.chunks[p.done..end] {
+            self.dirty[chunk] = false;
+            p.mesh.append(&self.mesh_chunk(chunk));
+            p.clear.append(&self.mesh_chunk_clear(chunk));
+        }
+        p.done = end;
+        if end < p.chunks.len() {
+            self.partial = Some(p);
+            return None;
+        }
+        self.built[p.section] = true;
+        Some((p.section, p.mesh, p.clear))
     }
 
     /// Section `id` meshed from scratch, for tests and tools.
@@ -1929,14 +1973,16 @@ mod tests {
     }
 
     #[test]
-    fn sections_drawn_one_at_a_time_add_up_to_the_whole_mesh() {
+    fn sections_drawn_a_few_chunks_at_a_time_add_up_to_the_whole_mesh() {
         for mut g in sample_models() {
             let whole = area_by_colour(&[g.mesh()], g.voxel);
             let mut meshes = Vec::new();
             let mut ids = Vec::new();
-            while let Some((id, mesh, _)) = g.remesh_next_section() {
-                ids.push(id);
-                meshes.push(mesh);
+            while !g.is_drawn() {
+                if let Some((id, mesh, _)) = g.remesh_some(3) {
+                    ids.push(id);
+                    meshes.push(mesh);
+                }
             }
             ids.sort_unstable();
             assert_eq!(ids, (0..g.section_count()).collect::<Vec<_>>());
@@ -1945,17 +1991,31 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_while_only_some_sections_are_drawn_leaves_none_out() {
+    fn an_edit_half_way_through_a_section_is_in_what_gets_drawn() {
         let mut g = Grid::new([12.8, 1.6, 1.6], 0.1);
         g.fill_box([-6.4, 0.0, -0.8], [6.4, 1.6, 0.8], fill(RED));
-        assert_eq!(g.remesh_next_section().map(|(id, _, _)| id), Some(0));
-        g.set(8, 8, 8, BLUE);
-        let rest = g.remesh_dirty_sections();
+        assert!(g.remesh_some(2).is_none());
+        // One in a chunk that is meshed already, one in a chunk still to come.
+        g.fill_box([-6.0, 0.2, -0.2], [-5.6, 0.6, 0.2], Op::Carve);
+        g.fill_box([-1.0, 0.2, -0.2], [-0.6, 0.6, 0.2], Op::Carve);
+        let drawn = g.remesh_dirty_sections();
         assert_eq!(
-            rest.iter().map(|(id, _, _)| *id).collect::<Vec<_>>(),
+            drawn.iter().map(|(id, _, _)| *id).collect::<Vec<_>>(),
             vec![0, 1]
         );
-        assert!(g.remesh_next_section().is_none());
+        let meshes: Vec<Mesh> = drawn.into_iter().map(|(_, m, _)| m).collect();
+        let whole = area_by_colour(&[g.mesh()], g.voxel);
+        assert_eq!(area_by_colour(&meshes, g.voxel), whole);
+        assert!(g.is_drawn());
+    }
+
+    #[test]
+    fn new_section_sizes_half_way_start_over() {
+        let mut g = Grid::new([12.8, 1.6, 1.6], 0.1);
+        g.fill_box([-6.4, 0.0, -0.8], [6.4, 1.6, 0.8], fill(RED));
+        assert!(g.remesh_some(2).is_none());
+        g.set_section(1);
+        assert_eq!(g.remesh_dirty_sections().len(), g.section_count());
     }
 
     #[test]
