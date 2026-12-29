@@ -80,3 +80,37 @@ func test_a_blast_throws_asphalt_on_the_road_and_earth_beside_it() -> void:
 	var side := WorldMaps.shape_or_default().forward().cross(Vector3.UP)
 	assert_that(land.debris_colour_at(at, Vector3.UP)).is_equal(VoxelWorld.ASPHALT_CHIPS)
 	assert_that(land.debris_colour_at(at + side * 30.0, Vector3.UP)).is_equal(VoxelWorld.DIRT)
+
+
+func test_a_road_far_off_is_far_lighter_and_lies_where_the_near_one_does() -> void:
+	_scatter.update_around([_road_point()], INF)
+	var roads: Dictionary = _scatter.get(&"_roads")
+	assert_dict(roads).is_not_empty()
+	for i: int in roads:
+		var near: Mesh = ((roads[i] as Dictionary)["mesh"] as MeshInstance3D).mesh
+		var away: Mesh = ((roads[i] as Dictionary)["far"] as MeshInstance3D).mesh
+		assert_int(away.get_faces().size() * 5).is_less(near.get_faces().size())
+		var a := near.get_aabb()
+		var b := away.get_aabb()
+		assert_float(b.get_center().distance_to(a.get_center())).is_less(0.6)
+		assert_float(absf(b.end.y - a.end.y)).is_less(0.15)
+
+
+## Without fading, Godot holds a mesh back until it is a whole margin inside its range, so with
+## margins on both, whatever loads near the change shows neither.
+func test_near_and_far_versions_leave_no_distance_with_neither() -> void:
+	_scatter.update_around([_road_point()], INF)
+	var ends := {}
+	var begins := {}
+	for node: Node in _scatter.find_children("*", "GeometryInstance3D", true, false):
+		var g := node as GeometryInstance3D
+		if g.visibility_range_fade_mode != GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED:
+			continue
+		assert_float(g.visibility_range_end_margin).is_equal(0.0)
+		assert_float(g.visibility_range_begin_margin).is_equal(0.0)
+		ends[g.visibility_range_end] = true
+		if g.visibility_range_begin > 0.0:
+			begins[g.visibility_range_begin] = true
+	assert_int(begins.size()).is_equal(2)
+	for from: float in begins:
+		assert_bool(ends.has(from)).is_true()

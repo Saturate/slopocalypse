@@ -1319,6 +1319,58 @@ impl Grid {
         self.mesh_region([0, 0, 0], [self.nx, self.ny, self.nz], max_run, false)
     }
 
+    /// What the model looks like from above and far off: one flat face over every `across` x
+    /// `along` columns (x, z), at the mean height and in the mean colour of the highest cells
+    /// under it. Where nothing is under it there is none, so a hole through stays a hole.
+    pub fn mesh_tops(&self, across: usize, along: usize) -> Mesh {
+        let (across, along) = (across.max(1), along.max(1));
+        let o = self.origin();
+        let mut out = Mesh::default();
+        for z in (0..self.nz).step_by(along) {
+            for x in (0..self.nx).step_by(across) {
+                let (x_end, z_end) = ((x + across).min(self.nx), (z + along).min(self.nz));
+                let mut sums = [0u32; 3];
+                let (mut heights, mut count) = (0usize, 0u32);
+                for cz in z..z_end {
+                    for cx in x..x_end {
+                        let top = (0..self.ny)
+                            .rev()
+                            .map(|y| (y, self.cells[self.index(cx, y, cz)]))
+                            .find(|&(_, c)| c != EMPTY);
+                        if let Some((y, c)) = top {
+                            sums = [
+                                sums[0] + ((c >> 16) & 0xFF),
+                                sums[1] + ((c >> 8) & 0xFF),
+                                sums[2] + (c & 0xFF),
+                            ];
+                            heights += y + 1;
+                            count += 1;
+                        }
+                    }
+                }
+                // Mostly hole: nothing to stand a face on.
+                if count as usize * 2 < (x_end - x) * (z_end - z) {
+                    continue;
+                }
+                let mean = sums.map(|s| (s + count / 2) / count);
+                out.push_quad(
+                    [
+                        o[0] + x as f32 * self.voxel,
+                        o[1] + heights as f32 / count as f32 * self.voxel,
+                        o[2] + z as f32 * self.voxel,
+                    ],
+                    [0.0, 0.0, (z_end - z) as f32 * self.voxel],
+                    [(x_end - x) as f32 * self.voxel, 0.0, 0.0],
+                    [0.0, 1.0, 0.0],
+                    (mean[0] << 16) | (mean[1] << 8) | mean[2],
+                    [OPEN; 4],
+                    false,
+                );
+            }
+        }
+        out
+    }
+
     /// Greedy mesh of the cells in `lo..hi` (per axis). Neighbours outside the range still
     /// hide faces, but only cells inside it get faces, so meshes of adjacent ranges meet
     /// without gaps or doubles.
@@ -1691,6 +1743,35 @@ mod tests {
         assert_eq!(m.positions[2], [11.0, 2.0, 21.0]);
         assert_eq!(m.normals[2], [0.0, 1.0, 0.0]);
         assert_eq!(m.positions[3], [10.0, 1.0, 20.0]);
+    }
+
+    #[test]
+    fn tops_average_colour_and_height_and_leave_holes_open() {
+        let mut g = Grid::new([0.4, 0.3, 0.2], 0.1);
+        assert_eq!((g.nx, g.nz), (4, 2));
+        for z in 0..2 {
+            for x in 0..2 {
+                g.set(x, 0, z, 0x101010);
+            }
+        }
+        g.set(0, 1, 0, 0x503010);
+        let m = g.mesh_tops(2, 2);
+        assert_eq!(m.quad_count(), 1, "the empty half has no face");
+        assert_eq!(m.colours[0], 0x201810);
+        let height = m.positions[0][1];
+        assert!((height - 0.125).abs() < 1e-5, "{height}");
+        // It faces up as the full mesh's tops do.
+        let facing = |m: &Mesh, quad: usize| {
+            let p = |k: usize| m.positions[m.indices[quad * 6 + k] as usize];
+            let (a, b, c) = (p(0), p(1), p(2));
+            let (u, v) = (add(b, a.map(|q| -q)), add(c, a.map(|q| -q)));
+            u[2] * v[0] - u[0] * v[2]
+        };
+        let full = g.mesh();
+        let up = (0..full.quad_count())
+            .find(|&q| full.normals[full.indices[q * 6] as usize][1] > 0.5)
+            .expect("a top");
+        assert_eq!(facing(&m, 0).signum(), facing(&full, up).signum());
     }
 
     #[test]

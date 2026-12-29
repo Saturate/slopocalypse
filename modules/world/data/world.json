@@ -129,6 +129,7 @@
     "load_distance": 260.0,
     "collision_distance": 96.0,
     "tree_detail_distance": 70.0,
+    "road_detail_distance": 80.0,
     "variants": 4.0,
     "tree_hits": 12.0,
     "tree_blast_reach": 1.6,
