@@ -7,7 +7,7 @@ const CONFIG := "res://modules/weapons/data/explosions.json"
 const FIRE_FIELDS := {"cubes": TYPE_FLOAT, "embers": TYPE_FLOAT, "fire_seconds": TYPE_FLOAT, "ember_seconds": TYPE_FLOAT, "brightness": TYPE_FLOAT, "light_seconds": TYPE_FLOAT, "light_energy": TYPE_FLOAT, "light_reach": TYPE_FLOAT}
 const PIECE_FIELDS := {"pieces": TYPE_FLOAT, "seconds": TYPE_FLOAT, "colour": TYPE_ARRAY}
 
-const DUST_CUBE := 0.34
+const DUST_CUBE := 0.5
 const CLOD := Vector3(0.22, 0.16, 0.2)
 const MOST_PIECES := 5000.0
 ## The blast drawn at the start of a session: too small to see, this far ahead of the camera.
@@ -96,7 +96,10 @@ func _on_explosion(p: Dictionary) -> void:
 	_add_fire(at, radius)
 	var dust: Dictionary = config["dust"]
 	var debris: Dictionary = config["debris"]
-	root.add_child(_burst(at, radius, _cubes(Vector3.ONE * DUST_CUBE), int(dust["pieces"]), Vector2(1.2, 4.0), dust["seconds"], 0.3, _colour(dust)))
+	var cloud := _burst(at, radius, _haze(Vector3.ONE * DUST_CUBE), int(dust["pieces"]), Vector2(1.2, 4.0), dust["seconds"], 0.3, _colour(dust))
+	# Dust with a crisp shadow looks like rubble.
+	cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(cloud)
 	root.add_child(_burst(at, radius, _cubes(CLOD), int(debris["pieces"]), Vector2(6.0, 14.0), debris["seconds"], 9.8, _colour(debris)))
 
 
@@ -139,9 +142,21 @@ func _burst(at: Vector3, radius: float, mesh: Mesh, amount: int, speed: Vector2,
 	return particles
 
 
+## Cubes that let light through, as solid as their colour's alpha: dust, not stones.
+func _haze(size: Vector3) -> Mesh:
+	var box := _cubes(size)
+	var mat: StandardMaterial3D = box.material
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.disable_receive_shadows = true
+	mat.backlight_enabled = true
+	mat.backlight = Color(0.5, 0.45, 0.38)
+	return box
+
+
 ## Chunky lit clods. The particle colour arrives as a vertex colour in sRGB; without the
 ## flag they rendered as flat near-black squares.
-func _cubes(size: Vector3) -> Mesh:
+func _cubes(size: Vector3) -> BoxMesh:
 	var box := BoxMesh.new()
 	box.size = size
 	var mat := StandardMaterial3D.new()
