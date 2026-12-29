@@ -39,7 +39,7 @@ const STORE_YELLOW := Color(0.98, 0.82, 0.1)
 const FONT: Dictionary[String, String] = {
 	"A": "010101111101101", "B": "110101110101110", "C": "011100100100011", "E": "111100110100111", "F": "111100110100100",
 	"G": "011100101101011", "I": "111010010010111", "J": "001001001101010", "K": "101101110101101", "L": "100100100100111",
-	"N": "10011101101110011001", "O": "010101101101010", "P": "110101110100100", "R": "110101110101101", "S": "011100010001110",
+	"N": "10011101101110011001", "O": "01101001100110010110", "P": "110101110100100", "R": "110101110101101", "S": "011100010001110",
 	"T": "111010010010010", "U": "101101101101111", "V": "101101101101010", "Y": "101101010010010", "Z": "111001010100111",
 	"Ä": "101010101111101", "Ö": "101010101101010", "Ø": "0111110011101011100111110",
 }
@@ -297,7 +297,7 @@ func _smoerrebroed() -> void:
 
 ## A bright red sausage baked into a twist of dough, both ends sticking out.
 func _roed_poelse() -> void:
-	_m.fill_capsule(Vector3(-0.068, 0.03, 0.0), Vector3(0.068, 0.03, 0.0), 0.017, 0.017, Color(0.86, 0.1, 0.09), 0.03, _seed)
+	_m.fill_capsule(Vector3(-0.07, 0.03, 0.0), Vector3(0.07, 0.03, 0.0), 0.02, 0.02, Color(0.74, 0.2, 0.13), 0.03, _seed)
 	_m.fill_capsule(Vector3(-0.036, 0.03, 0.0), Vector3(0.036, 0.03, 0.0), 0.029, 0.029, DOUGH, 0.08, _seed)
 	for turn in 4:
 		for i in 14:
@@ -462,7 +462,7 @@ func _lingonsylt() -> void:
 	_round(0.0, 0.0, 0.088, 0.044, jam, 0.14)
 	_round(0.0, 0.086, 0.096, 0.038, jam.lightened(0.15))
 	_round(0.0, 0.094, 0.114, 0.045, STORE_YELLOW, 0.0)
-	_plate(0.01, 0.042, 0.036, 0.044, STORE_BLUE)
+	_paint(-1.0, 0.01, 1.0, 0.042, STORE_BLUE)
 	_text("SYLT", 0.026, STORE_YELLOW)
 	for face: float in [-1.0, 1.0]:
 		for berry: Vector2 in [Vector2(-0.016, 0.058), Vector2(0.016, 0.058), Vector2(0.0, 0.07)]:
@@ -528,8 +528,8 @@ func _vatten() -> void:
 	for i in rows:
 		_block(0.0, 0.18 + i * _v, 0.18 + (i + 1) * _v, 0.05, maxf(_v, 0.02 * (1.0 - float(i) / rows)), STORE_BLUE, 0.0)
 	_block(0.0, 0.212, 0.23, 0.05, 0.005, STORE_YELLOW, 0.0)
-	_paint(-0.036, 0.06, 0.036, 0.16, WHITE)
-	_drop(0.0, 0.108, 0.03, Color(0.15, 0.55, 0.88))
+	_paint(-1.0, 0.046, 1.0, 0.18, Color(0.5, 0.8, 0.95))
+	_drop(0.0, 0.108, 0.03, WHITE)
 
 
 ## An Allen key lying on its long arm, the short one up, a yellow sleeve at the end.
@@ -584,9 +584,9 @@ func _fish(x: float, y: float, length: float, colour: Color) -> void:
 func _knaeckebroed(left: float) -> void:
 	var crisp := Color(0.72, 0.5, 0.28)
 	var middle := Vector2(0.0, 0.134)
-	_disc(middle.x, middle.y, 0.0, 0.066, 0.026, crisp, 0.14)
+	_disc(middle.x, middle.y, 0.0, 0.066, 0.018, crisp, 0.14)
 	for i in 6:
-		_m.paint_box(Vector3(-1.0, 0.0, -0.026 + i * 0.0104), Vector3(1.0, 1.0, -0.022 + i * 0.0104), crisp.darkened(0.3), 0.0, _seed)
+		_m.paint_box(Vector3(-1.0, 0.0, -0.018 + i * 0.0072), Vector3(1.0, 1.0, -0.0145 + i * 0.0072), crisp.darkened(0.3), 0.0, _seed)
 	for ring: Array in [[0.026, 8], [0.04, 13], [0.054, 18]]:
 		for i in int(ring[1]):
 			var at := middle + Vector2.from_angle(i * TAU / int(ring[1])) * float(ring[0])
@@ -597,7 +597,7 @@ func _knaeckebroed(left: float) -> void:
 		var wide := (eaten * 1.5 - (bite.x + 0.062) * 4.0) * 0.06
 		if wide > _v:
 			_m.carve_ellipsoid(Vector3(bite.x, bite.y, 0.0), Vector3(wide, wide * 1.2, 10.0))
-	_block(0.0, 0.0, 0.082, 0.066, 0.034, Color(0.16, 0.36, 0.66), 0.0)
+	_block(0.0, 0.0, 0.082, 0.066, 0.026, Color(0.16, 0.36, 0.66), 0.0)
 	_paint(-1.0, 0.014, 1.0, 0.068, CREAM)
 	_text("KNÄK", 0.041, Color(0.16, 0.36, 0.66), 2)
 
@@ -661,11 +661,11 @@ func _julmust() -> void:
 ## Brown cheese in its wrapper, the slicer it is shaved with stuck in the top.
 func _brunost(left: float) -> void:
 	var cheese := Color(0.68, 0.38, 0.15)
-	var top := 0.05 + 0.06 * left
+	var top := 0.04 + 0.07 * left
 	_block(0.0, 0.0, top, 0.054, 0.034, cheese, 0.02)
 	_paint(-1.0, top - 0.006, 1.0, top, cheese.lightened(0.25))
-	_block(0.0, 0.0, 0.044, 0.058, 0.038, Color(0.2, 0.36, 0.6), 0.0)
-	_paint(-1.0, 0.038, 1.0, 0.044, WHITE)
+	_block(0.0, 0.0, 0.036, 0.058, 0.038, Color(0.2, 0.36, 0.6), 0.0)
+	_paint(-1.0, 0.032, 1.0, 0.036, WHITE)
 	_text("OST", 0.02, WHITE)
 	var rows := ceili(0.05 / _v)
 	for i in rows:
@@ -706,7 +706,8 @@ func _kvikk_loensj() -> void:
 func _sola() -> void:
 	var orange := Color(0.97, 0.48, 0.08)
 	_bottle(0.033, 0.086, 0.138, 0.014, orange, Color(0.12, 0.3, 0.65))
-	_plate(0.012, 0.072, 0.033, 0.033, Color(0.12, 0.3, 0.65))
+	_paint(-1.0, 0.012, 1.0, 0.072, Color(0.12, 0.3, 0.65))
+	_plate(0.012, 0.072, 0.032, 0.026, Color(0.12, 0.3, 0.65))
 	_paint_disc(0.0, 0.054, 0.013, YELLOW)
 	for side: float in [-1.0, 1.0]:
 		_paint(side * 0.02 - 0.003, 0.052, side * 0.02 + 0.003, 0.056, YELLOW)
@@ -752,18 +753,15 @@ func _lutefisk() -> void:
 			_ball(Vector3(-0.04 + i * 0.014, 0.044 + (i % 2) * 0.004, face * (0.043 - absf(i - 2.5) * 0.003)), 0.0075, LEAF, 0.1)
 
 
-## Soft flatbread rolled round butter: two rolls and one on top, browned in spots.
+## Soft flatbread rolled round butter and sugar, three rolls seen on their cut ends.
 func _lefse() -> void:
-	var bread := Color(0.92, 0.8, 0.58)
-	for roll: Array in [[0.0, 0.026, -0.02, 0.07], [0.0, 0.026, 0.03, 0.07], [0.0, 0.066, 0.004, 0.06]]:
-		var from := Vector3(-float(roll[3]), roll[1], roll[2])
-		var to := Vector3(float(roll[3]), roll[1], roll[2])
-		_m.fill_capsule(from, to, 0.026, 0.026, bread, 0.04, _seed)
-		for end: float in [-1.0, 1.0]:
-			var tip := end * (float(roll[3]) + 0.01)
-			_m.fill_capsule(Vector3(0.0, roll[1], roll[2]), Vector3(tip, roll[1], roll[2]), 0.012, 0.012, Color(0.98, 0.9, 0.55), 0.0, _seed)
-	for spot: Array in [[-0.05, 0.03, 0.009], [-0.024, 0.018, 0.007], [0.006, 0.034, 0.01], [0.036, 0.02, 0.008], [0.056, 0.036, 0.006], [-0.036, 0.07, 0.009], [-0.004, 0.08, 0.008], [0.026, 0.066, 0.01]]:
-		_m.paint_ellipsoid(Vector3(spot[0], spot[1], 0.0), Vector3(spot[2] * 1.3, spot[2], 10.0), Color(0.68, 0.4, 0.2), 0.05, _seed)
-	# The edge of the sheet, where each roll ends.
-	_paint(-0.064, 0.044, 0.064, 0.047, bread.darkened(0.35))
-	_paint(-0.05, 0.056, 0.05, 0.059, bread.darkened(0.35))
+	var bread := Color(0.93, 0.81, 0.58)
+	for roll: Vector2 in [Vector2(-0.034, 0.035), Vector2(0.034, 0.035), Vector2(0.0, 0.092)]:
+		_disc(roll.x, roll.y, 0.0, 0.035, 0.05, bread, 0.04)
+		for step in 150:
+			var turn := step / 150.0
+			var at := roll + Vector2.from_angle(turn * TAU * 2.4) * lerpf(0.003, 0.033, turn)
+			_paint(at.x - 0.0021, at.y - 0.0021, at.x + 0.0021, at.y + 0.0021, Color(0.62, 0.36, 0.16))
+		for spot: Vector2 in [Vector2(0.4, -0.02), Vector2(1.3, 0.012), Vector2(2.2, -0.012), Vector2(2.9, 0.024)]:
+			var side := Vector2.from_angle(spot.x) * 0.035 + roll
+			_m.paint_ellipsoid(Vector3(side.x, side.y, spot.y), Vector3(0.008, 0.008, 0.012), Color(0.68, 0.42, 0.22), 0.05, _seed)
