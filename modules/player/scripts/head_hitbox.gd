@@ -6,8 +6,8 @@ extends RefCounted
 ## look pitch and aiming. `player.json` `head_hit` holds the drawn head's middle standing and
 ## crouched (from the clips), and how the aim modifier swings it: the lean rolls it sideways
 ## about a point `lean_radius` below it by `lean_body_degrees`, the pitch tips it back and forth
-## about a point `pitch_radius` below by `pitch_share` of the pitch, aiming shifts it onto the
-## stock by `aim_offset`. A test poses the real body and checks the box stays on the drawn head.
+## about a point `pitch_radius` below by `pitch_share` of the pitch (someone crawling has their
+## neck behind the head: `crawl_neck` from it), aiming shifts it onto the stock by `aim_offset`. A test poses the real body and checks the box stays on the drawn head.
 
 ## Bodies with a head to hit: every PlayerController (players, soldiers, civilians).
 const GROUP := &"heads"
@@ -17,6 +17,7 @@ const REQUIRED := {
 	"stand_centre": TYPE_ARRAY,
 	"crouch_centre": TYPE_ARRAY,
 	"crawl_centre": TYPE_ARRAY,
+	"crawl_neck": TYPE_ARRAY,
 	"aim_offset": TYPE_ARRAY,
 	"lean_radius": TYPE_FLOAT,
 	"pitch_radius": TYPE_FLOAT,
@@ -49,12 +50,15 @@ static func transform_of(body: Node3D) -> Transform3D:
 		aim = controller.aim_amount()
 		var head := controller.get_node_or_null(^"Head") as Node3D
 		pitch = head.rotation.x if head != null and not controller.climbing else 0.0
-	var low := "crawl_centre" if controller != null and controller.limits.crawling else "crouch_centre"
-	var centre := _vec(_cfg["stand_centre"]).lerp(_vec(_cfg[low]), crouch)
+	var crawling := controller != null and controller.limits.crawling
+	var centre := _vec(_cfg["stand_centre"]).lerp(_vec(_cfg["crawl_centre" if crawling else "crouch_centre"]), crouch)
+	var neck := Vector3.DOWN * float(_cfg["pitch_radius"])
+	if crawling:
+		neck = neck.lerp(_vec(_cfg["crawl_neck"]), crouch)
 	centre += _vec(_cfg["aim_offset"]) * aim
-	# Looking up tips the head back (+Z, the body faces -Z) about a point below it.
+	# Looking up tips the head back (+Z, the body faces -Z) about the neck.
 	var tip := Basis(Vector3.RIGHT, pitch * float(_cfg["pitch_share"]))
-	var pivot := centre + Vector3.DOWN * float(_cfg["pitch_radius"])
+	var pivot := centre + neck
 	centre = pivot + tip * (centre - pivot)
 	# Leaning right (+1) rolls it towards +X.
 	var roll := Basis(Vector3.BACK, -lean * deg_to_rad(_lean_degrees))
