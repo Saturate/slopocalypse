@@ -141,7 +141,21 @@ pub fn boxes(grid: &Grid, found: &[Piece]) -> Array<Aabb> {
     found.iter().map(|p| bounds(grid, p)).collect()
 }
 
+/// Stronger than this across, it bends and does not crumble: steel and rafters.
+const CRUMBLES: u32 = 100_000;
+
+fn crumbles(material: u8) -> bool {
+    let shear = |r: &Rules| r.materials.get(usize::from(material)).map(|m| m.shear);
+    let rules = RULES.read().ok();
+    rules
+        .and_then(|r| r.as_ref().and_then(shear))
+        .is_none_or(|s| s < CRUMBLES)
+}
+
 pub fn pieces(grid: &Grid, found: &[Piece]) -> Array<VarDictionary> {
+    let mut torn = found.to_vec();
+    falls::tear(grid, &mut torn, crumbles);
+    let found = &torn[..];
     let low = grid.corner();
     let at = |p: [f32; 3]| Vector3::new(low[0] + p[0], low[1] + p[1], low[2] + p[2]);
     found
