@@ -53,10 +53,29 @@ func test_one_mesh_casts_the_shadow_near_and_far() -> void:
 	assert_float((casting[0] as MeshInstance3D).visibility_range_begin).is_equal(0.0)
 
 
-func test_people_show_through_a_far_window() -> void:
-	var glass := VoxelChunkedMesh.far_glass_material()
-	assert_int(glass.stencil_reference).is_equal(StencilMarks.PERSON)
-	assert_int(glass.stencil_compare).is_equal(BaseMaterial3D.STENCIL_COMPARE_NOT_EQUAL)
+func test_people_show_through_a_window_near_and_far() -> void:
+	for glass: ShaderMaterial in [VoxelChunkedMesh.glass_material(), VoxelChunkedMesh.far_glass_material()]:
+		assert_str(glass.shader.code).contains("stencil_mode read, compare_not_equal, %d;" % StencilMarks.PERSON)
+
+
+func test_a_houses_panes_are_solid_before_its_stand_in_takes_over() -> void:
+	var mesh := _drawn(_house())
+	await _stand_in(mesh)
+	var middle := (mesh.get_node("Far") as MeshInstance3D).get_aabb().get_center()
+	assert_int(mesh.clear_meshes().size()).is_greater(0)
+	for panes in mesh.clear_meshes():
+		var look := panes.surface_get_material(0) as ShaderMaterial
+		assert_vector(look.get_shader_parameter(&"house") as Vector3).is_equal(middle)
+		var solid_by := float(look.get_shader_parameter(&"solid_by"))
+		assert_float(solid_by).is_between(1.0, VoxelChunkedMesh.far_distance())
+		assert_float(float(look.get_shader_parameter(&"clear_to"))).is_less(solid_by)
+
+
+func test_glass_without_a_stand_in_stays_clear() -> void:
+	var mesh := _drawn(_house())
+	assert_int(mesh.clear_meshes().size()).is_greater(0)
+	for panes in mesh.clear_meshes():
+		assert_object((panes.surface_get_material(0) as ShaderMaterial).get_shader_parameter(&"solid_by")).is_null()
 
 
 func test_nothing_to_take_ends_quietly() -> void:

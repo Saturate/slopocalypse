@@ -629,23 +629,22 @@ func _cycle_track(track: Dictionary) -> void:
 ## `street_detail_distance` its surface alone, which is flat enough to cast no shadow.
 func _street_piece(street: Node3D, cut: Dictionary) -> void:
 	var model: VoxelModel = cut["model"]
-	var detail := float(config.get("street_detail_distance", 50.0))
+	var detail := float(config.get("street_detail_distance", 42.0))
 	var near := MeshInstance3D.new()
 	near.name = "Near"
 	near.position = cut["offset"]
-	near.visibility_range_end = detail
 	street.add_child(near, true)
 	var away := MeshInstance3D.new()
 	away.name = "Far"
 	away.position = cut["offset"]
-	away.visibility_range_begin = detail
 	away.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	street.add_child(away, true)
 	var top := ArrayMesh.new()
 	top.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, model.mesh_tops(STREET_FAR_ACROSS, STREET_FAR_ALONG))
-	away.mesh = WetGround.lay(top)
+	away.mesh = WetGround.lay_step(top, true, detail)
+	WetGround.cross_over(near, away, detail, top.get_aabb().size.length() / 2.0)
 	_mesh_later(model, func(made: ArrayMesh) -> void:
-		near.mesh = WetGround.lay(made)
+		near.mesh = WetGround.lay_step(made, false, detail)
 		# The change comes at the same distance for both, measured from the same middle.
 		away.custom_aabb = made.get_aabb())
 

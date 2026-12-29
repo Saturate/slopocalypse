@@ -46,7 +46,8 @@ func _process(_delta: float) -> void:
 	if _woods == Vector3.ZERO:
 		return
 	_ticks += 1
-	if _ticks % SHOT == 0:
+	# Halfway between pictures, so the grass has grown where the camera went.
+	if _ticks > SHOT and _ticks % SHOT == SHOT / 2:
 		_shot(_ticks / SHOT)
 
 

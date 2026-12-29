@@ -129,7 +129,7 @@
     "load_distance": 260.0,
     "collision_distance": 96.0,
     "tree_detail_distance": 70.0,
-    "road_detail_distance": 80.0,
+    "road_detail_distance": 72.0,
     "variants": 4.0,
     "pines": ["spruce", "scots_pine", "spruce", "spruce", "scots_pine"],
     "leaf_trees": ["oak", "birch", "oak", "birch", "oak", "birch", "dead"],

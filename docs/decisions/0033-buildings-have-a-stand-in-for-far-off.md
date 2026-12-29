@@ -19,6 +19,12 @@ The stand-in's walls decide for the whole building when to change (`visibility_p
 
 Streets do the same with less: past `street_detail_distance` (city.json) only the surface from above, in lengths of about 10 m.
 
+Nothing may be seen to change over (#709). A shader that fades by distance measures from `MAIN_CAM_INV_VIEW_MATRIX`: in a shadow pass everything else, `StandardMaterial3D`'s own distance fade included, measures from the shadow's camera. `modules/world/capture/pops.gd` walks a road or a street in 10 cm steps and names the frames in which a part of the picture changes far more than in those round it.
+
+- Streets and country roads change bit by bit: both steps are there for 14 m, and each spot of the ground shows one or the other by its own distance (`WetGround.cross_over`).
+- A house changes in one frame, and its walls are alike enough for nobody to see it. Its windows were not: clear panes added the whole of the haze and shone white, the stand-in's were dull. The panes of a house with a stand-in now turn solid with the house's distance, the one the change itself is measured by, and are the stand-in's before that takes over. Other glass (lamps, mission buildings) stays clear.
+- Whoever is behind a pane is left out of it near and far, since a pane that turns solid would hide them.
+
 ## Consequences
 
 - Buildings that get shot at (`editable`) are drawn whole at any distance: a stand-in would have to be made again for every hole.
