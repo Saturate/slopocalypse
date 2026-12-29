@@ -21,7 +21,7 @@ City buildings take holes but nothing falls: a floor with no wall under it stays
 
 The limits, in kg per square metre, are `bears` (down), `hangs` and `reaches` (sideways) in `modules/voxkit/data/materials.json`. The Rust tests use a copy of their own.
 
-Sideways, divided by the density, is how far a material reaches out over nothing: wood 4 m, sheet metal and furniture 3 m, concrete 2.9 m, painted wood 1.5 m, glass 0.8 m. Brick and plaster reach 2 m: much less, and one lost window pier drops the wall above it. Lath and plaster, what ceilings and inner walls are made of, reaches 12 m, since a ceiling is one voxel thick here and has its joists inside it.
+Sideways, divided by the density, is how far a material reaches out over nothing: wood 4 m, sheet metal and furniture 3 m, concrete 2.9 m, painted wood 1.5 m, glass 0.8 m. Brick and plaster reach 2 m: much less, and one lost window pier drops the wall above it. Lath and plaster, what ceilings and inner walls are made of, reaches 6 m, since a ceiling is one voxel thick here and has its joists inside it. Roof tiles reach 1 m, from rafter to rafter. Rafters carry 400 m, which stands for a beam as deep as it needs to be: what counts is that nearly nothing hangs from them, so a roof rests on the wall under its eaves and goes when that goes.
 
 ## Alternatives
 
@@ -37,7 +37,7 @@ Sideways, divided by the density, is how far a material reaches out over nothing
 - There is no tipping: a tower on a thin foot at its edge stands while the foot isn't crushed. What falls can tip as a body.
 - A cut that thins a wall inside one coarse cell, without going through, isn't noticed.
 - Tears follow the coarse cells, so edges are straight in steps of 0.6 m until something roughens them.
-- Buildings must be made so that they stand. City houses have cast landings, ceilings of lath, hollow lofts with the walls carried up from below, and chimneys on the stairwell's slab for that reason; `test_house_stands` and `test_city_stands` check every kind and the whole city. Furniture built into a model (only in the asset library) still drops its wall cupboards.
+- Buildings must be made so that they stand. City houses have cast landings, ceilings of lath, hollow lofts with the walls carried up from below, and chimneys on the stairwell's slab rafters under the tiles and steel beams over a gateway for that reason; `test_house_stands` and `test_city_stands` check every kind and the whole city. Furniture built into a model (only in the asset library) still drops its wall cupboards.
 
 ## In the game
 

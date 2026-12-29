@@ -74,6 +74,9 @@ const RAIL_HEIGHT := 1.0
 const ELEVATOR := Vector2(2.2, 2.0)
 const ROOF_PITCH := 0.95
 const EAVES_OVERHANG := 0.4
+const RAFTER_SPACING := 1.35
+const RAFTER_HEIGHT := 0.45
+const RAFTER := Color(0.5, 0.37, 0.24)
 const VERGE_OVERHANG := 0.3
 const PARAPET := 0.6
 const CHIMNEY := 0.6
@@ -751,6 +754,8 @@ func _gateway(m: VoxelModel, plan: Dictionary, colour: Color, v: float, seed: in
 	for face: float in [-z, z]:
 		_arch(cx, half + band, top + band, Vector2(face - v, face + v), v, func(lo: Vector3, hi: Vector3) -> void: m.paint_box(lo, hi, GRANITE, 0.05, seed))
 	_arch(cx, half, top, Vector2(-z - v, z + v), v, func(lo: Vector3, hi: Vector3) -> void: m.carve_box(lo, hi))
+	# Beams cast into the slab carry the wall that stands over the gateway.
+	m.mark_box(Vector3(x0, ceiling, -z + wall), Vector3(x1, ceiling + SLAB - v, z - wall), VoxMaterials.index_of("steel_beam"))
 
 
 ## An arch `half` wide either side of `cx`, `top` high at the crown, between z `zs.x` and
@@ -799,6 +804,7 @@ func _gable_roof(m: VoxelModel, p: Dictionary, plan: Dictionary, wall: Color, ti
 	for k in count:
 		var cx := lerpf(-x, x, (k + 0.5) / count)
 		skylights.append(Vector2(cx - 0.4, cx + 0.4))
+	var rafters := _rafters(x, v, skylights)
 	var z := -d - EAVES_OVERHANG
 	var row := 0
 	while z < d + EAVES_OVERHANG:
@@ -807,6 +813,10 @@ func _gable_roof(m: VoxelModel, p: Dictionary, plan: Dictionary, wall: Color, ti
 		var shade := tile * (1.0 if row % 3 != 0 else 0.93)
 		if absf(mid) < v * 1.5:
 			shade = tile.darkened(0.3)
+		if absf(mid) < d:
+			m.set_material(VoxMaterials.index_of("rafter"))
+			for at in rafters:
+				m.fill_box(Vector3(at - v / 2.0, top - thick - RAFTER_HEIGHT, z), Vector3(at + v / 2.0, top - thick, z + v), RAFTER, 0.08, seed)
 		m.set_material(VoxMaterials.index_of("roof_tile"))
 		m.fill_box(Vector3(-x - VERGE_OVERHANG, top - thick, z), Vector3(x + VERGE_OVERHANG, top, z + v), shade, 0.08, seed + row)
 		m.set_material(VoxMaterials.index_of("concrete"))
@@ -832,6 +842,20 @@ func _gable_roof(m: VoxelModel, p: Dictionary, plan: Dictionary, wall: Color, ti
 		m.fill_box(Vector3(cx - CHIMNEY / 2.0, ridge - 1.5, 0.8), Vector3(cx + CHIMNEY / 2.0, ridge + 1.1, 0.8 + CHIMNEY), c, 0.1, seed)
 		m.set_material(VoxMaterials.index_of("concrete"))
 		m.fill_box(Vector3(cx - CHIMNEY / 2.0 - v, ridge + 1.1, 0.8 - v), Vector3(cx + CHIMNEY / 2.0 + v, ridge + 1.1 + v, 0.8 + CHIMNEY + v), CONCRETE, 0.0, 0)
+
+
+## Where the rafters run, along x: between the skylights, not across them. They carry the
+## tiles down to the walls under the eaves, so the roof goes when such a wall does.
+static func _rafters(x: float, v: float, skylights: Array[Vector2]) -> Array[float]:
+	var out: Array[float] = []
+	var count := maxi(roundi(2.0 * x / RAFTER_SPACING), 1)
+	for k in count + 1:
+		var at := lerpf(-x + v, x - v, float(k) / count)
+		for s in skylights:
+			if at > s.x - v and at < s.y + v:
+				at = s.x - v if at < (s.x + s.y) / 2.0 else s.y + v
+		out.append(snappedf(at - v / 2.0, v) + v / 2.0)
+	return out
 
 
 ## The ceiling of the top storey: joists or a cast slab over the flats, always cast over the
