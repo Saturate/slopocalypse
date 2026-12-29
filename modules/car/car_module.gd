@@ -147,6 +147,7 @@ func _spawn_car(data: Variant) -> Node:
 	# they only show the transform the server syncs.
 	car.freeze = true
 	_cars.append(car)
+	car.tree_exiting.connect(func() -> void: _cars.erase(car))
 	return car
 
 

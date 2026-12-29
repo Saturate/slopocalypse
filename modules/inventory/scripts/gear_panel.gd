@@ -134,7 +134,7 @@ func _draw_slot(box: Control, name: String) -> void:
 		if str(slot["name"]) != name or worn.is_empty() or int(worn["uid"]) == skip_uid:
 			continue
 		var cells := _slot_cells(name)
-		GridPainter.draw_tile(box, inventory, worn, Vector2.ZERO, cells.x, cells.y, CELL, 1.0)
+		GridPainter.draw_tile(box, inventory, worn, Vector2.ZERO, cells.x, cells.y, CELL, 1.0, not _count_on_top(worn))
 		_draw_tag(box, worn, Vector2.ZERO, cells.x, cells.y)
 		if int(worn["uid"]) == flash_uid:
 			box.draw_rect(rect.grow(-GridPainter.GAP), GridPainter.FLASH, false, 3.0)
@@ -153,21 +153,29 @@ func _draw_grid(view: Control, name: String) -> void:
 		if uid == skip_uid:
 			continue
 		var at := Vector2(int(placed["x"]), int(placed["y"])) * CELL
-		GridPainter.draw_tile(view, inventory, placed, at, int(placed["w"]), int(placed["h"]), CELL, 1.0)
+		GridPainter.draw_tile(view, inventory, placed, at, int(placed["w"]), int(placed["h"]), CELL, 1.0, not _count_on_top(placed))
 		_draw_tag(view, placed, at, int(placed["w"]), int(placed["h"]))
 		if uid == flash_uid:
 			view.draw_rect(Rect2(at, Vector2(int(placed["w"]), int(placed["h"])) * CELL).grow(-GridPainter.GAP), GridPainter.FLASH, false, 3.0)
 
 
 func _draw_tag(canvas: Control, placed: Dictionary, at: Vector2, w: int, h: int) -> void:
-	# The screen's own tags (the trader's prices), else the inventory's (a stack's count).
-	var tag: Array = []
-	if tag_for.is_valid():
-		tag = tag_for.call(placed)
-	elif inventory != null and inventory.has_method(&"tile_tag"):
-		tag = inventory.call(&"tile_tag", placed)
-	if tag.size() == 2:
-		GridPainter.draw_tag(canvas, at, w, h, CELL, str(tag[0]), tag[1])
+	# A screen's own tags (the trader's prices) take the corner; the inventory's (a stack's
+	# count, uses left) then move to the top, in place of the name.
+	var own: Array = tag_for.call(placed) if tag_for.is_valid() else []
+	var count := _count_tag(placed)
+	if own.size() == 2:
+		GridPainter.draw_tag(canvas, at, w, h, CELL, str(own[0]), own[1])
+	if count.size() == 2:
+		GridPainter.draw_tag(canvas, at, w, h, CELL, str(count[0]), count[1], own.size() == 2)
+
+
+func _count_tag(placed: Dictionary) -> Array:
+	return inventory.call(&"tile_tag", placed) if inventory != null and inventory.has_method(&"tile_tag") else []
+
+
+func _count_on_top(placed: Dictionary) -> bool:
+	return tag_for.is_valid() and _count_tag(placed).size() == 2
 
 
 ## What is under `global`: `{slot: name, view}` or `{grid: name, cell: Vector2i, local, view}`,
