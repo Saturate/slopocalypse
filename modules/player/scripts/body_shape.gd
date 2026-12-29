@@ -46,10 +46,9 @@ class Ring:
 		return self
 
 
-## A body's mesh -> tint -> the same mesh in that tint.
-static var _dyed: Dictionary[Mesh, Dictionary] = {}
-
-var _skeleton: Skeleton3D
+## The skeleton's bones by name, copied so a body can be drawn away from the main thread.
+var _index: Dictionary[String, int] = {}
+var _rests: Dictionary[String, Transform3D] = {}
 var _verts := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _colours := PackedColorArray()
@@ -60,26 +59,29 @@ var _indices := PackedInt32Array()
 
 static func on(skeleton: Skeleton3D) -> BodyShape:
 	var shape := BodyShape.new()
-	shape._skeleton = skeleton
+	for bone in skeleton.get_bone_count():
+		shape._index[skeleton.get_bone_name(bone)] = bone
+		shape._rests[skeleton.get_bone_name(bone)] = skeleton.get_bone_global_rest(bone)
 	return shape
 
 
-## Forgets what was drawn, for the next mesh of the same body.
+## Forgets what was drawn, for the next mesh of the same body. Fresh arrays, not emptied ones:
+## a finished mesh still holds the old.
 func clear() -> void:
-	_verts.clear()
-	_normals.clear()
-	_colours.clear()
-	_bones.clear()
-	_weights.clear()
-	_indices.clear()
+	_verts = PackedVector3Array()
+	_normals = PackedVector3Array()
+	_colours = PackedColorArray()
+	_bones = PackedInt32Array()
+	_weights = PackedFloat32Array()
+	_indices = PackedInt32Array()
 
 
 func triangles() -> int:
 	return _indices.size() / 3
 
 
-## The mesh, with detail steps for distance.
-func mesh(material: Material) -> ArrayMesh:
+## The mesh, with detail steps for distance; `get_mesh` hands it to the GPU.
+func mesh(material: Material) -> ImporterMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _verts
@@ -91,31 +93,28 @@ func mesh(material: Material) -> ArrayMesh:
 	return _stepped(arrays, material)
 
 
-## `source` with its cloth dyed `tint`, skin and hair left as they are. Kept, so a faction's
-## soldiers share one mesh and what others have worked out about it.
-static func tinted(source: Mesh, tint: Color) -> Mesh:
-	var dyed: Dictionary = _dyed.get_or_add(source, {})
-	if not dyed.has(tint):
-		var arrays := source.surface_get_arrays(0)
-		var colours: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-		for v in colours.size():
-			var c := colours[v]
-			if c.a > 0.5:
-				colours[v] = Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a)
-		arrays[Mesh.ARRAY_COLOR] = colours
-		dyed[tint] = _stepped(arrays, source.surface_get_material(0))
-	return dyed[tint]
+## A body's mesh, given as the arrays it was made of, with its cloth dyed `tint`; skin and hair
+## stay as they are.
+static func tinted(source: Array, material: Material, tint: Color) -> ImporterMesh:
+	var arrays := source.duplicate()
+	var colours := (source[Mesh.ARRAY_COLOR] as PackedColorArray).duplicate()
+	for v in colours.size():
+		var c := colours[v]
+		if c.a > 0.5:
+			colours[v] = Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a)
+	arrays[Mesh.ARRAY_COLOR] = colours
+	return _stepped(arrays, material)
 
 
-static func _stepped(arrays: Array, material: Material) -> ArrayMesh:
+static func _stepped(arrays: Array, material: Material) -> ImporterMesh:
 	var stepped := ImporterMesh.new()
 	stepped.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, material)
 	stepped.generate_lods(60.0, 25.0, [])
-	return stepped.get_mesh()
+	return stepped
 
 
 func rest(bone: String) -> Transform3D:
-	return _skeleton.get_bone_global_rest(_skeleton.find_bone(bone))
+	return _rests[bone]
 
 
 ## A closed skin over `rings`, `sides` points round. The first ring's sideways is its bone's X
@@ -178,6 +177,14 @@ func skin(grid: Array[PackedVector3Array], tints: Array[PackedColorArray], ridin
 			_quad(first + k * sides + i, first + k * sides + j, first + (k + 1) * sides + j, first + (k + 1) * sides + i, outward)
 
 
+## Closes the hole in the middle of `row`, a loop that ends a `skin`, facing `facing`.
+func lid(row: PackedVector3Array, facing: Vector3, ring: Ring) -> void:
+	var middle := Vector3.ZERO
+	for at in row:
+		middle += at / row.size()
+	_close(row, middle, facing, ring)
+
+
 ## A skirt or coat-tail over both legs, from `from` to `to` (metres over the Hips bone), its half
 ## widths `top` and `hem`. Each side goes with its own leg and the middle hangs between them.
 func skirt(from: float, to: float, top: Vector2, hem: Vector2, colour: Color, folds: float, open := false) -> void:
@@ -207,17 +214,21 @@ func skirt(from: float, to: float, top: Vector2, hem: Vector2, colour: Color, fo
 		grid.append(row)
 		tints.append(tint)
 		riding.append(Ring.new("Hips", Vector3.ZERO, half, colour))
-	var first := _verts.size()
-	skin(grid, tints, riding, false)
-	var legs: Array[int] = [_skeleton.find_bone("UpperLeg_L"), _skeleton.find_bone("UpperLeg_R")]
-	for v in shares.size():
-		var right := smoothstep(-0.09, 0.09, (_verts[first + v] - hips.origin).x)
-		var at := (first + v) * 4
-		_bones[at + 1] = legs[0]
-		_bones[at + 2] = legs[1]
-		_weights[at] = 1.0 - shares[v]
-		_weights[at + 1] = shares[v] * (1.0 - right)
-		_weights[at + 2] = shares[v] * right
+	var legs: Array[int] = [_index["UpperLeg_L"], _index["UpperLeg_R"]]
+	# The outside, then the lining, for when it swings open.
+	for inside: bool in [false, true]:
+		var first := _verts.size()
+		skin(grid, tints, riding, inside)
+		for v in shares.size():
+			var right := smoothstep(-0.09, 0.09, (_verts[first + v] - hips.origin).x)
+			var at := (first + v) * 4
+			_bones[at + 1] = legs[0]
+			_bones[at + 2] = legs[1]
+			_weights[at] = 1.0 - shares[v]
+			_weights[at + 1] = shares[v] * (1.0 - right)
+			_weights[at + 2] = shares[v] * right
+			if inside:
+				_colours[first + v] = _colours[first + v].darkened(0.3)
 
 
 ## A rounded block of `size` on `bone`: pockets, pouches, pads. `corner` is how round it is.
@@ -274,8 +285,8 @@ func _put(at: Vector3, normal: Vector3, colour: Color, ring: Ring) -> void:
 	_verts.append(at)
 	_normals.append(normal)
 	_colours.append(Color(colour, maxf(colour.a, 0.0)))
-	var one := _skeleton.find_bone(ring.bone)
-	var two := _skeleton.find_bone(ring.other) if ring.share > 0.0 else 0
+	var one := _index[ring.bone]
+	var two := _index[ring.other] if ring.share > 0.0 else 0
 	for bone: int in [one, two, 0, 0]:
 		_bones.append(bone)
 	for weight: float in [1.0 - ring.share, ring.share, 0.0, 0.0]:

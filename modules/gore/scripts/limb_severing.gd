@@ -48,6 +48,8 @@ const TRAIL_UP := 0.3
 const WARM_FRAMES := 2
 const WARM_AHEAD := 1.0
 const WARM_SCALE := 0.001
+## Carries the balls of both shoulders: a shot there is one on the arm of that side.
+const SHOULDERS := "Shoulders"
 ## Bones a shot can take an arm by.
 const ARM_BONES: Array[String] = ["UpperArm_L", "LowerArm_L", "Hand_L", "UpperArm_R", "LowerArm_R", "Hand_R"]
 
@@ -109,6 +111,7 @@ func _exit_tree() -> void:
 	EventBus.unsubscribe(&"player.corpse_fell", _on_corpse_fell)
 	EventBus.unsubscribe(&"weapon.landed", _on_fired)
 	EventBus.unsubscribe(&"player.look_made", _on_look_made)
+	LimbPieces.collect(true)
 	EventBus.unsubscribe(&"explosion", _on_explosion)
 	EventBus.unsubscribe(&"settings.changed", _on_settings_changed)
 
@@ -120,6 +123,7 @@ func pieces() -> Array[RigidBody3D]:
 
 
 func _process(delta: float) -> void:
+	LimbPieces.collect()
 	if config().is_empty() or _warm == null and _fallen.is_empty() and _pieces.is_empty() and _hits.is_empty() and _blasts.is_empty():
 		return
 	var prof := Prof.start()
@@ -165,16 +169,14 @@ func _prepare() -> void:
 
 ## A body that looks unlike the usual one was made while loading: cuts its pieces too.
 func _on_look_made(p: Dictionary) -> void:
+	var drawn: Dictionary = p.get("arrays", {})
 	var skeleton := p.get("skeleton") as Skeleton3D
 	if skeleton == null:
 		return
 	for mesh_name in MESHES:
 		var source := skeleton.get_node_or_null(mesh_name) as MeshInstance3D
-		if source == null:
-			continue
-		LimbPieces.bone_boxes(source, skeleton)
-		for limb: String in LimbRules.LIMBS:
-			LimbPieces.piece(source, skeleton, limb)
+		if source != null:
+			LimbPieces.begin(source, skeleton, drawn.get(mesh_name, []))
 
 
 ## Draws one piece and a cap, too small to see, in front of the camera for a couple of frames: pieces
@@ -306,6 +308,8 @@ func shot_limb(corpse: Corpse, point: Vector3, direction: Vector3, damage: float
 	if bone < 0:
 		return ""
 	var bone_name := corpse.skeleton.get_bone_name(bone)
+	if bone_name == SHOULDERS:
+		bone_name = "UpperArm_R" if (inside - _bone_position(corpse, "Hips")).dot(_hips_side(corpse)) > 0.0 else "UpperArm_L"
 	if bone_name in ARM_BONES:
 		if absf(direction.normalized().dot(_hips_side(corpse))) < float(cfg["arm_shot_side_min"]):
 			return ""
@@ -411,8 +415,6 @@ func _piece(corpse: Corpse, limb: String, cfg: Dictionary) -> RigidBody3D:
 			cut_bone = boxes[root]
 		var shown := MeshInstance3D.new()
 		shown.mesh = mesh
-		# Soldiers wear their side's colours as an override on the body.
-		shown.material_override = source.material_override
 		BloodEffects.keep_clean(shown)
 		piece.add_child(shown)
 		bounds = bounds.merge(mesh.get_aabb()) if found else mesh.get_aabb()

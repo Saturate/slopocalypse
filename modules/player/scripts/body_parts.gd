@@ -6,8 +6,12 @@ extends RefCounted
 
 const THIGH := 0.43
 const SHIN := 0.5
+## The ankle joint, this far down the shin.
+const ANKLE := 0.42
 const UPPER_ARM := 0.31
 const FOREARM := 0.31
+## The ball of the shoulder.
+const SHOULDER := 0.057
 
 ## The head from under the chin to the crown, in the Head bone's space: height, half width, how
 ## far the face stands forward and how far the skull goes back.
@@ -62,10 +66,10 @@ static func bare(colour: Color) -> Color:
 func head(skin: Color, hair: Color, seed: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed, "face"])
-	_nose = rng.randf_range(0.8, 1.25)
-	_jaw = rng.randf_range(0.93, 1.07)
-	_brow = rng.randf_range(0.6, 1.3)
-	_cheek = rng.randf_range(0.5, 1.4)
+	_nose = rng.randf_range(0.65, 1.35)
+	_jaw = rng.randf_range(0.89, 1.1)
+	_brow = rng.randf_range(0.4, 1.7)
+	_cheek = rng.randf_range(0.3, 1.8)
 	var tone := bare(skin)
 	var grid: Array[PackedVector3Array] = []
 	var tints: Array[PackedColorArray] = []
@@ -83,6 +87,7 @@ func head(skin: Color, hair: Color, seed: int) -> void:
 		tints.append(tint)
 		riding.append(_neck_shared(y))
 	shape.skin(grid, tints, riding, true)
+	shape.lid(grid[-1], rest.basis.y, BodyShape.Ring.new("Head", Vector3.ZERO, Vector2.ONE, tone))
 	for side: float in [-1.0, 1.0]:
 		var eye := Vector3(side * EYE.x, EYE.y, _face_z(side * EYE.x, EYE.y) + 0.0065)
 		shape.ball("Head", Vector3(0.0135, 0.0095, 0.0115), eye, EYE_WHITE, 10, 6)
@@ -117,6 +122,8 @@ func shell(colour: Color, thick: float, clumps: float, lower := 0.0, from := -1.
 		tints.append(tint)
 		riding.append(BodyShape.Ring.new("Head", Vector3.ZERO, Vector2.ONE, colour))
 	shape.skin(grid, tints, riding, true)
+	if to > ROWS[-1]:
+		shape.lid(grid[-1], rest.basis.y, riding[-1])
 
 
 ## Hair that falls behind the ears and down the back of the neck.
@@ -265,12 +272,13 @@ func hand(side: String, colour: Color, palm: Vector3, thumb: Vector3, curl: floa
 func sleeve(side: String, colour: Color, wide: float, folds: float, cuff := 0.295, widest := 0.2) -> void:
 	var up := "UpperArm_" + side
 	var low := "LowerArm_" + side
-	var r := func(a: float, b: float) -> Vector2: return Vector2(minf(a * wide, widest), minf(b * wide, widest))
-	var rings: Array[BodyShape.Ring] = [
-		BodyShape.Ring.new(up, Vector3(0, -0.032, 0), r.call(0.02, 0.02), colour).with("Shoulders", 0.5),
-		BodyShape.Ring.new(up, Vector3(0, -0.026, 0), r.call(0.034, 0.034), colour).with("Shoulders", 0.45),
-		BodyShape.Ring.new(up, Vector3(0, -0.01, 0), r.call(0.046, 0.047), colour).with("Shoulders", 0.3),
-		BodyShape.Ring.new(up, Vector3(0, 0.018, 0), r.call(0.0535, 0.0545), colour).with("Shoulders", 0.12),
+	var r := func(a: float, b: float) -> Vector2: return Vector2(minf(a * wide, widest - folds), minf(b * wide, widest - folds))
+	# It starts as a ball round the joint, the same from wherever the arm points, so the arm has
+	# its shoulder with it when it comes off.
+	var rings: Array[BodyShape.Ring] = []
+	for a: float in [-1.35, -1.05, -0.7, -0.35, 0.0]:
+		rings.append(BodyShape.Ring.new(up, Vector3(0, sin(a) * SHOULDER, 0), r.call(cos(a) * SHOULDER, cos(a) * SHOULDER), colour))
+	rings.append_array([
 		BodyShape.Ring.new(up, Vector3(0, 0.055, 0), r.call(0.0565, 0.058), colour).folded(folds * 0.4),
 		BodyShape.Ring.new(up, Vector3(0, 0.1, 0), r.call(0.057, 0.059), colour).folded(folds * 0.5),
 		BodyShape.Ring.new(up, Vector3(0, 0.15, 0), r.call(0.054, 0.056), colour).folded(folds * 0.6),
@@ -280,7 +288,7 @@ func sleeve(side: String, colour: Color, wide: float, folds: float, cuff := 0.29
 		BodyShape.Ring.new(up, Vector3(0, 0.298, 0), r.call(0.05, 0.051), colour).with(low, 0.45),
 		BodyShape.Ring.new(low, Vector3(0, 0.036, 0), r.call(0.0495, 0.051), colour).with(up, 0.18).folded(folds * 0.7),
 		BodyShape.Ring.new(low, Vector3(0, 0.07, 0), r.call(0.048, 0.05), colour).folded(folds),
-	]
+	] as Array[BodyShape.Ring])
 	var y := 0.11
 	while y < cuff - 0.03:
 		var t := y / FOREARM
@@ -303,9 +311,9 @@ func leg(side: String, colour: Color, wide: float, folds: float, hem: float, ank
 	var w := func(a: float, b: float) -> Vector2: return Vector2(a, b) * wide
 	var rings: Array[BodyShape.Ring] = [
 		BodyShape.Ring.new(up, Vector3(out * -0.022, 0.075, 0), w.call(0.07, 0.085), colour).with("Hips", 0.8),
-		BodyShape.Ring.new(up, Vector3(out * -0.018, 0.03, 0.002), w.call(0.083, 0.1), colour).with("Hips", 0.55),
-		BodyShape.Ring.new(up, Vector3(out * -0.012, -0.02, 0.003), w.call(0.087, 0.103), colour).with("Hips", 0.28).folded(folds),
-		BodyShape.Ring.new(up, Vector3(out * -0.006, -0.065, 0.002), w.call(0.087, 0.101), colour).with("Hips", 0.08).folded(folds),
+		BodyShape.Ring.new(up, Vector3(out * -0.018, 0.03, 0.002), w.call(0.077, 0.096), colour).with("Hips", 0.55),
+		BodyShape.Ring.new(up, Vector3(out * -0.014, -0.02, 0.003), w.call(0.083, 0.1), colour).with("Hips", 0.28),
+		BodyShape.Ring.new(up, Vector3(out * -0.006, -0.065, 0.002), w.call(0.085, 0.099), colour).with("Hips", 0.08).folded(folds * 0.4),
 		BodyShape.Ring.new(up, Vector3(0, -0.12, 0), w.call(0.084, 0.095), colour).folded(folds * 0.6),
 		BodyShape.Ring.new(up, Vector3(0, -0.18, -0.002), w.call(0.08, 0.089), colour).folded(folds * 0.5),
 		BodyShape.Ring.new(up, Vector3(0, -0.24, -0.003), w.call(0.075, 0.082), colour).folded(folds * 0.5),
@@ -331,24 +339,26 @@ func leg(side: String, colour: Color, wide: float, folds: float, hem: float, ank
 ## A shoe, or a boot when `shaft` (metres it reaches up the shin over the ankle) is high.
 func shoe(side: String, colour: Color, sole: Color, shaft: float, laces: Color) -> void:
 	var low := "LowerLeg_" + side
-	var floor_y := -SHIN
+	var sole_bone := "Foot_" + side
+	var floor_y := ANKLE - SHIN
 	var foot: Array[BodyShape.Ring] = []
 	for step: Array in [
 		[0.074, 0.036, 0.022, 0.02], [0.066, 0.042, 0.034, 0.034], [0.045, 0.047, 0.04, 0.043], [0.01, 0.05, 0.041, 0.047],
 		[-0.03, 0.048, 0.041, 0.045], [-0.07, 0.041, 0.044, 0.036], [-0.105, 0.035, 0.0465, 0.029], [-0.14, 0.031, 0.044, 0.024],
 		[-0.165, 0.028, 0.035, 0.019], [-0.177, 0.024, 0.02, 0.011],
 	]:
-		foot.append(BodyShape.Ring.new(low, Vector3(0, floor_y + 0.014 + float(step[1]) * 0.86, step[0]), Vector2(step[2], step[3]), colour).boxy(2.5))
+		foot.append(BodyShape.Ring.new(sole_bone, Vector3(0, floor_y + 0.014 + float(step[1]) * 0.86, step[0]), Vector2(step[2], step[3]), colour).boxy(2.5))
 	shape.sweep(foot, 16, Vector3.RIGHT)
 	var under: Array[BodyShape.Ring] = []
 	for step: Array in [[0.08, 0.026], [0.07, 0.037], [0.04, 0.043], [-0.01, 0.042], [-0.06, 0.045], [-0.105, 0.0495], [-0.145, 0.046], [-0.172, 0.036], [-0.185, 0.02]]:
-		under.append(BodyShape.Ring.new(low, Vector3(0, floor_y + 0.0125, step[0]), Vector2(step[1], 0.0125), sole).boxy(5.0))
+		under.append(BodyShape.Ring.new(sole_bone, Vector3(0, floor_y + 0.0125, step[0]), Vector2(step[1], 0.0125), sole).boxy(5.0))
 	shape.sweep(under, 12, Vector3.RIGHT)
-	var top := floor_y + 0.085 + shaft
+	var top := -SHIN + 0.085 + shaft
 	var ankle: Array[BodyShape.Ring] = [
-		BodyShape.Ring.new(low, Vector3(0, floor_y + 0.045, 0.012), Vector2(0.039, 0.05), colour),
-		BodyShape.Ring.new(low, Vector3(0, floor_y + 0.075, 0.01), Vector2(0.04, 0.05), colour),
-		BodyShape.Ring.new(low, Vector3(0, lerpf(floor_y + 0.075, top, 0.55), 0.006), Vector2(0.043, 0.049), colour).folded(0.002),
+		BodyShape.Ring.new(sole_bone, Vector3(0, floor_y + 0.04, 0.014), Vector2(0.039, 0.05), colour),
+		BodyShape.Ring.new(sole_bone, Vector3(0, floor_y + 0.066, 0.012), Vector2(0.041, 0.051), colour).with(low, 0.25),
+		BodyShape.Ring.new(low, Vector3(0, -ANKLE + 0.012, 0.008), Vector2(0.042, 0.05), colour).with(sole_bone, 0.35),
+		BodyShape.Ring.new(low, Vector3(0, lerpf(-ANKLE + 0.012, top, 0.5), 0.006), Vector2(0.044, 0.049), colour).folded(0.002),
 		BodyShape.Ring.new(low, Vector3(0, top - 0.012, 0.004), Vector2(0.046, 0.051), colour),
 		BodyShape.Ring.new(low, Vector3(0, top - 0.01, 0.004), Vector2(0.0485, 0.0535), colour.darkened(0.15)),
 		BodyShape.Ring.new(low, Vector3(0, top, 0.004), Vector2(0.048, 0.053), colour.darkened(0.15)),
@@ -356,8 +366,8 @@ func shoe(side: String, colour: Color, sole: Color, shaft: float, laces: Color) 
 	shape.sweep(ankle, 16)
 	for i in 4:
 		var z := -0.036 - i * 0.02
-		var y := floor_y + 0.0925 - i * 0.0085 - 0.0
-		shape.strand(low, PackedVector3Array([Vector3(-0.022, y - 0.007, z), Vector3(0, y, z), Vector3(0.022, y - 0.007, z)]), [Vector2(0.0028, 0.0028)], laces, Vector3.FORWARD, 6)
+		var y := floor_y + 0.0925 - i * 0.0085
+		shape.strand(sole_bone, PackedVector3Array([Vector3(-0.022, y - 0.007, z), Vector3(0, y, z), Vector3(0.022, y - 0.007, z)]), [Vector2(0.0028, 0.0028)], laces, Vector3.FORWARD, 6)
 
 
 # --- Trunk -------------------------------------------------------------------------------
@@ -376,8 +386,9 @@ func seat(colour: Color, wide: float, folds: float) -> void:
 
 
 ## What is worn on the trunk, from `hem` (metres from the Hips bone) over the shoulders to the
-## base of the neck. `chest` and `waist` widen it there; `quilt` is how far padded rows bulge.
-func trunk(colour: Color, chest: float, waist: float, folds: float, hem: float, quilt := 0.0) -> void:
+## base of the neck. `chest` and `waist` widen it there; `quilt` is how far padded rows bulge,
+## `sleeves` the colour of the shoulders when they are not the trunk's.
+func trunk(colour: Color, chest: float, waist: float, folds: float, hem: float, quilt := 0.0, sleeves := Color.TRANSPARENT) -> void:
 	var rings: Array[BodyShape.Ring] = [
 		BodyShape.Ring.new("Hips", Vector3(0, hem, 0), Vector2(0.163, 0.109) * waist, colour.darkened(0.12)).boxy(2.5),
 		BodyShape.Ring.new("Hips", Vector3(0, hem + 0.018, 0), Vector2(0.165, 0.111) * waist, colour.darkened(0.12)).boxy(2.5),
@@ -408,13 +419,23 @@ func trunk(colour: Color, chest: float, waist: float, folds: float, hem: float, 
 	_worn = rings.duplicate()
 	rings.push_front(BodyShape.Ring.new("Hips", Vector3(0, hem + 0.004, 0), Vector2(0.15, 0.098) * waist, colour.darkened(0.45)).boxy(2.5))
 	shape.sweep(rings, 28)
-	# The shoulders themselves, so a raised arm grows out of the trunk.
-	for side: float in [-1.0, 1.0]:
-		var yoke: Array[BodyShape.Ring] = []
-		for k in 7:
-			var a := lerpf(-PI / 2.0 + 0.15, PI / 2.0 - 0.15, k / 6.0)
-			yoke.append(BodyShape.Ring.new("Chest", Vector3(side * (0.162 + 0.064 * sin(a)), 0.149 - 0.006 * sin(a), 0.0), Vector2(0.058, 0.054) * sqrt(cos(a)) * lerpf(1.0, chest, 0.5), colour).with("Shoulders", 0.3 + 0.2 * sin(a)))
-		shape.sweep(yoke, 14, Vector3.BACK)
+	_shoulders(colour if sleeves == Color.TRANSPARENT else sleeves, lerpf(1.0, chest, 0.4))
+
+
+## The shoulders grow out of the trunk and end in a ball round the joint, which the sleeve comes
+## out of whichever way the arm points.
+func _shoulders(colour: Color, wide: float) -> void:
+	var into_chest := shape.rest("Chest").affine_inverse()
+	for side: String in ["L", "R"]:
+		var joint := into_chest * shape.rest("UpperArm_" + side).origin
+		var out := signf(joint.x)
+		var inside := Vector3(out * 0.06, 0.11, 0.0)
+		var rings: Array[BodyShape.Ring] = []
+		for step: Vector3 in [Vector3(0.0, 0.056, 0.0), Vector3(0.25, 0.07, 0.0), Vector3(0.5, 0.068, 0.2), Vector3(0.75, 0.062, 0.55), Vector3(1.0, SHOULDER, 0.9)]:
+			rings.append(BodyShape.Ring.new("Chest", inside.lerp(joint + Vector3.DOWN * 0.004, step.x), Vector2(step.y, step.y * 0.97) * wide, colour).with("Shoulders", step.z))
+		for a: float in [0.35, 0.7, 1.05, 1.35]:
+			rings.append(BodyShape.Ring.new("Chest", joint + Vector3(out * sin(a) * SHOULDER, -0.004, 0.0), Vector2.ONE * SHOULDER * cos(a) * wide, colour).with("Shoulders", 0.9))
+		shape.sweep(rings, 18, Vector3.BACK)
 
 
 ## The same rings closer together, bulging in rows between the seams.
@@ -450,7 +471,7 @@ func _worn_at(height: float) -> BodyShape.Ring:
 			var near := _worn[k] if t > 0.5 else _worn[k - 1]
 			var at := a.lerp(b, t)
 			at.y = height
-			return BodyShape.Ring.new(near.bone, shape.rest(near.bone).affine_inverse() * at, _worn[k - 1].half.lerp(_worn[k].half, t), near.colour).boxy(near.square).with(near.other, near.share)
+			return BodyShape.Ring.new(near.bone, shape.rest(near.bone).affine_inverse() * at, _worn[k - 1].half.lerp(_worn[k].half, t), near.colour).boxy(near.square).with(near.other, near.share).folded(maxf(_worn[k - 1].folds, _worn[k].folds))
 	return _worn[-1]
 
 
@@ -473,8 +494,12 @@ func strap(x: float, half: float, front: float, back: float, colour: Color, thic
 		rings.append(_laid(x, lerpf(front, TOP, k / float(STEPS)), Vector2(half, thick), colour, false))
 	var before := rings[-1].at
 	var over := _laid(x, TOP, Vector2(half, thick), colour, true)
-	for t: float in [0.25, 0.5, 0.75]:
-		rings.append(BodyShape.Ring.new("Chest", before.lerp(over.at, t) + Vector3.UP * 0.036 * sin(t * PI), Vector2(half, thick), colour).boxy(4.0))
+	var ridge := TOP
+	while ridge < 1.53 and _worn_at(ridge).half.x > absf(x) + half * 0.5:
+		ridge += 0.004
+	var rise := ridge - TOP + thick
+	for t: float in [0.12, 0.3, 0.5, 0.7, 0.88]:
+		rings.append(BodyShape.Ring.new("Chest", before.lerp(over.at, t) + Vector3.UP * rise * sqrt(sin(t * PI)), Vector2(half, thick), colour).boxy(4.0))
 	for k in STEPS + 1:
 		rings.append(_laid(x, lerpf(TOP, back, k / float(STEPS)), Vector2(half, thick), colour, true))
 	shape.sweep(rings, 8, Vector3.RIGHT)
@@ -485,7 +510,8 @@ func hoop(height: float, high: float, colour: Color, out := 0.004) -> void:
 	var rings: Array[BodyShape.Ring] = []
 	for step: Vector2 in [Vector2(-0.5, 0.2), Vector2(-0.45, 1.0), Vector2(0.45, 1.0), Vector2(0.5, 0.2)]:
 		var ring := _worn_at(height + high * step.x)
-		ring.half += Vector2.ONE * out * step.y
+		ring.half += Vector2.ONE * (out * step.y + ring.folds)
+		ring.folds = 0.0
 		ring.colour = colour
 		rings.append(ring)
 	shape.sweep(rings, 28)
@@ -494,7 +520,8 @@ func hoop(height: float, high: float, colour: Color, out := 0.004) -> void:
 func _laid(x: float, height: float, half: Vector2, colour: Color, behind: bool) -> BodyShape.Ring:
 	var ring := _worn_at(height)
 	var part := 1.0 - pow(minf(absf(x) / ring.half.x, 0.98), ring.square)
-	var out := ring.half.y * pow(part, 1.0 / ring.square) + half.y * 0.5
+	# Over the ridges of the folds, not through them.
+	var out := ring.half.y * pow(part, 1.0 / ring.square) + ring.folds + half.y * 0.5
 	var at := ring.at + Vector3(x, 0.0, out if behind else -out)
 	return BodyShape.Ring.new(ring.bone, at, half, colour).boxy(4.0).with(ring.other, ring.share)
 

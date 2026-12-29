@@ -57,6 +57,8 @@ const SLUNG := Vector3(-1.2, 0.35, 0.0)
 ## the leg's swing the arm takes, and how far ahead a runner's hands are carried (radians).
 const SHOULDER_OUT := 0.2
 const HANG_OUT := 0.05
+## How far the shoulders sink with nothing in the hands: the rest pose holds a rifle up.
+const RELAXED_DROP := 0.035
 const HANG_REACH := 0.585
 const RUN_REACH := 0.4
 const ARM_SWING := 0.75
@@ -260,8 +262,8 @@ func _straighten_legs(speed: float) -> void:
 	_crawl_legs.set(&"amount", _crawl * (CRAWL_STRAIGHT - CRAWL_KICK * minf(speed, 1.0)))
 
 
-## Hides the limbs that are off, with a stump over each cut. Every part of the body is weighted
-## to one bone, and no clip scales bones, so shrinking the bone hides exactly that part.
+## Hides the limbs that are off, with a stump over each cut. No clip scales bones, so shrinking
+## one draws all it carries into the joint; what it shares with the next bone tapers to there.
 func _show_missing_limbs() -> void:
 	for limb: StringName in LIMB_BONES:
 		var off := limb in player.limits.missing
@@ -359,6 +361,8 @@ func _hang_hands() -> void:
 	var left := _skeleton.get_bone_pose_rotation(_skeleton.find_bone(&"UpperLeg_L")).get_euler().x
 	var right := _skeleton.get_bone_pose_rotation(_skeleton.find_bone(&"UpperLeg_R")).get_euler().x
 	var run := clampf(inverse_lerp(float(player.config["walk_speed"]), float(player.config["sprint_speed"]), player.horizontal_speed()), 0.0, 1.0)
+	var shoulders := _skeleton.find_bone(&"Shoulders")
+	_skeleton.set_bone_pose_position(shoulders, _skeleton.get_bone_rest(shoulders).origin + Vector3.DOWN * RELAXED_DROP * (1.0 - _crouch))
 	_hand_ik.set(&"targets", hanging_hands((left - right) / 2.0, run, _crouch))
 	_hand_ik.set(&"poles", COWER_POLES if _crouch > 0.5 else HANG_POLES)
 

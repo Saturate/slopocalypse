@@ -18,8 +18,8 @@ const LEAST_CONTRAST := 0.18
 const UNDER_BAND := 0.066
 const HI_VIS := Color(0.93, 0.42, 0.1)
 
-## Look number -> [body mesh, arms mesh]. Kept for the run: looks are few and shared.
-static var _made: Dictionary[int, Array] = {}
+## Look number -> its body mesh and arms mesh. Kept for the run: looks are few and shared.
+static var _made: Dictionary[int, BodyMeshJob] = {}
 static var _material: StandardMaterial3D
 
 var _parts: BodyParts
@@ -47,14 +47,23 @@ static func height_of(number: int, wardrobe: Dictionary) -> float:
 	return float(describe(posmod(number, maxi(1, int(wardrobe.get("looks", 1.0)))), wardrobe)["height"])
 
 
-static func meshes(skeleton: Skeleton3D, look: int, wardrobe: Dictionary) -> Array:
+static func meshes(skeleton: Skeleton3D, look: int, wardrobe: Dictionary) -> Array[ArrayMesh]:
+	var prof := Prof.start()
+	var made := job(skeleton, look, wardrobe).meshes()
+	Prof.stop(&"enemies/civilian_clothes", prof)
+	return made
+
+
+## Look `look` being drawn, started now if nobody has asked for it.
+static func job(skeleton: Skeleton3D, look: int, wardrobe: Dictionary) -> BodyMeshJob:
 	if not _made.has(look):
-		var prof := Prof.start()
 		var tailor := CivilianClothes.new()
 		tailor._parts = BodyParts.on(skeleton)
 		tailor._shape = tailor._parts.shape
-		_made[look] = tailor._make(describe(look, wardrobe))
-		Prof.stop(&"enemies/civilian_clothes", prof)
+		var wanted := describe(look, wardrobe)
+		var cloth := material()
+		# A lambda, as it keeps the tailor: a bound method would not.
+		_made[look] = BodyMeshJob.start(func() -> Array[ImporterMesh]: return tailor._make(wanted, cloth))
 	return _made[look]
 
 
@@ -106,16 +115,16 @@ static func material() -> StandardMaterial3D:
 	return _material
 
 
-func _make(look: Dictionary) -> Array:
+func _make(look: Dictionary, cloth: Material) -> Array[ImporterMesh]:
 	_legs(look)
 	_torso(look)
 	_head(look)
 	if look["bag"]:
 		_bag(look)
-	var body := _shape.mesh(material())
+	var body := _shape.mesh(cloth)
 	_shape.clear()
 	_arms(look)
-	return [body, _shape.mesh(material())]
+	return [body, _shape.mesh(cloth)]
 
 
 func _legs(look: Dictionary) -> void:
@@ -176,9 +185,8 @@ func _torso(look: Dictionary) -> void:
 			_parts.collar(coat.darkened(0.08), Vector2(0.082, 0.078), 0.2, 0.275)
 			_parts.strip(PackedVector2Array([Vector2(0, 1.02), Vector2(0, 1.12), Vector2(0, 1.22), Vector2(0, 1.32), Vector2(0, 1.42), Vector2(0, 1.5)]), [0.007], DARK, 0.016)
 		Top.WORKER:
-			_parts.trunk(HI_VIS, g * 1.06, g * 1.08, 0.005, 0.0)
+			_parts.trunk(HI_VIS, g * 1.06, g * 1.08, 0.005, 0.0, 0.0, coat)
 			_parts.collar(coat, Vector2(0.069, 0.066), 0.205, 0.255)
-			_parts.strip(PackedVector2Array([Vector2(0, 1.36), Vector2(0, 1.42), Vector2(0, 1.5)]), [0.004, 0.022, 0.046], shirt)
 			for height: float in [1.11, 1.25]:
 				_parts.hoop(height, 0.045, REFLECTIVE)
 			for x: float in [-0.108, 0.108]:

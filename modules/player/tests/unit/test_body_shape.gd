@@ -44,6 +44,15 @@ func test_a_body_is_as_tall_as_its_hitbox_and_stands_on_the_ground() -> void:
 	assert_float(box.size.x).is_less(STOOD.size.x)
 
 
+func test_nobody_can_look_into_a_head_from_above() -> void:
+	var parts := BodyParts.on(_skeleton)
+	parts.head(Color.WHITE, Color.BLACK, 1)
+	assert_int(_open_edges(parts.shape.mesh(null).get_surface_arrays(0), 1.6)).is_equal(0)
+	parts.shape.clear()
+	parts.shell(Color.BLACK, 0.01, 0.0)
+	assert_int(_open_edges(parts.shape.mesh(null).get_surface_arrays(0), 1.8)).is_equal(0)
+
+
 func test_a_far_body_has_a_fraction_of_the_triangles() -> void:
 	var all := 0
 	for part in PARTS:
@@ -57,6 +66,22 @@ func test_a_far_body_has_a_fraction_of_the_triangles() -> void:
 		print("%s: %d triangles, %d points, steps %s" % [part, full, surface["vertex_count"], steps.map(func(s: Dictionary) -> int: return (s["index_data"] as PackedByteArray).size() / bytes_each / 3)])
 		assert_int(fewest).override_failure_message("%s: %d of %d left far off" % [part, fewest, full]).is_less(full / 3)
 	assert_int(all).is_less(MOST_TRIANGLES)
+
+
+## Edges with a face on one side only, both ends higher than `above`; points in the same place
+## count as one.
+func _open_edges(arrays: Array, above: float) -> int:
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var faces := {}
+	for t in range(0, indices.size(), 3):
+		for k in 3:
+			var a := verts[indices[t + k]].snappedf(0.0001)
+			var b := verts[indices[t + (k + 1) % 3]].snappedf(0.0001)
+			if a.y > above and b.y > above and a != b:
+				var edge := [a, b] if a < b else [b, a]
+				faces[edge] = int(faces.get(edge, 0)) + 1
+	return faces.values().count(1)
 
 
 func _mesh(part: String) -> Mesh:

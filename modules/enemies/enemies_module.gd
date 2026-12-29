@@ -104,7 +104,9 @@ func _on_world_ready(payload: Dictionary) -> void:
 		var looks := BodyWardrobe.new()
 		looks.name = "BodyWardrobe"
 		looks.wardrobe = (config.get("civilians", {}) as Dictionary).get("wardrobe", {})
-		looks.tints = _factions().call(&"tints") if _factions() != null else [config["uniform_tint"]]
+		looks.tints = [config["uniform_tint"]]
+		if _factions() != null:
+			looks.tints.append_array(_factions().call(&"tints"))
 		add_child(looks)
 	if multiplayer.is_server():
 		_next_squad_in = float(config["first_spawn_seconds"])

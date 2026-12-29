@@ -10,17 +10,17 @@ const LIMBS := {
 	"upper_arm_R": ["UpperArm_R", ["UpperArm_R", "LowerArm_R", "Hand_R"]],
 	"forearm_L": ["LowerArm_L", ["LowerArm_L", "Hand_L"]],
 	"forearm_R": ["LowerArm_R", ["LowerArm_R", "Hand_R"]],
-	"thigh_L": ["UpperLeg_L", ["UpperLeg_L", "LowerLeg_L"]],
-	"thigh_R": ["UpperLeg_R", ["UpperLeg_R", "LowerLeg_R"]],
-	"shin_L": ["LowerLeg_L", ["LowerLeg_L"]],
-	"shin_R": ["LowerLeg_R", ["LowerLeg_R"]],
+	"thigh_L": ["UpperLeg_L", ["UpperLeg_L", "LowerLeg_L", "Foot_L"]],
+	"thigh_R": ["UpperLeg_R", ["UpperLeg_R", "LowerLeg_R", "Foot_R"]],
+	"shin_L": ["LowerLeg_L", ["LowerLeg_L", "Foot_L"]],
+	"shin_R": ["LowerLeg_R", ["LowerLeg_R", "Foot_R"]],
 	"head": ["Head", ["Head"]],
 }
 ## What a shot on a bone cuts: at the joint above where it hit.
 const SHOT_LIMB := {
 	"UpperArm_L": "upper_arm_L", "UpperArm_R": "upper_arm_R",
 	"LowerArm_L": "forearm_L", "LowerArm_R": "forearm_R", "Hand_L": "forearm_L", "Hand_R": "forearm_R",
-	"UpperLeg_L": "thigh_L", "UpperLeg_R": "thigh_R", "LowerLeg_L": "shin_L", "LowerLeg_R": "shin_R",
+	"UpperLeg_L": "thigh_L", "UpperLeg_R": "thigh_R", "LowerLeg_L": "shin_L", "LowerLeg_R": "shin_R", "Foot_L": "shin_L", "Foot_R": "shin_R",
 	"Head": "head",
 }
 ## What a blast can take: whole limbs and the head.

@@ -62,6 +62,12 @@ const FOREARM := 0.31
 ## is about 25 pixels tall at 30 m; this is the smallest band whose colour still shows there
 ## by day (2 to 3 pixels in a blind review of the armbands capture), so slimmer loses it.
 ## Starts clear of the shoulder cap so the two do not merge into one block.
+## How far an ankle bends, degrees.
+const TOES_DOWN := -30.0
+const TOES_UP := 48.0
+## How far the ball of the foot is ahead of the ankle, and the heel behind it.
+const BALL := 0.13
+const HEEL := 0.07
 const BAND_FROM := 0.08
 const BAND_TO := 0.23
 const BAND_WIDTH := 0.14
@@ -146,6 +152,7 @@ func _build_bones() -> void:
 	for side in [["L", -1.0], ["R", 1.0]]:
 		_bone("UpperLeg_" + side[0], "Hips", _at(Vector3(side[1] * 0.1, -HIP_JOINT, 0)))
 		_bone("LowerLeg_" + side[0], "UpperLeg_" + side[0], _at(Vector3(0, -THIGH, 0)))
+		_bone("Foot_" + side[0], "LowerLeg_" + side[0], _at(Vector3(0, -BodyParts.ANKLE, 0)))
 
 
 func _build_mesh() -> void:
@@ -153,7 +160,7 @@ func _build_mesh() -> void:
 	var shape := parts.shape
 	parts.seat(TROUSERS, 1.0, 0.003)
 	parts.trunk(SHIRT, 1.0, 1.0, 0.007, 0.035)
-	parts.collar(SHIRT.darkened(0.1), Vector2(0.063, 0.061), 0.21, 0.247)
+	parts.collar(SHIRT.darkened(0.1), Vector2(0.067, 0.064), 0.195, 0.248)
 	parts.neck(SKIN)
 	_kit(parts)
 	parts.head(SKIN, HAIR, FACE)
@@ -171,18 +178,17 @@ func _build_mesh() -> void:
 		shape.ball("LowerLeg_" + side, Vector3(0.05, 0.068, 0.028), Vector3(0, 0.0, -0.058), PAD, 14, 8)
 		shape.ball("LowerLeg_" + side, Vector3(0.03, 0.046, 0.022), Vector3(0, 0.0, -0.072), PAD.lightened(0.06), 12, 6)
 		parts.band("LowerLeg_" + side, STRAP, Vector2(0.064, 0.07), -0.045, 0.02, 2.0, 18)
-	var body := shape.mesh(_material())
+	var body := shape.mesh(_material()).get_mesh()
 
 	# The arms are their own mesh: in first person the player sees their own arms holding
 	# the rifle while the rest of the body only casts a shadow.
 	shape.clear()
 	for side: String in ["R", "L"]:
 		parts.sleeve(side, SHIRT, 1.0, 0.006)
-		shape.pad("UpperArm_" + side, Vector3(0.022, 0.05, 0.075), 0.008, Vector3(0.052 if side == "R" else -0.052, 0.265, 0.0), SHIRT.darkened(0.1))
 	# The right hand closes round the pistol grip, the left lies under the handguard.
 	parts.hand("R", BodyParts.bare(GLOVE), Vector3.LEFT, Vector3.BACK, 0.85, 0.022)
 	parts.hand("L", BodyParts.bare(GLOVE), Vector3.BACK, Vector3.LEFT, 0.6, 0.02)
-	var arms := shape.mesh(_material())
+	var arms := shape.mesh(_material()).get_mesh()
 
 	# The armband is its own mesh so a uniform's tint leaves it alone, and each body colours
 	# it by side (Armband).
@@ -194,7 +200,7 @@ func _build_mesh() -> void:
 			BodyShape.Ring.new("UpperArm_" + side, Vector3(0, BAND_TO - 0.004, 0), Vector2.ONE * BAND_WIDTH / 2.0, Color.WHITE),
 			BodyShape.Ring.new("UpperArm_" + side, Vector3(0, BAND_TO, 0), Vector2.ONE * (BAND_WIDTH / 2.0 - 0.005), Color.WHITE),
 		] as Array[BodyShape.Ring], 18)
-	var band := shape.mesh(_material())
+	var band := shape.mesh(_material()).get_mesh()
 
 	var skin := _skel.create_skin_from_rest_transforms()
 	for part: Array in [["Mesh", body], ["Arms", arms], ["Band", band]]:
@@ -263,7 +269,9 @@ func _stride(p: float, swing: float, knee_stance: float, knee_swing: float, lean
 		# Front at q = 0, back at q = PI: stance first (knee nearly straight), then the swing
 		# forward with the knee folded to clear the ground.
 		pose["UpperLeg_" + side[0]] = Vector3(swing * cos(q), 0, 0)
-		pose["LowerLeg_" + side[0]] = Vector3(-(knee_stance + knee_swing * maxf(0.0, -sin(q))), 0, 0)
+		var lifted := maxf(0.0, -sin(q))
+		pose["LowerLeg_" + side[0]] = Vector3(-(knee_stance + knee_swing * lifted), 0, 0)
+		pose["Foot_" + side[0]] = Vector3(lerpf(_flat_foot(pose, side[0], 0.7), -6.0, lifted), 0, 0)
 	# Hips turn with the forward leg, the chest turns back against them.
 	var hips_twist := twist * cos(TAU * p)
 	pose["Hips"] = Vector3(0, -hips_twist, 0)
@@ -284,13 +292,16 @@ func _crouch_walk(p: float) -> Dictionary:
 	for side in [["L", 0.0], ["R", 0.5]]:
 		var q := TAU * (p + float(side[1]))
 		pose["UpperLeg_" + side[0]] = Vector3(58 + 20 * cos(q), 0, 0)
-		pose["LowerLeg_" + side[0]] = Vector3(-(95 + 25 * maxf(0.0, -sin(q))), 0, 0)
+		var lifted := maxf(0.0, -sin(q))
+		pose["LowerLeg_" + side[0]] = Vector3(-(95 + 25 * lifted), 0, 0)
+		pose["Foot_" + side[0]] = Vector3(_flat_foot(pose, side[0], 1.0 - 0.4 * lifted), 0, 0)
 	return pose
 
 
 func _slide(_p: float) -> Dictionary:
 	# Leading leg out straight, the other folded under, leaning back into the slide.
 	return {"Spine": Vector3(28, 0, 0), "Chest": Vector3(8, 0, 0), "Head": Vector3(-30, 0, 0),
+		"Foot_L": Vector3(-12, 0, 0),
 		"UpperLeg_L": Vector3(70, 0, 0), "LowerLeg_L": Vector3(-5, 0, 0), "UpperLeg_R": Vector3(30, 0, 10), "LowerLeg_R": Vector3(-125, 0, 0)}
 
 
@@ -309,6 +320,7 @@ func _climb(p: float) -> Dictionary:
 func _fall(_p: float) -> Dictionary:
 	# Knees pulled up, feet off the ground: in the air, not mid-stride.
 	return {"Spine": Vector3(-10, 0, 0), "Head": Vector3(10, 0, 0), "airborne": true,
+		"Foot_L": Vector3(-18, 0, 0), "Foot_R": Vector3(-25, 0, 0),
 		"UpperLeg_L": Vector3(118, 0, -8), "LowerLeg_L": Vector3(-115, 0, 0), "UpperLeg_R": Vector3(95, 0, 8), "LowerLeg_R": Vector3(-100, 0, 0)}
 
 
@@ -318,7 +330,7 @@ func _clip(length: float, pose: Callable, loop: bool) -> Animation:
 	var anim := Animation.new()
 	anim.length = length
 	anim.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
-	var bones := ["Hips", "Spine", "Chest", "Shoulders", "Head", "UpperLeg_L", "LowerLeg_L", "UpperLeg_R", "LowerLeg_R"]
+	var bones := ["Hips", "Spine", "Chest", "Shoulders", "Head", "UpperLeg_L", "LowerLeg_L", "Foot_L", "UpperLeg_R", "LowerLeg_R", "Foot_R"]
 	var rot_tracks := {}
 	for bone: String in bones:
 		var t := anim.add_track(Animation.TYPE_ROTATION_3D)
@@ -333,6 +345,9 @@ func _clip(length: float, pose: Callable, loop: bool) -> Animation:
 		var at: Dictionary = pose.call(fmod(p, 1.0))
 		# Shoulders undo the torso's pitch so the rifle stays level (on the aim) whatever
 		# the legs and back do, then tip by the clip's carry angle.
+		for side: String in ["L", "R"]:
+			if not at.has("Foot_" + side):
+				at["Foot_" + side] = Vector3(_flat_foot(at, side, 1.0), 0, 0)
 		var torso := (at.get("Spine", Vector3.ZERO) as Vector3).x + (at.get("Chest", Vector3.ZERO) as Vector3).x
 		at["Shoulders"] = Vector3(-torso + float(at.get("carry", 0.0)), 0, 0)
 		for bone: String in bones:
@@ -345,13 +360,21 @@ func _clip(length: float, pose: Callable, loop: bool) -> Animation:
 	return anim
 
 
+## The ankle's pitch that lays the foot flat, or `share` of the way there, as far as one bends.
+func _flat_foot(pose: Dictionary, side: String, share: float) -> float:
+	var shin := (pose.get("UpperLeg_" + side, Vector3.ZERO) as Vector3).x + (pose.get("LowerLeg_" + side, Vector3.ZERO) as Vector3).x
+	return clampf(-shin * share, TOES_DOWN, TOES_UP)
+
+
 ## Hips height that puts the lower boot sole on the ground for this pose.
 func _grounded_hips(pose: Dictionary) -> float:
 	var drop := 0.0
 	for side in ["L", "R"]:
 		var thigh := deg_to_rad((pose.get("UpperLeg_" + side, Vector3.ZERO) as Vector3).x)
-		var knee := deg_to_rad((pose.get("LowerLeg_" + side, Vector3.ZERO) as Vector3).x)
-		drop = maxf(drop, HIP_JOINT + THIGH * cos(thigh) + SHIN * cos(thigh + knee))
+		var shin := thigh + deg_to_rad((pose.get("LowerLeg_" + side, Vector3.ZERO) as Vector3).x)
+		var foot := shin + deg_to_rad((pose.get("Foot_" + side, Vector3.ZERO) as Vector3).x)
+		var under := (SHIN - BodyParts.ANKLE) * cos(foot) + maxf(-BALL * sin(foot), HEEL * sin(foot))
+		drop = maxf(drop, HIP_JOINT + THIGH * cos(thigh) + BodyParts.ANKLE * cos(shin) + under)
 	return drop
 
 
