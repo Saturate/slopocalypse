@@ -31,6 +31,8 @@ func test_houses_stand_in_every_wall_and_roof() -> void:
 			_stands({"walls": float(walls), "roof": float(roof), "seed": 3.0, "interior": 1.0})
 
 
+## Rooms, not "Furnished": furniture built into the model is only for the asset library, and
+## wall cupboards there do drop. The city's furniture is separate objects.
 func test_houses_stand_with_everything_that_hangs_on_them() -> void:
 	for balconies in VoxApartment.BALCONIES.size():
 		_stands({"walls": float(balconies), "balconies": float(balconies), "stairwells": 2.0, "elevators": 2.0, "basement": 1.0, "floors": 5.0, "interior": 1.0})

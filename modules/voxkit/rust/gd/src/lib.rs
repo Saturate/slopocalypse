@@ -419,7 +419,8 @@ impl VoxelModel {
     }
 
     /// What `support_start` found, once: `falls` and `strained`, pieces heaviest first, each
-    /// `{edits, box, centre, kilos}` in the model's space; `edits` take it out;
+    /// `{edits, box, centre, kilos, drop}` in the model's space; `edits` take it out, `drop` is
+    /// how many metres it falls before it lands;
     /// and `unfinished`, true when it was too much to work out and nothing falls. Empty while
     /// it is still working.
     #[func]
@@ -788,6 +789,28 @@ impl VoxelModel {
     #[func]
     fn mesh_drop(id: i64) {
         meshers::drop_job(id);
+    }
+
+    /// What `bytes` (a fall's `edits`) are about to take out, as a model of its own: {model,
+    /// offset} with where its origin sits in this one's space. Empty when they take nothing.
+    #[func]
+    fn copy_of_cut(&self, bytes: PackedByteArray) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        let lifted = self.grid.as_ref().and_then(|grid| {
+            let edits = voxkit_core::edits::Edit::decode_all(bytes.as_slice()).ok()?;
+            voxkit_core::falls::lift(grid, &edits)
+        });
+        if let Some((copy, at)) = lifted {
+            let model = Gd::from_init_fn(|base| VoxelModel {
+                standing: Default::default(),
+                base,
+                grid: Some(copy),
+                jitter_scale: self.jitter_scale,
+            });
+            out.set("model", &model);
+            out.set("offset", Vector3::new(at[0], at[1], at[2]));
+        }
+        out
     }
 
     /// A copy of the cells inside the box `min..max` (model space) as its own model:

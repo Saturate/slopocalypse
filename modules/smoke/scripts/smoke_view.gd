@@ -59,6 +59,7 @@ func _on_spawned(p: Dictionary) -> void:
 	# The trail reaches back to where it started, however far the plume gets.
 	var reach := maxf(v.r0, v.r1) * EDGE
 	cloud.custom_aabb = AABB(Vector3.ONE * -reach, Vector3.ONE * reach * 2.0).merge(AABB(-(v.centre_at(v.lifetime) - v.origin), Vector3.ZERO).grow(reach))
+	cloud.set_instance_shader_parameter(&"sooty", float((config["sources"] as Dictionary).get(v.source, {}).get("sooty", 1.0)))
 	cloud.set_instance_shader_parameter(&"turn", float(v.seed % 6283) / 1000.0)
 	var root := get_tree().current_scene if get_tree().current_scene != null else get_tree().root
 	root.add_child(cloud)

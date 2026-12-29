@@ -51,6 +51,99 @@ pub fn cut(grid: &Grid, piece: &Piece) -> Vec<Edit> {
     out
 }
 
+/// How many voxels each of `pieces` drops before half of what is under it is in the way, all of
+/// them gone together. Half, since a torn edge catches on something almost at once and the rest
+/// breaks past it.
+pub fn drops(grid: &Grid, pieces: &[Piece]) -> Vec<u32> {
+    let index = |[x, y, z]: [u32; 3]| grid.index(x as usize, y as usize, z as usize);
+    let mut falling = vec![false; grid.cells.len()];
+    for p in pieces.iter().flat_map(|p| p.cells()) {
+        falling[index(p)] = true;
+    }
+    pieces
+        .iter()
+        .map(|piece| {
+            let mut lowest = vec![u32::MAX; grid.nx * grid.nz];
+            for [x, y, z] in piece.cells() {
+                let low = &mut lowest[z as usize * grid.nx + x as usize];
+                *low = (*low).min(y);
+            }
+            let mut clear: Vec<u32> = lowest
+                .iter()
+                .enumerate()
+                .filter(|&(_, &low)| low != u32::MAX)
+                .map(|(i, &low)| {
+                    let (x, z) = ((i % grid.nx) as u32, (i / grid.nx) as u32);
+                    let stops = |y: &u32| {
+                        let i = index([x, *y, z]);
+                        !falling[i] && grid.cells[i] != EMPTY
+                    };
+                    low - (0..low).rev().find(stops).map_or(0, |y| y + 1)
+                })
+                .collect();
+            clear.sort_unstable();
+            clear.get(clear.len() / 2).copied().unwrap_or(0)
+        })
+        .collect()
+}
+
+/// What `edits` from `cut` are about to take out of `grid`, as a grid of its own, and where its
+/// origin sits in this one's space. None when they take nothing.
+pub fn lift(grid: &Grid, edits: &[Edit]) -> Option<(Grid, [f32; 3])> {
+    let mut gone = vec![false; grid.cells.len()];
+    let (mut lo, mut hi) = ([i64::MAX; 3], [i64::MIN; 3]);
+    let mut take = |p: [i64; 3]| {
+        if grid.get(p[0], p[1], p[2]) == EMPTY {
+            return;
+        }
+        gone[grid.index(p[0] as usize, p[1] as usize, p[2] as usize)] = true;
+        for a in 0..3 {
+            lo[a] = lo[a].min(p[a]);
+            hi[a] = hi[a].max(p[a]);
+        }
+    };
+    for e in edits {
+        match *e {
+            Edit::CutBox { lo, hi } => {
+                for y in lo[1]..hi[1] {
+                    for z in lo[2]..hi[2] {
+                        for x in lo[0]..hi[0] {
+                            take([x, y, z].map(i64::from));
+                        }
+                    }
+                }
+            }
+            Edit::CutBlock { at, mask } => {
+                let at = at.map(|v| u32::try_from(v).unwrap_or(0));
+                for bit in (0..64).filter(|b| mask >> b & 1 == 1) {
+                    take(place(at, bit));
+                }
+            }
+            _ => {}
+        }
+    }
+    if lo[0] > hi[0] {
+        return None;
+    }
+    let corner = grid.corner();
+    let metres = |p: [i64; 3], more: i64| -> [f32; 3] {
+        [0, 1, 2].map(|a| corner[a] + (p[a] + more) as f32 * grid.voxel)
+    };
+    let (mut out, at) = grid.copy_box(metres(lo, 0), metres(hi, 1));
+    let [x0, y0, z0] = lo.map(|v| v as usize);
+    for y in 0..out.ny {
+        for z in 0..out.nz {
+            for x in 0..out.nx {
+                if !gone[grid.index(x + x0, y + y0, z + z0)] {
+                    let i = out.index(x, y, z);
+                    out.cells[i] = EMPTY;
+                }
+            }
+        }
+    }
+    Some((out, at))
+}
+
 /// The filled voxels of the coarse cell at `at`, as a `Block` has them.
 fn standing(grid: &Grid, at: [u32; 3]) -> u64 {
     let mut mask = 0;
@@ -123,6 +216,50 @@ mod tests {
         for p in gone {
             assert_eq!(g.get(p[0].into(), p[1].into(), p[2].into()), EMPTY);
         }
+    }
+
+    fn slab(y: u32) -> Piece {
+        Piece {
+            blocks: vec![crate::support::Block {
+                at: [0, y, 0],
+                mask: 0xFFFF,
+            }],
+            voxels: 16,
+            grams: 0,
+            centre_mm: [0; 3],
+            lo: [0, y, 0],
+            hi: [4, y + 1, 4],
+        }
+    }
+
+    #[test]
+    fn pieces_drop_to_what_stays_and_not_onto_each_other() {
+        let mut g = Grid::new([0.4, 2.0, 0.4], 0.1);
+        let fill = || Op::Fill(Paint::solid(0x80_80_80));
+        g.fill_box([-0.2, 0.0, -0.2], [0.2, 0.2, 0.2], fill());
+        g.fill_box([-0.2, 0.8, -0.2], [0.2, 0.9, 0.2], fill());
+        g.fill_box([-0.2, 1.6, -0.2], [0.2, 1.7, 0.2], fill());
+        // One corner of the lower slab has something close under it.
+        g.fill_box([-0.2, 0.0, -0.2], [-0.1, 0.7, -0.1], fill());
+        assert_eq!(drops(&g, &[slab(8), slab(16)]), vec![6, 14]);
+        assert_eq!(drops(&g, &[slab(16)]), vec![7]);
+    }
+
+    #[test]
+    fn a_lifted_piece_is_what_the_cut_takes_and_where_it_was() {
+        let mut g = wall();
+        g.fill_box([-2.7, 0.0, -0.5], [2.7, 0.5, 0.5], Op::Carve);
+        let out = Structure::build(&g, &rules()).solve(100, 80);
+        let edits = cut(&g, &out.falls[0]);
+        let (part, at) = lift(&g, &edits).expect("it takes something");
+        assert_eq!(part.filled(), out.falls[0].cells().count());
+        let low = part.corner();
+        let c = g.corner();
+        for a in 0..3 {
+            let was = c[a] + out.falls[0].lo[a] as f32 * g.voxel;
+            assert!((low[a] + at[a] - was).abs() < 1e-3, "axis {a}");
+        }
+        assert!(lift(&g, &[]).is_none());
     }
 
     #[test]

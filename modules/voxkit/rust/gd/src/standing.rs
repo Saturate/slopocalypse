@@ -119,13 +119,15 @@ pub fn pieces(grid: &Grid, found: &[Piece]) -> Array<VarDictionary> {
     let metres = |p: [u32; 3]| at(p.map(|v| v as f32 * grid.voxel));
     found
         .iter()
-        .map(|p| {
+        .zip(falls::drops(grid, found))
+        .map(|(p, drop)| {
             let mut out = VarDictionary::new();
             let lo = metres(p.lo);
             out.set("edits", &encode_all(&falls::cut(grid, p)));
             out.set("box", Aabb::new(lo, metres(p.hi) - lo));
             out.set("centre", at(p.centre_mm.map(|v| v as f32 / 1000.0)));
             out.set("kilos", (p.grams / 1000) as f32);
+            out.set("drop", drop as f32 * grid.voxel);
             out
         })
         .collect()

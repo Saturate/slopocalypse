@@ -51,6 +51,17 @@
     "glass_share": 2.2,
     "soot_share": 1.5
   },
+  "collapse": {
+    "_comment": "Server: what blasts leave hanging comes down (docs/decisions/0036). strength: percent of what the materials bear before something falls. warns_at: the house groans when it would fall at this many percent. warning_seconds: from the groan to the fall. crush_damage: to whoever is under a part of crush_weight kilos a square metre that fell crush_drop metres; lighter or shorter falls do less. dust_weight: one cloud of dust for every this many kilos landing, up to most_dust a part.",
+    "strength": 100.0,
+    "warns_at": 80.0,
+    "warning_seconds": 1.4,
+    "crush_damage": 160.0,
+    "crush_weight": 300.0,
+    "crush_drop": 2.5,
+    "dust_weight": 6000.0,
+    "most_dust": 4.0
+  },
   "builds_per_frame": 2.0,
   "street_detail_distance": 50.0,
   "lit_windows": {

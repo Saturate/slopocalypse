@@ -19,23 +19,9 @@ City buildings take holes but nothing falls: a floor with no wall under it stays
 - **The warning.** The sum at 80 % of the strength runs first. If all weight arrives, so it does at 100 %, and that is the whole solve. If not, the full sum goes on from there, and what only fails at 80 % is `strained`: where to creak.
 - **An end to it.** One solve makes at most `Rules::passes` passes over the building, a count and not a time. Past that it says `unfinished` and nothing falls; the next solve goes on from there. Weight whose ways out lie farther and farther off costs a pass for each distance: 500 weak rungs between two rails take 499. Buildings needed 83 at most, 95 with a solid loft, so 400 is a safe limit.
 
-Limits the tests use, in kg per square metre. They belong in `data/materials.json` once the game reads them:
+The limits, in kg per square metre, are `bears` (down), `hangs` and `reaches` (sideways) in `modules/voxkit/data/materials.json`. The Rust tests use a copy of their own.
 
-| Material | Down | Hanging | Sideways |
-| --- | --- | --- | --- |
-| concrete | 400,000 | 20,000 | 7,000 |
-| brick, mortar | 160,000 | 500 | 1,250 |
-| plaster | 160,000 | 500 | 1,600 |
-| roof_tile (rafters counted in) | 160,000 | 5,000 | 9,000 |
-| wood | 40,000 | 10,000 | 1,400 |
-| painted_wood | 20,000 | 2,000 | 525 |
-| sheet_metal | 60,000 | 20,000 | 750 |
-| default | 60,000 | 4,000 | 4,000 |
-| furniture | 4,000 | 1,000 | 1,500 |
-| security_glass | 1,000 | 500 | 120 |
-| other glass, bulb | 1,000 | 500 | 100 |
-
-Sideways, divided by the density, is how far a material reaches out over nothing: wood 4 m, sheet metal and furniture 3 m, concrete 2.9 m, painted wood 1.5 m, glass 0.8 m, brick and plaster 0.7 m. That gap is why a front wall comes down and the floors behind it stay. Brick and plaster are set between two failures: much weaker, and one lost window pier drops the wall above it; much stronger, and a front with no ground floor hangs on. Brick from 1,150 to 1,300 with plaster from 1,500 to 1,700 passes both.
+Sideways, divided by the density, is how far a material reaches out over nothing: wood 4 m, sheet metal and furniture 3 m, concrete 2.9 m, painted wood 1.5 m, glass 0.8 m. Brick and plaster reach 2 m: much less, and one lost window pier drops the wall above it. Lath and plaster, what ceilings and inner walls are made of, reaches 12 m, since a ceiling is one voxel thick here and has its joists inside it.
 
 ## Alternatives
 
@@ -51,7 +37,8 @@ Sideways, divided by the density, is how far a material reaches out over nothing
 - There is no tipping: a tower on a thin foot at its edge stands while the foot isn't crushed. What falls can tip as a body.
 - A cut that thins a wall inside one coarse cell, without going through, isn't noticed.
 - Tears follow the coarse cells, so edges are straight in steps of 0.6 m until something roughens them.
-- Things of equal limits share nodes. A plaster-lined front wall and a plaster ceiling do, which lets the wall hang on more than its edge. Concrete under the floor avoids it.
-- A building of bare brick, which the generator never makes, still loses the strip of wall over one missing pier.
-- Buildings must be made so that they stand, and today's are not. Stairwell floors of brick on plaster fall untouched. The flats' floors, a voxel of wood on one of plaster, stand at 98 % of the strength with other floors mended, so they creak from the start. A loft filled with solid brick falls. Concrete stairwell floors, concrete for the voxel under the flats' wood, and a hollow loft with the cross walls carried up bring it to 61 %, or 77 % with no partitions.
-- Plaster ceilings a voxel thick hang by plaster's own limit, which holds for voxels up to 0.16 m at the 80 % share.
+- Buildings must be made so that they stand. City houses have cast landings, ceilings of lath, hollow lofts with the walls carried up from below, and chimneys on the stairwell's slab for that reason; `test_house_stands` and `test_city_stands` check every kind and the whole city. Furniture built into a model (only in the asset library) still drops its wall cupboards.
+
+## In the game
+
+The server asks a house after every blast, on a thread (`VoxelModel.support_start`, `CityCollapse`). What falls is sent as voxel edits, like the holes, so clients and late joiners get the same house without working anything out. It groans for `warning_seconds` first. Nothing is solid on its way down: whoever is where it lands is hurt once, by weight and height, and the chunks, dust and rubble are each client's own. What lands does not load or break what it lands on, and leaves no solid heap.

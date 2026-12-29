@@ -14,6 +14,8 @@ const SHAKE := &"blast"
 const DUST_CUBE := 0.5
 const CLOD := Vector3(0.22, 0.16, 0.2)
 const MOST_PIECES := 5000.0
+## Metres: however wide what comes down is, it shakes the view as a blast this big at most.
+const MOST_SHAKING := 5.0
 ## How far over a blast the look for ground under it starts, and the ring of dust runs over it.
 const GROUND_ABOVE := 0.5
 const WAVE_LIFT := 0.25
@@ -72,11 +74,13 @@ func _ready() -> void:
 	marks.config = config["scorch"]
 	add_child(marks)
 	EventBus.subscribe(&"explosion", _on_explosion)
+	EventBus.subscribe(&"city.part_landed", _on_part_landed)
 	EventBus.subscribe(&"weapons.thermal", _on_thermal)
 
 
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"explosion", _on_explosion)
+	EventBus.unsubscribe(&"city.part_landed", _on_part_landed)
 	EventBus.unsubscribe(&"weapons.thermal", _on_thermal)
 	BlastFire.thermal = false
 
@@ -105,6 +109,12 @@ func _add_fire(at: Vector3, radius: float) -> void:
 	fire.radius = radius
 	fire.position = at
 	_root().add_child(fire)
+
+
+## A part of a building coming down shakes the ground as a blast of its width would.
+func _on_part_landed(p: Dictionary) -> void:
+	var size: Vector3 = p.get("size", Vector3.ONE)
+	_shake(p["position"], minf(maxf(size.x, size.z) / 2.0, MOST_SHAKING))
 
 
 func _on_explosion(p: Dictionary) -> void:

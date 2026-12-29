@@ -19,6 +19,8 @@ const TORN_SHARE := 0.33
 const TRIES_PER_PIECE := 6
 ## Bodies looked at round a cut for some that need waking.
 const MOST_WOKEN := 128
+## Places in a part about to fall looked at for a bit to drop.
+const STRAIN_BITS := 60
 
 ## VoxApartment's parameters.
 var params: Dictionary = {}
@@ -124,6 +126,32 @@ func apply_edits(bytes: PackedByteArray, around: AABB, long_ago := false) -> boo
 			_throw_out(chunks, around)
 	Prof.stop(&"city/building_cut", t)
 	return good
+
+
+## Takes `parts` (CityCollapse's) out; on a screen they are seen coming down. `long_ago`: a
+## fall being caught up on.
+func fall(parts: Array, long_ago := false) -> bool:
+	var t := Prof.start()
+	var good := true
+	for part: Dictionary in parts:
+		var copy: Dictionary = model.copy_of_cut(part["edits"]) if _visual and not long_ago else {}
+		good = apply_edits(part["edits"], (part["box"] as AABB).grow(model.voxel_size()), true) and good
+		if not copy.is_empty():
+			for chunk in FallingPart.chunks_of(part, copy, pieces):
+				add_child(chunk)
+	Prof.stop(&"city/building_fell", t)
+	return good
+
+
+## Client: bits come loose over `box` as the house groans.
+func strain(box: AABB) -> void:
+	if pieces == null or not pieces.in_view(global_transform * box.get_center()):
+		return
+	for i in STRAIN_BITS:
+		var at := box.position + Vector3(randf(), randf(), randf()) * box.size
+		var colour := model.colour_at(at)
+		if colour.a > 0.0:
+			pieces.throw(str(VoxMaterials.at(model.material_at(at))["name"]), global_transform * at, Vector3.DOWN, colour)
 
 
 ## Client: some of what stands within `around`, to throw out if the cut takes it.

@@ -70,6 +70,8 @@ func _ready() -> void:
 	EventBus.subscribe(&"weapons.rocket_launched", _on_rocket_launched)
 	EventBus.subscribe(&"missions.surface_broke", _on_surface_broke)
 	EventBus.subscribe(&"missions.surface_landed", _on_surface_landed)
+	EventBus.subscribe(&"city.part_landed", _on_surface_landed)
+	EventBus.subscribe(&"city.building_strains", _on_building_strains)
 	EventBus.subscribe(&"suppression.near_miss", _on_near_miss)
 	var wind := AudioStreamPlayer.new()
 	wind.name = "Wind"
@@ -109,6 +111,8 @@ func _exit_tree() -> void:
 	EventBus.unsubscribe(&"weapons.rocket_launched", _on_rocket_launched)
 	EventBus.unsubscribe(&"missions.surface_broke", _on_surface_broke)
 	EventBus.unsubscribe(&"missions.surface_landed", _on_surface_landed)
+	EventBus.unsubscribe(&"city.part_landed", _on_surface_landed)
+	EventBus.unsubscribe(&"city.building_strains", _on_building_strains)
 	EventBus.unsubscribe(&"suppression.near_miss", _on_near_miss)
 
 
@@ -199,6 +203,11 @@ func _on_surface_broke(p: Dictionary) -> void:
 
 func _on_surface_landed(p: Dictionary) -> void:
 	play_at("collapse", p.get("position", Vector3.ZERO), float(config.get("surface_break_range", 160.0)) * 1.5)
+
+
+## A house about to lose a part of itself.
+func _on_building_strains(p: Dictionary) -> void:
+	play_at("creak", p.get("position", Vector3.ZERO), float(config.get("surface_break_range", 160.0)))
 
 
 ## A rocket leaving its tube: a deep thump and a long whoosh.

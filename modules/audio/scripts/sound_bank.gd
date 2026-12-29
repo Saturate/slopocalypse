@@ -167,6 +167,7 @@ static func generated(sound: String) -> AudioStreamWAV:
 		"break_brick": samples = _crumble(900.0, 0.8, 31)
 		"break_concrete": samples = _crumble(520.0, 1.0, 32)
 		"collapse": samples = _collapse()
+		"creak": samples = _creak()
 		"thunder_near": samples = _thunder(5.5, 1.0, 71)
 		"thunder_far": samples = _thunder(8.0, 0.0, 72)
 		"launch": samples = _launch()
@@ -370,6 +371,27 @@ static func _collapse() -> PackedFloat32Array:
 		lp2 += (lp - lp2) * a
 		var env := exp(-t * 2.2) * 0.8 + exp(-t * 25.0)
 		out.append(clampf(lp2 * env * 5.0 + sin(TAU * 52.0 * t) * exp(-t * 9.0) * 0.8, -1.0, 1.0))
+	return out
+
+
+## A building giving way: a low groan that sticks and slips, with grit coming loose.
+static func _creak() -> PackedFloat32Array:
+	var rng := _rng(35)
+	var out := PackedFloat32Array()
+	var phase := 0.0
+	var lp := 0.0
+	var a := _one_pole(520.0)
+	for i in int(1.3 * RATE):
+		var t := float(i) / RATE
+		phase += (58.0 + 22.0 * sin(t * 5.0) + 9.0 * sin(t * 23.0)) / RATE
+		var stick := fposmod(phase, 1.0) * 2.0 - 1.0
+		lp += (stick + rng.randf_range(-0.35, 0.35) - lp) * a
+		var env := minf(t * 6.0, 1.0) * clampf((1.3 - t) * 3.0, 0.0, 1.0)
+		out.append(clampf(lp * env * (0.55 + 0.45 * sin(t * 11.0)), -1.0, 1.0))
+	for k in 6:
+		_noise_burst(out, rng.randf_range(0.2, 1.1), 0.05, rng.randf_range(1200.0, 2600.0), 0.3, 350 + k)
+	for i in out.size():
+		out[i] = clampf(out[i], -1.0, 1.0)
 	return out
 
 

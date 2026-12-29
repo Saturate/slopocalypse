@@ -31,6 +31,7 @@
     "break_brick": -3.0,
     "break_concrete": -3.0,
     "collapse": 0.0,
+    "creak": -2.0,
     "launch": 0.0,
     "bolt_rifle": 0.0,
     "bolt_cycle": -9.0,
@@ -43,6 +44,7 @@
     "hit_*": { "pitch": [0.92, 1.08] },
     "break_*": { "pitch": [0.9, 1.1] },
     "collapse": { "pitch": [0.9, 1.05] },
+    "creak": { "pitch": [0.8, 1.1] },
     "bird": { "pitch": [0.85, 1.2] },
     "bolt_cycle": { "pitch": [1.0, 1.0] }
   },

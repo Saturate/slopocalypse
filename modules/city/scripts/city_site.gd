@@ -225,6 +225,15 @@ func cut(id: String, bytes: PackedByteArray, around := AABB(), long_ago := false
 		Log.warn(&"city", "house %s: unreadable cuts from the server" % id)
 
 
+## `parts` of house `id` come down, or are gone already when it doesn't stand yet or `long_ago`.
+func fall(id: String, parts: Array, long_ago := false) -> void:
+	if not houses.has(id):
+		for part: Dictionary in parts:
+			cut(id, part["edits"])
+	elif not houses[id].fall(parts, long_ago):
+		Log.warn(&"city", "house %s: unreadable fall from the server" % id)
+
+
 ## The cuts a blast of `radius` at `at` (world) makes: {house, edits, around} per house it
 ## reaches.
 func blast_cuts(at: Vector3, radius: float, blast: Dictionary, rng: RandomNumberGenerator) -> Array[Dictionary]:
