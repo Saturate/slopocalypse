@@ -271,8 +271,19 @@ func _rebuild() -> void:
 	var bounds := AABB()
 	var first := true
 	var model: VoxelModel
+	var parted: PartedModel
 	for entry: Array in entries:
 		var gen: VoxGenerator = entry[0]
+		var looks := gen.looks(entry[1]) if not gpu_voxels else null
+		if looks != null:
+			looks.transform = entry[2]
+			_models.add_child(looks)
+			looks.show_now()
+			parted = looks
+			var takes := looks.transform * looks.bounds()
+			bounds = takes if first else bounds.merge(takes)
+			first = false
+			continue
 		model = gen.build(entry[1])
 		voxels += model.voxel_count()
 		var inst: MeshInstance3D
@@ -296,6 +307,8 @@ func _rebuild() -> void:
 	var ms := (Time.get_ticks_usec() - started) / 1000.0
 	if is_scene():
 		_stats.text = "%d models, %s voxels, %s faces, built in %.0f ms" % [entries.size(), _thousands(voxels), _thousands(quads), ms]
+	elif parted != null:
+		_stats.text = "%d parts, %s triangles, built in %.0f ms" % [parted.parts().size(), _thousands(parted.triangles()), ms]
 	else:
 		var cells := model.cells()
 		var drawn := "drawn on the GPU" if gpu_voxels else "%s faces" % _thousands(quads)

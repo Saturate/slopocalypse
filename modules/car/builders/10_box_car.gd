@@ -1,5 +1,5 @@
 extends SceneTree
-## Builds modules/car/scenes/box_car.tscn from car.json: collision, voxel looks (made at
+## Builds modules/car/scenes/box_car.tscn from car.json: collision, looks (made at
 ## runtime), four wheels, a door each side, chase camera, intent component.
 
 const OUT := "res://modules/car/scenes/box_car.tscn"
@@ -17,7 +17,7 @@ func _initialize() -> void:
 	var cfg: Dictionary = c
 	var length: float = cfg["length"]
 	var width: float = cfg["width"]
-	# Where the ground is under the car at rest, in the car's frame: the voxel looks are
+	# Where the ground is under the car at rest, in the car's frame: the looks are
 	# built standing on it.
 	var ground_y: float = float(cfg["wheel_y"]) - float(cfg["suspension_rest_length"]) - float(cfg["wheel_radius"]) + GROUND_SAG
 
@@ -32,11 +32,11 @@ func _initialize() -> void:
 
 	# Two boxes: the body tub and the cab on it (VoxCar's sill, belt and roof heights).
 	_box(root, "Shape", Vector3(width, VoxCar.BELT - VoxCar.SILL, length), Vector3(0.0, ground_y + (VoxCar.SILL + VoxCar.BELT) / 2.0, 0.0))
-	var cab_front := length / 2.0 - 1.25
-	var cab_len := 1.55
+	var cab_front := VoxCar.cab_front(cfg)
+	var cab_len := cab_front - VoxCar.cab_back(cfg)
 	_box(root, "CabShape", Vector3(width - 0.12, VoxCar.ROOF - VoxCar.BELT, cab_len), Vector3(0.0, ground_y + (VoxCar.BELT + VoxCar.ROOF) / 2.0, cab_front - cab_len / 2.0))
 
-	# The voxel body and wheels are made at runtime on clients (CarLooks), not saved here.
+	# The body's parts and the wheels are made at runtime on clients (CarLooks), not saved here.
 	var looks := Node3D.new()
 	looks.name = "Looks"
 	looks.position = Vector3(0.0, ground_y, 0.0)
@@ -115,7 +115,7 @@ func _wheel(wheel_name: String, pos: Vector3, front: bool, cfg: Dictionary) -> V
 	wheel.damping_relaxation = cfg["damping_relaxation"]
 	wheel.wheel_friction_slip = cfg["friction_slip"]
 	wheel.wheel_roll_influence = cfg["roll_influence"]
-	# Filled with a voxel wheel by CarLooks on clients.
+	# Filled with a wheel by CarLooks on clients.
 	var mesh := MeshInstance3D.new()
 	mesh.name = "Mesh"
 	wheel.add_child(mesh)
