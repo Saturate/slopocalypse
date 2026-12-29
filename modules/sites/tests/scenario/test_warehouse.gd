@@ -29,8 +29,25 @@ func _config() -> Dictionary:
 	return Data.load_json(SiteLayout.CONFIG)
 
 
-func _site() -> Dictionary:
-	return {"kind": "warehouse", "centre": Vector3.ZERO, "toward": Vector3.FORWARD, "footprint": Rect2(-32, -32, 64, 64)}
+func _site(centre := Vector3.ZERO) -> Dictionary:
+	return {"kind": "warehouse", "centre": centre, "toward": Vector3.FORWARD, "footprint": Rect2(centre.x - 32, centre.z - 32, 64, 64)}
+
+
+## One site laid out as drawn and one flipped left to right: which it is comes from where
+## the site stands.
+func _both_ways() -> Array[Dictionary]:
+	var first := _site()
+	var side := _first_crate_on_the_left(first)
+	for i in range(1, 50):
+		var other := _site(Vector3(i * 100.0, 0.0, 0.0))
+		if _first_crate_on_the_left(other) != side:
+			return [first, other]
+	fail("no site is flipped")
+	return [first]
+
+
+func _first_crate_on_the_left(site: Dictionary) -> bool:
+	return ((SiteLayout.crates([site], _config())[0]["at"] as Vector3) - (site["centre"] as Vector3)).x < 0.0
 
 
 ## Every piece's collision as boxes in the site's frame, each with its piece's number.
@@ -62,7 +79,11 @@ func test_every_shipped_map_has_warehouses_by_a_road_alike_on_two_builds() -> vo
 
 
 func test_nothing_in_a_warehouse_stands_in_anything_else() -> void:
-	var plan := SiteLayout.plan([_site()], _config())
+	for site in _both_ways():
+		_nothing_overlaps(SiteLayout.plan([site], _config()))
+
+
+func _nothing_overlaps(plan: Array[Dictionary]) -> void:
 	var boxes := _boxes(plan)
 	for a in boxes.size():
 		for b in range(a + 1, boxes.size()):
@@ -75,8 +96,13 @@ func test_nothing_in_a_warehouse_stands_in_anything_else() -> void:
 
 ## Walks a grid of steps from the car park: up a step at a time, never through a box.
 func test_every_crate_stands_on_a_floor_and_can_be_walked_to() -> void:
-	var site := _site()
-	var boxes := _boxes(SiteLayout.plan([site], _config())).map(func(b: Array) -> AABB: return b[1])
+	for site in _both_ways():
+		_crates_can_be_reached(site)
+
+
+func _crates_can_be_reached(site: Dictionary) -> void:
+	var centre: Vector3 = site["centre"]
+	var boxes := _boxes(SiteLayout.plan([site], _config())).map(func(b: Array) -> AABB: return AABB((b[1] as AABB).position - centre, (b[1] as AABB).size))
 	var crates := SiteLayout.crates([site], _config())
 	assert_int(crates.size()).is_greater(4)
 	var reached: Dictionary[Vector2i, float] = {Vector2i(0, roundi(-30.0 / STEP)): 0.0}
@@ -92,7 +118,7 @@ func test_every_crate_stands_on_a_floor_and_can_be_walked_to() -> void:
 				reached[to] = floor_y
 				open.append(to)
 	for crate in crates:
-		var at: Vector3 = crate["at"]
+		var at: Vector3 = (crate["at"] as Vector3) - centre
 		var under := boxes.any(func(b: AABB) -> bool: return absf(b.end.y - at.y) < 0.01 and minf(b.size.x, b.size.z) > 0.9 and Rect2(b.position.x, b.position.z, b.size.x, b.size.z).grow(-0.4).has_point(Vector2(at.x, at.z)))
 		assert_bool(under).override_failure_message("nothing under the crate at %s" % at).is_true()
 		var own := AABB(at + Vector3(-0.55, 0.05, -0.55), Vector3(1.1, 0.6, 1.1))

@@ -150,6 +150,18 @@ static func roadside(road_at: Callable, metres: float, ahead: float, off_road: f
 		"dropoff": drop, "up": up, "across": dir, "car_off": 0.0, "facing": dir}
 
 
+## The distance nearest `metres` along the highway, in steps of `step` within 0 to `most`,
+## where `is_clear` (metres -> bool) holds; `metres` itself when it holds nowhere.
+static func clear_distance(metres: float, most: float, step: float, is_clear: Callable) -> float:
+	if is_clear.call(metres) or step <= 0.0 or is_inf(most):
+		return metres
+	for i in range(1, ceili(most / step) + 1):
+		for there: float in [metres + step * i, metres - step * i]:
+			if there >= 0.0 and there <= most and is_clear.call(there):
+				return there
+	return metres
+
+
 static func _direction(road_at: Callable, metres: float) -> Vector3:
 	var d: Vector3 = (road_at.call(metres + 1.0) as Vector3) - (road_at.call(metres) as Vector3)
 	d.y = 0.0

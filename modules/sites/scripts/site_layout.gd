@@ -184,13 +184,24 @@ static func check(cfg: Dictionary) -> Array[String]:
 			if not lit is Dictionary:
 				out.append("%s: `lamps` must be an object" % kind)
 			else:
-				_has(lit, CeilingLamp.REQUIRED, "%s lamps" % kind, out)
+				if _has(lit, CeilingLamp.REQUIRED, "%s lamps" % kind, out):
+					for field: String in ["size", "colour"]:
+						if not _is_point(lit[field]):
+							out.append("%s lamps: `%s` must be three numbers" % [kind, field])
+					if not (lit["at"] as Array).all(_is_point):
+						out.append("%s lamps: every `at` must be [x, y, z]" % kind)
 		var stores: Variant = (layout as Dictionary).get("crates", {"table": "", "at": []})
 		if not stores is Dictionary or not (stores as Dictionary).get("table") is String or not (stores as Dictionary).get("at") is Array:
 			out.append("%s: `crates` needs `table` and `at`" % kind)
-		elif not (stores["at"] as Array).all(func(at: Variant) -> bool: return at is Array and (at as Array).size() == 3 and (at as Array).all(func(v: Variant) -> bool: return v is float or v is int)):
+		elif not stores.get("look", {}) is Dictionary:
+			out.append("%s: `crates.look` must be an object" % kind)
+		elif not (stores["at"] as Array).all(_is_point):
 			out.append("%s: every `crates.at` must be [x, y, z]" % kind)
 	return out
+
+
+static func _is_point(value: Variant) -> bool:
+	return value is Array and (value as Array).size() == 3 and (value as Array).all(func(v: Variant) -> bool: return v is float or v is int)
 
 
 static func _has(dict: Dictionary, fields: Dictionary, where: String, out: Array[String]) -> bool:

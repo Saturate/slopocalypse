@@ -6,7 +6,7 @@
   "drop_spread": 2.0,
   "dropoff_side": 5.0,
   "dropoff": { "outside": 25.0, "car_gap": 1.6 },
-  "roadside": { "off_road": 45.0, "ahead": 40.0 },
+  "roadside": { "off_road": 45.0, "ahead": 40.0, "clear": 20.0, "step": 20.0 },
   "zone": { "radius": 40.0 },
   "buildings": {
     "count": [3, 6],
