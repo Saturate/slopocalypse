@@ -100,10 +100,11 @@ func _on_world_ready(payload: Dictionary) -> void:
 	if _spots != null and ground != null and ground.has_method(&"ground_height"):
 		_spots.height = Callable(ground, &"ground_height")
 	_world_ready = true
-	if DisplayServer.get_name() != "headless" and get_node_or_null("CivilianWardrobe") == null:
-		var looks := CivilianWardrobe.new()
-		looks.name = "CivilianWardrobe"
+	if DisplayServer.get_name() != "headless" and get_node_or_null("BodyWardrobe") == null:
+		var looks := BodyWardrobe.new()
+		looks.name = "BodyWardrobe"
 		looks.wardrobe = (config.get("civilians", {}) as Dictionary).get("wardrobe", {})
+		looks.tints = _factions().call(&"tints") if _factions() != null else [config["uniform_tint"]]
 		add_child(looks)
 	if multiplayer.is_server():
 		_next_squad_in = float(config["first_spawn_seconds"])
@@ -535,18 +536,9 @@ func _leaning(faction: Dictionary) -> Dictionary:
 
 
 ## A different uniform so enemies read as enemies at a glance (each faction its own): the same
-## body, tinted.
+## body with its cloth dyed.
 func _tint(enemy: Node, c: Array) -> void:
-	var tint := Color(float(c[0]), float(c[1]), float(c[2]))
-	for path in ["Body/Skeleton/Mesh", "Body/Skeleton/Arms"]:
-		var mesh := enemy.get_node_or_null(path) as MeshInstance3D
-		if mesh == null or mesh.mesh == null:
-			continue
-		var mat := mesh.mesh.surface_get_material(0)
-		if mat is BaseMaterial3D:
-			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
-			copy.albedo_color = tint
-			mesh.material_override = copy
+	BodyWardrobe.dye(enemy.get_node_or_null(^"Body/Skeleton") as Skeleton3D, c)
 
 
 func _server_died(source: Node, enemy: PlayerController) -> void:

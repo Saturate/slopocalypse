@@ -1,7 +1,8 @@
 class_name LimbPieces
 extends RefCounted
-## Cuts limbs out of a body's skinned meshes (#387). Every part of the body is weighted fully
-## to one bone, so a limb is exactly the triangles whose vertices belong to its bones. A piece
+## Cuts limbs out of a body's skinned meshes (#387). A point near a joint is shared by two bones
+## and belongs to the one that carries most of it, so a limb is the triangles whose vertices all
+## belong to its bones, and the cut runs through the middle of the joint. A piece
 ## is laid out in the bind space of the bone it is cut at (the joint at its origin), as the
 ## body stands at rest. Pieces and per-bone boxes are worked out once per mesh and kept, so a
 ## death never builds a mesh.
@@ -23,12 +24,10 @@ static var _boxes: Dictionary = {}
 ## The part of `source` (a skinned MeshInstance3D on `skeleton`) belonging to `limb`'s bones,
 ## in the bind space of its root bone; null when this mesh has none of it.
 static func piece(source: MeshInstance3D, skeleton: Skeleton3D, limb: String) -> ArrayMesh:
-	var key := "%d:%s" % [source.mesh.get_instance_id(), limb]
-	if _pieces.has(key):
-		return _pieces[key]
-	var made := _cut(source, skeleton, limb)
-	_pieces[key] = made
-	return made
+	var key := _key(source.mesh.get_instance_id(), limb)
+	if not _pieces.has(key):
+		_cut(source, skeleton)
+	return _pieces.get(key)
 
 
 ## For each bone of `skeleton` that `source` has vertices on: the box round them in that
@@ -75,57 +74,85 @@ static func nearest_bone(sources: Array[MeshInstance3D], skeleton: Skeleton3D, p
 	return best if best_d <= REACH else -1
 
 
-static func _cut(source: MeshInstance3D, skeleton: Skeleton3D, limb: String) -> ArrayMesh:
-	var wanted := {}
-	for bone_name: String in LimbRules.bones(limb):
-		var bone := skeleton.find_bone(bone_name)
-		if bone >= 0:
-			wanted[bone] = true
-	var root := skeleton.find_bone(LimbRules.root_bone(limb))
-	var root_bind := _bind_of(source.skin, skeleton, root)
-	if root_bind < 0 or source.mesh == null:
-		return null
-	var to_root := source.skin.get_bind_pose(root_bind)
+## Cuts every limb off in one pass over the mesh and files the pieces under `source`'s mesh.
+static func _cut(source: MeshInstance3D, skeleton: Skeleton3D) -> void:
+	var mesh_id := source.mesh.get_instance_id()
+	var limbs := LimbRules.LIMBS.keys()
+	# Per bind, a bit for each limb its bone goes with.
+	var goes_with := PackedInt32Array()
+	goes_with.resize(source.skin.get_bind_count())
+	var to_root: Array[Transform3D] = []
+	for l in limbs.size():
+		_pieces[_key(mesh_id, limbs[l])] = null
+		var root := _bind_of(source.skin, skeleton, skeleton.find_bone(LimbRules.root_bone(limbs[l])))
+		to_root.append(source.skin.get_bind_pose(root) if root >= 0 else Transform3D.IDENTITY)
+		if root < 0:
+			continue
+		for bone_name: String in LimbRules.bones(limbs[l]):
+			var bind := _bind_of(source.skin, skeleton, skeleton.find_bone(bone_name))
+			if bind >= 0:
+				goes_with[bind] |= 1 << l
 	var arrays := source.mesh.surface_get_arrays(0)
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var colours: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
-	if indices.is_empty():
-		indices.resize(verts.size())
-		for i in verts.size():
-			indices[i] = i
-	var binds := _vertex_binds(arrays)
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(verts.size()))
+	var limbs_of := _vertex_binds(arrays)
+	for v in limbs_of.size():
+		limbs_of[v] = goes_with[limbs_of[v]]
+	var corners: Array[PackedInt32Array] = []
+	corners.resize(limbs.size())
+	for t in range(0, indices.size() - 2, 3):
+		var a := indices[t]
+		var b := indices[t + 1]
+		var c := indices[t + 2]
+		var whole := limbs_of[a] & limbs_of[b] & limbs_of[c]
+		var l := 0
+		while whole != 0:
+			if whole & 1:
+				corners[l].append(a)
+				corners[l].append(b)
+				corners[l].append(c)
+			whole >>= 1
+			l += 1
+	for l in limbs.size():
+		if not corners[l].is_empty():
+			_pieces[_key(mesh_id, limbs[l])] = _piece_of(corners[l], to_root[l], verts, normals, colours, source.mesh.surface_get_material(0))
+
+
+static func _piece_of(corners: PackedInt32Array, to_root: Transform3D, verts: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, material: Material) -> ArrayMesh:
+	var place: Dictionary[int, int] = {}
 	var out_v := PackedVector3Array()
 	var out_n := PackedVector3Array()
 	var out_c := PackedColorArray()
-	for t in range(0, indices.size() - 2, 3):
-		var keep := true
-		for k in 3:
-			if not wanted.has(_bone_of(source.skin, skeleton, binds[indices[t + k]])):
-				keep = false
-				break
-		if not keep:
-			continue
-		for k in 3:
-			var v := indices[t + k]
-			out_v.append(to_root * verts[v])
-			out_n.append((to_root.basis * normals[v]).normalized())
+	for i in corners.size():
+		var v := corners[i]
+		var at: int = place.get(v, -1)
+		if at < 0:
+			at = out_v.size()
+			place[v] = at
+			out_v.append(verts[v])
+			out_n.append(normals[v])
 			out_c.append(colours[v] if not colours.is_empty() else Color.WHITE)
-	if out_v.is_empty():
-		return null
+		corners[i] = at
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
-	out[Mesh.ARRAY_VERTEX] = out_v
-	out[Mesh.ARRAY_NORMAL] = out_n
+	out[Mesh.ARRAY_VERTEX] = to_root * out_v
+	# Bind poses turn and move but never scale, so normals turn with the basis alone.
+	out[Mesh.ARRAY_NORMAL] = Transform3D(to_root.basis, Vector3.ZERO) * out_n
 	out[Mesh.ARRAY_COLOR] = out_c
+	out[Mesh.ARRAY_INDEX] = corners
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
-	mesh.surface_set_material(0, source.mesh.surface_get_material(0))
+	mesh.surface_set_material(0, material)
 	return mesh
 
 
-## Per vertex: the skin bind it is weighted to most (fully, for this body).
+static func _key(mesh_id: int, limb: String) -> String:
+	return "%d:%s" % [mesh_id, limb]
+
+
+## Per vertex: the skin bind it is weighted to most.
 static func _vertex_binds(arrays: Array) -> PackedInt32Array:
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
