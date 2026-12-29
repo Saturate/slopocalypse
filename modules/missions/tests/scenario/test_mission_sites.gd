@@ -138,6 +138,8 @@ func test_the_drop_off_is_on_the_farms_track_a_walk_outside_the_zone() -> void:
 	# The group was set down there.
 	var player := get_tree().get_nodes_in_group(&"players")[0] as Node3D
 	assert_float(player.global_position.distance_to(drop)).is_less(10.0)
+	var beside := car.to_local(player.global_position)
+	assert_bool(absf(beside.x) > TruckParts.HALF_WIDE + 0.4 or beside.z > TruckParts.NOSE + 0.4).override_failure_message("set down inside the lorry, at %s" % beside).is_true()
 
 
 func test_every_site_on_the_map_sets_the_group_down_a_short_walk_outside_its_zone() -> void:
