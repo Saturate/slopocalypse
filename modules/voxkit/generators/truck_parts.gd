@@ -682,7 +682,22 @@ func _tailgate(m: PanelMesh) -> void:
 			var t := i / 8.0
 			links.append(from.lerp(to, t) + Vector3(0.0, -0.05 * sin(t * PI), -0.05 * sin(t * PI)))
 		m.tube(links, 0.009, 5)
-	_plate(m, Vector3(0.0, BED - 0.27, z - 0.028), Vector3.FORWARD)
+	_plate(m, Vector3(0.62, BED - 0.27, z - 0.028), Vector3.FORWARD)
+	_steps(m, z - 0.05)
+
+
+## Steps hooked over the edge of the bed for climbing in, leaning out a little at the foot.
+func _steps(m: PanelMesh, z: float) -> void:
+	var top := Vector3(0.0, BED + 0.02, z)
+	var foot := Vector3(0.0, 0.22, z - 0.14)
+	m.use(PanelMesh.STEEL, Color(0.5, 0.49, 0.46))
+	for side: int in [1, -1]:
+		var x := Vector3(side * 0.27, 0.0, 0.0)
+		m.tube(PackedVector3Array([top + x + Vector3(0.0, 0.0, 0.14), top + x + Vector3(0.0, 0.02, 0.04), top + x, foot + x]), 0.02, 8)
+	for i in 3:
+		var at := top.lerp(foot, (i + 0.75) / 2.95)
+		m.use(PanelMesh.WOOD, PLANK)
+		m.box(at, Vector3(0.52, 0.03, 0.15), 0.008)
 
 
 # --- The canvas --------------------------------------------------------------------------

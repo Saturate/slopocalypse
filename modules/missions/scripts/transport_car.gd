@@ -8,16 +8,23 @@ extends StaticBody3D
 ## The lorry's look, as `VoxTruck` parameters.
 const LOOK := {"seed": 7, "paint": 0, "number": 7, "wear": 0.45, "lamps": 1}
 const HEADLIGHT_COLOUR := Color(1.0, 0.9, 0.72)
-const HEADLIGHT_ENERGY := 9.0
+const HEADLIGHT_ENERGY := 7.0
 const HEADLIGHT_RANGE := 24.0
-const HEADLIGHT_ANGLE := 36.0
+const HEADLIGHT_ANGLE := 58.0
+## How soon they dim off to the sides: a soft beam that starts at the bumper.
+const HEADLIGHT_SOFTNESS := 2.2
 ## Tipped down this much, radians, so they light the ground in front and not the horizon.
-const HEADLIGHT_DIP := 0.16
-## A small lamp under the canvas: from behind, the way in shows at night. It casts no shadow, so
-## it ends short of the ground under the floor.
-const BED_COLOUR := Color(1.0, 0.82, 0.55)
-const BED_ENERGY := 1.1
-const BED_RANGE := 2.3
+const HEADLIGHT_DIP := 0.3
+## Small lamps under the canvas, by its open end, and in the cab: at night the way in shows from
+## behind with the ground before it, and the cab from in front. They cast shadows, or they would
+## shine through the floor and the doors.
+const INSIDE_COLOUR := Color(1.0, 0.82, 0.55)
+const BED_ENERGY := 1.6
+const BED_RANGE := 5.5
+const BED_LAMP := Vector3(0.0, TruckParts.CANVAS_TOP - 0.3, TruckParts.BED_BACK + 0.45)
+const CAB_ENERGY := 0.9
+const CAB_RANGE := 3.0
+const CAB_LAMP := Vector3(0.0, TruckParts.ROOF - 0.2, (TruckParts.CAB_BACK + TruckParts.CAB_FRONT) / 2.0)
 ## Where along it someone beside it looks: its middle, this high and this far from its ends.
 const LOOKED_AT := 1.2
 const OFF_ITS_ENDS := 0.6
@@ -42,13 +49,8 @@ func _ready() -> void:
 	add_child(looks)
 	for side: int in [1, -1]:
 		_add_headlight(side)
-	var bed := OmniLight3D.new()
-	bed.name = "BedLamp"
-	bed.light_color = BED_COLOUR
-	bed.light_energy = BED_ENERGY
-	bed.omni_range = BED_RANGE
-	bed.position = Vector3(0.0, TruckParts.CANVAS_TOP - 0.35, (TruckParts.BED_BACK + TruckParts.BED_FRONT) / 2.0)
-	_count_light(bed)
+	_add_inside_lamp("BedLamp", BED_LAMP, BED_ENERGY, BED_RANGE)
+	_add_inside_lamp("CabLamp", CAB_LAMP, CAB_ENERGY, CAB_RANGE)
 
 
 ## How squarely someone with their `eye` here, looking `forward`, faces it: 1 straight at it, -1
@@ -69,10 +71,22 @@ func _add_headlight(side: int) -> void:
 	lamp.light_energy = HEADLIGHT_ENERGY
 	lamp.spot_range = HEADLIGHT_RANGE
 	lamp.spot_angle = HEADLIGHT_ANGLE
+	lamp.spot_angle_attenuation = HEADLIGHT_SOFTNESS
 	# In front of the lens, so its own cage and bumper throw no shadow over the road.
 	lamp.position = TruckParts.headlight_at(side) + Vector3(0.0, 0.0, 0.2)
 	# A light shines along its -z, and the nose is +z.
 	lamp.rotation = Vector3(-HEADLIGHT_DIP, PI, 0.0)
+	_count_light(lamp)
+
+
+func _add_inside_lamp(lamp_name: String, at: Vector3, energy: float, reach: float) -> void:
+	var lamp := OmniLight3D.new()
+	lamp.name = lamp_name
+	lamp.light_color = INSIDE_COLOUR
+	lamp.light_energy = energy
+	lamp.omni_range = reach
+	lamp.shadow_enabled = true
+	lamp.position = at
 	_count_light(lamp)
 
 
