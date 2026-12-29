@@ -9,6 +9,7 @@
 
 pub mod edits;
 pub mod heightfield;
+pub mod support;
 pub mod ways;
 
 use std::collections::BTreeMap;
