@@ -51,6 +51,8 @@ var _queue: Array[Dictionary] = []
 ## Every apartment block that stands and can be cut, by an id alike on every instance: "b<n>"
 ## for the nth generated one, "h<block>.<piece>" for one in a hand-made block.
 var houses: Dictionary[String, CityBuilding] = {}
+## Client: what blasts tore out of the houses, flying and lying about.
+var _pieces: BrokenPieces
 ## House id -> cuts that came before it was put up.
 var _early_cuts: Dictionary[String, PackedByteArray] = {}
 var _body := RID()
@@ -64,6 +66,10 @@ var _meshing: Array[Dictionary] = []
 
 
 func _ready() -> void:
+	if DisplayServer.get_name() != "headless":
+		_pieces = BrokenPieces.new()
+		_pieces.name = "BrokenPieces"
+		add_child(_pieces)
 	var t := Prof.start()
 	plan = CityLayout.make(config, int(config.get("seed", 1)), CityBlock.catalogue())
 	add_to_group(&"paved")
@@ -199,6 +205,7 @@ func _put_up(b: Dictionary) -> void:
 
 func _stands(id: String, house: CityBuilding) -> void:
 	houses[id] = house
+	house.pieces = _pieces
 	if _early_cuts.has(id):
 		house.apply_edits(_early_cuts[id], house.bounds())
 		_early_cuts.erase(id)
