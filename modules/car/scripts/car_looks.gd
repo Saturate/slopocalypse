@@ -1,7 +1,7 @@
 extends Node3D
-## Client-only looks: puts the voxel body (VoxCar) here and a voxel wheel on each wheel, made
-## from car.json when the car appears. The server never builds meshes. No class_name and no
-## autoloads, so the scene builder can attach it.
+## Client-only looks: puts the car's parts (VoxCar) here and a wheel on each wheel, made from
+## car.json when the car appears and shared by every car. The server never builds meshes. No
+## class_name and no autoloads, so the scene builder can attach it.
 ##
 ## A client's copy of the car is frozen and only follows the transform the server syncs, so
 ## nothing moves its wheels. Here they move from what the car is seen to do: they spin with
@@ -12,9 +12,6 @@ extends Node3D
 
 const CONFIG := "res://modules/car/data/car.json"
 
-## Generated once per run and shared by every car.
-static var _body: ArrayMesh
-static var _wheel: ArrayMesh
 ## How quickly the shown steering follows the turn it reads (per second).
 const STEER_FOLLOW := 10.0
 
@@ -39,36 +36,19 @@ func _ready() -> void:
 	if not cfg is Dictionary:
 		return
 	var c: Dictionary = cfg
-	if _body == null:
-		var looks: Dictionary = c.get("looks", {})
-		var values := {
-			"seed": looks.get("seed", 1.0),
-			"paint": looks.get("paint", 0.0),
-			"wear": looks.get("wear", 0.5),
-			"length": c["length"],
-			"width": c["width"],
-			"wheel_x": c["wheel_x"],
-			"wheel_z": c["wheel_z"],
-			"wheel_radius": c["wheel_radius"],
-		}
-		_body = VoxGenerator.to_mesh(VoxCar.new().build(values))
-		_wheel = VoxGenerator.to_mesh(VoxCar.wheel(float(c["wheel_radius"]), float(c["wheel_width"])))
-	var body := MeshInstance3D.new()
-	body.name = "Body"
-	body.mesh = _body
-	add_child(body)
-	var width: float = c["wheel_width"]
 	for child in get_parent().get_children():
 		if child is VehicleWheel3D:
 			var mesh := child.get_node_or_null("Mesh") as MeshInstance3D
 			if mesh == null:
 				continue
-			mesh.mesh = _wheel
-			# The wheel is built standing on y from its base; lay it on its axle (x), centred,
-			# with the hub facing outwards on each side.
-			var outward := signf(child.position.x)
-			mesh.transform = Transform3D(Basis(Vector3.BACK, -outward * PI / 2.0), Vector3(-outward * width / 2.0, 0.0, 0.0))
+			mesh.basis = VoxCar.wheel_turn(signf(child.position.x))
 			_wheels.append({"wheel": child, "mesh": mesh, "lay": mesh.transform, "front": (child as VehicleWheel3D).use_as_steering, "angle": 0.0})
+	var parts := VoxCar.car_looks(looks_of(c), false)
+	parts.name = "Parts"
+	parts.shown.connect(func() -> void:
+		for w: Dictionary in _wheels:
+			(w["mesh"] as MeshInstance3D).mesh = parts.part(VoxCar.WHEEL_PART).mesh)
+	add_child(parts)
 	_radius = float(c["wheel_radius"])
 	_rest = float(c.get("suspension_rest_length", _rest))
 	_travel = float(c.get("suspension_travel", _travel))
@@ -76,6 +56,14 @@ func _ready() -> void:
 	_max_steer = deg_to_rad(float(c.get("max_steer_degrees", 30.0)))
 	var car := get_parent() as RigidBody3D
 	animate = car != null and car.freeze and not multiplayer.is_server()
+
+
+## car.json `c` as VoxCar's parameters.
+static func looks_of(c: Dictionary) -> Dictionary:
+	var out: Dictionary = (c.get("looks", {}) as Dictionary).duplicate()
+	for key: String in ["length", "width", "wheel_x", "wheel_z", "wheel_radius", "wheel_width"]:
+		out[key] = c[key]
+	return out
 
 
 func _physics_process(delta: float) -> void:

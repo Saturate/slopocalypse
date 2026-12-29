@@ -10,7 +10,8 @@ extends Node3D
 ## The generator's class name (`VoxShed`, `VoxApartment`...) and its parameters.
 var generator := ""
 var params: Dictionary = {}
-## The built model, kept only where it is drawn (and not `shared`).
+## The built model, kept only where it is drawn (and not `shared`, or shown by the generator's
+## own `looks`).
 var model: VoxelModel
 ## For pieces put up many times alike (pylons, poles): drawn with one mesh per generator,
 ## parameters and detail step, kept until `clear_shared`, and no model kept. The meshes are
@@ -66,7 +67,11 @@ func _ready() -> void:
 		var climb: AABB = gen.call(&"ladder_box", params)
 		var into: Vector3 = gen.call(&"ladder_into")
 		Ladders.add(self, global_transform * Transform3D(Basis.IDENTITY, climb.get_center()), climb.size / 2.0, global_basis * into)
-	if _visual and shared:
+	var looks := gen.looks(params) if _visual else null
+	if looks != null:
+		looks.name = "Looks"
+		add_child(looks)
+	elif _visual and shared:
 		_show_shared(gen)
 	elif _visual and built != null:
 		model = built
