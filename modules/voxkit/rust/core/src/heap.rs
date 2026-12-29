@@ -16,10 +16,19 @@ const PAST_ENDS: i32 = 3_000;
 /// One load, in millimetres on a cell.
 const LOAD: i32 = 220;
 /// Rubble holds a slope of so much a cell, less in some places than others.
-const SLOPES: (i32, i32) = (110, 250);
+const SLOPES: (i32, i32) = (90, 170);
+/// The same onto bare ground: its foot runs out thin.
+const FOOT: i32 = 40;
 const MOST_ROUNDS: usize = 400;
-/// How far its edge sinks, millimetres.
-const EDGE: i32 = 200;
+/// How far its edge sinks, millimetres, and how far under the street that needs to be: any
+/// deeper makes the first step up it too steep to walk.
+const EDGE: i32 = 250;
+const JUST_UNDER: i32 = -30;
+/// Rubble higher than this at its edge has a wall there: in the open it would have slid.
+const TOE: i32 = 300;
+/// Most a corner of the surface rises over the next. Less than 45 degrees, the steepest a
+/// character walks up, also across a cell.
+const CLIMB: i32 = 200;
 const UNDERGROUND: i32 = -3_000;
 /// Voxels drawn down from the surface: nobody sees further in.
 const DEEP: usize = 6;
@@ -52,7 +61,7 @@ impl Heap {
     }
 
     /// How high the corner shared by cells (x - 1, z - 1) and (x, z) is: what lies round it on
-    /// average, sinking under the ground at the edge.
+    /// average, sinking under the ground at the edge, unless it leans on a wall there.
     fn corner(&self, x: usize, z: usize) -> Option<i32> {
         let beside = [(1, 1), (0, 1), (1, 0), (0, 0)].map(|(i, k)| {
             let (x, z) = (x.checked_sub(i)?, z.checked_sub(k)?);
@@ -60,23 +69,54 @@ impl Heap {
         });
         let there: Vec<i32> = beside.into_iter().flatten().collect();
         let lowest = there.iter().min()?;
-        Some(if there.len() == 4 {
-            there.iter().sum::<i32>() / 4
+        Some(if there.len() == 4 || *lowest > TOE {
+            there.iter().sum::<i32>() / there.len() as i32
         } else {
-            lowest - EDGE
+            (lowest - EDGE).max(JUST_UNDER.min(*lowest))
         })
+    }
+
+    /// Every corner, a row of `nx + 1` along x after another, none of them more than `CLIMB`
+    /// over the next: whatever falls, someone on foot gets up it.
+    fn corners(&self) -> Vec<i32> {
+        if self.tops.is_empty() {
+            return Vec::new();
+        }
+        let wide = self.nx + 1;
+        let mut out: Vec<i32> = (0..=self.nz)
+            .flat_map(|z| (0..wide).map(move |x| (x, z)))
+            .map(|(x, z)| self.corner(x, z).unwrap_or(UNDERGROUND))
+            .collect();
+        let lower = |out: &mut [i32], i: usize, by: usize| {
+            if out[by] > UNDERGROUND {
+                out[i] = out[i].min(out[by] + CLIMB);
+            }
+        };
+        // Once from each end reaches everything, as distances along a grid do.
+        for i in 0..out.len() {
+            if i % wide > 0 {
+                lower(&mut out, i, i - 1);
+            }
+            if i >= wide {
+                lower(&mut out, i, i - wide);
+            }
+        }
+        for i in (0..out.len()).rev() {
+            if i % wide + 1 < wide {
+                lower(&mut out, i, i + 1);
+            }
+            if i + wide < out.len() {
+                lower(&mut out, i, i + wide);
+            }
+        }
+        out
     }
 
     /// How high each corner of its cells is, a row of `nx + 1` along x after another, in
     /// metres. Where nothing lies it is far underground, so the surface has no open edge.
     pub fn heights(&self) -> Vec<f32> {
-        if self.tops.is_empty() {
-            return Vec::new();
-        }
-        (0..=self.nz)
-            .flat_map(|z| (0..=self.nx).map(move |x| (x, z)))
-            .map(|(x, z)| self.corner(x, z).unwrap_or(UNDERGROUND) as f32 / 1000.0)
-            .collect()
+        let metres = |mm: i32| mm as f32 / 1000.0;
+        self.corners().into_iter().map(metres).collect()
     }
 
     /// The heap in voxels of (material, colour) picked from `made_of`, and where the grid's
@@ -86,6 +126,7 @@ impl Heap {
         if made_of.is_empty() {
             return None;
         }
+        let corners = self.corners();
         let metres = |mm: i32| mm as f32 / 1000.0;
         let tall = metres(STEP * i32::from(*highest)) + 2.0 * voxel;
         let size = [self.nx, self.nz].map(|n| metres(n as i32 * CELL));
@@ -98,7 +139,9 @@ impl Heap {
                     continue;
                 }
                 let (u, v) = (place[0] - i as f32, place[1] - k as f32);
-                let at = |a: usize, b: usize| self.corner(i + a, k + b).unwrap_or(LOWEST) as f32;
+                let at = |a: usize, b: usize| {
+                    corners[(k + b) * (self.nx + 1) + i + a].max(LOWEST) as f32
+                };
                 let across = |b: usize| at(0, b) * (1.0 - u) + at(1, b) * u;
                 let top = (across(0) * (1.0 - v) + across(1) * v - LOWEST as f32) / 1000.0 / voxel;
                 let rough = hash(x as u32 / 2, 7, z as u32 / 2, seed) * 2.4 - 1.2;
@@ -225,6 +268,11 @@ impl Field {
                     for j in beside.into_iter().flatten() {
                         let Some(other) = self.ground[j] else {
                             continue;
+                        };
+                        let holds = if self.lies[j] < STEP {
+                            FOOT.min(holds)
+                        } else {
+                            holds
                         };
                         let steep = ground + self.lies[i] - other - self.lies[j] - holds;
                         let slides = (steep / 2).min(self.lies[i]);
@@ -399,6 +447,52 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The steepest of the surface's triangles above the street, in thousandths (1000: 45
+    /// degrees), and the highest its edge starts over the street, in millimetres.
+    fn steepest(heap: &Heap) -> (i32, i32) {
+        let heights = heap.heights();
+        let wide = heap.nx + 1;
+        let (mut steep, mut lip) = (0.0_f32, i32::MIN);
+        for z in 0..heap.nz {
+            for x in 0..heap.nx {
+                // Beside the wall that stands nobody walks.
+                let [px, pz] = [x, z].map(|v| v as i32 * CELL);
+                if heap.at[0] + px < CELL && (heap.at[1] + pz + 3_850).abs() < 3 * CELL {
+                    continue;
+                }
+                let at = |i: usize, k: usize| heights[(z + k) * wide + x + i];
+                let [a, b, c, d] = [at(0, 0), at(1, 0), at(0, 1), at(1, 1)];
+                for [side, one, two] in [[a, b, c], [d, c, b]] {
+                    if side.max(one).max(two) > 0.0 && side.min(one).min(two) > -1.0 {
+                        let up = (one - side).hypot(two - side) / (CELL as f32 / 1000.0);
+                        steep = steep.max(up);
+                    }
+                }
+            }
+        }
+        for x in 0..heap.nx {
+            if let Some(z) = (0..heap.nz).find(|&z| heap.top(x, z).is_some()) {
+                lip = lip.max((heights[z * wide + x] * 1000.0) as i32);
+            }
+        }
+        ((steep * 1000.0) as i32, lip)
+    }
+
+    #[test]
+    fn someone_on_foot_gets_up_it_from_the_street() {
+        let mut worst = (0, i32::MIN);
+        for seed in 0..200 {
+            let once = pile(&house(), &[], &Heap::default(), &tips(1_500), seed);
+            let twice = pile(&house(), &[], &once, &tips(2_500), seed);
+            for heap in [once, twice] {
+                let (steep, lip) = steepest(&heap);
+                worst = (worst.0.max(steep), worst.1.max(lip));
+            }
+        }
+        // 45 degrees is the steepest a character walks up, and a rounded foot takes a low lip.
+        assert!(worst.0 < 1_000 && worst.1 <= 60, "{worst:?}");
     }
 
     #[test]

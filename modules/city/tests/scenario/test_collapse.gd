@@ -171,7 +171,7 @@ func test_a_fallen_front_leaves_a_solid_heap() -> void:
 	var ray := PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN * 8.0, PhysicsLayers.SOLID)
 	var hit := house.get_world_3d().direct_space_state.intersect_ray(ray)
 	assert_object(hit["collider"]).is_instanceof(RubbleHeap)
-	assert_float((house.global_transform.affine_inverse() * (hit["position"] as Vector3)).y).is_equal_approx(RubbleHeap.height_at(heap, Vector3(0.0, 0.0, front - 1.0)), 0.35)
+	assert_float((house.global_transform.affine_inverse() * (hit["position"] as Vector3)).y).is_equal_approx(RubbleHeap.height_at(heap, VoxelModel.heap_heights(heap), Vector3(0.0, 0.0, front - 1.0)), 0.05)
 
 
 func test_someone_on_foot_can_walk_over_the_heap() -> void:
@@ -248,7 +248,7 @@ func test_gear_is_dug_out_and_someone_driving_elsewhere_is_left_alone() -> void:
 	car.position = Vector3(0.0, 0.0, 60.0)
 	_blow_away_the_foot()
 	await _until_quiet()
-	assert_float(gear.position.y).is_equal_approx(RubbleHeap.height_at(house.rubble["heap"], there), 0.01)
+	assert_float(gear.position.y).is_equal_approx(RubbleHeap.height_at(house.rubble["heap"], VoxelModel.heap_heights(house.rubble["heap"]), there), 0.01)
 	assert_float(walker.position.y).is_greater(0.2)
 	assert_vector(driver.position).is_equal_approx(there, Vector3.ONE * 0.01)
 	assert_vector(car.position).is_equal_approx(Vector3(0.0, 0.0, 60.0), Vector3.ONE * 0.01)

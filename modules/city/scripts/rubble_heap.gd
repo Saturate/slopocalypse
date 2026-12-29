@@ -156,31 +156,36 @@ static func middle_of(heap: Dictionary, i: int) -> Vector3:
 	return Vector3(corner.x + (i % nx + 0.5) * CELL, LOWEST + STEP * tops[i], corner.y + (floori(float(i) / nx) + 0.5) * CELL) / 1000.0
 
 
-## How high `heap` is at `at` (the house's space), or -INF where nothing lies.
-static func height_at(heap: Dictionary, at: Vector3) -> float:
+## How high `heap` is at `at` (the house's space), or -INF where nothing lies. `heights` is
+## its surface (`VoxelModel.heap_heights`), worked out once for as many places as you like.
+static func height_at(heap: Dictionary, heights: PackedFloat32Array, at: Vector3) -> float:
 	var nx := int(heap.get("nx", 0))
 	if nx == 0:
 		return -INF
 	var corner: Vector2i = heap["at"]
 	var tops: PackedByteArray = heap["tops"]
-	var x := floori((at.x * 1000.0 - corner.x) / CELL)
-	var z := floori((at.z * 1000.0 - corner.y) / CELL)
+	var across := (at.x * 1000.0 - corner.x) / CELL
+	var along := (at.z * 1000.0 - corner.y) / CELL
+	var x := floori(across)
+	var z := floori(along)
 	var i := z * nx + x
 	if x < 0 or x >= nx or z < 0 or i >= tops.size() or tops[i] == 0:
 		return -INF
-	return middle_of(heap, i).y
+	var c := z * (nx + 1) + x
+	var near := lerpf(heights[c], heights[c + 1], across - x)
+	return lerpf(near, lerpf(heights[c + nx + 1], heights[c + nx + 2], across - x), along - z)
 
 
 ## The highest `heap` gets within `reach` metres of `at`, or -INF.
-static func highest_near(heap: Dictionary, at: Vector3, reach: float) -> float:
-	var out := height_at(heap, at)
+static func highest_near(heap: Dictionary, heights: PackedFloat32Array, at: Vector3, reach: float) -> float:
+	var out := height_at(heap, heights, at)
 	var side := CELL / 1000.0
 	var cells := ceili(reach / side)
 	for i in range(-cells, cells + 1):
 		for k in range(-cells, cells + 1):
 			var off := Vector3(i, 0.0, k) * side
 			if off.length() <= reach:
-				out = maxf(out, height_at(heap, at + off))
+				out = maxf(out, height_at(heap, heights, at + off))
 	return out
 
 
