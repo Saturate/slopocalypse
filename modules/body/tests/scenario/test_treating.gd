@@ -214,3 +214,28 @@ func test_the_nearest_teammate_who_is_there_is_offered_first() -> void:
 	_bo.process_mode = Node.PROCESS_MODE_DISABLED
 	assert_array(_module.call(&"people_in_reach")).is_equal([1, ANA])
 	assert_object(me).is_not_null()
+
+
+func test_closing_the_game_mid_treatment_raises_nothing() -> void:
+	_part(_ana, "chest")["bleeding"] = BodyRules.Bleeding.LIGHT
+	assert_bool(_module.call(&"server_treat", ANA, ANA, "bandage")).is_true()
+	remove_child(_module)
+	await assert_error(func() -> void: _ana.free()).is_success()
+	add_child(_module)
+
+
+func test_a_soldiers_limb_lands_under_them_not_on_their_head() -> void:
+	var ground: StaticBody3D = auto_free(StaticBody3D.new())
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(50.0, 1.0, 50.0)
+	shape.shape = box
+	shape.position = Vector3(0.0, -0.5, 0.0)
+	ground.add_child(shape)
+	add_child(ground)
+	_bo.remove_from_group(&"players")
+	_bo.add_to_group(&"enemies")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var limb := _inventory.call(&"server_drop_loot", "limb_leg_soldier", _bo.global_position) as Node3D
+	assert_float(limb.global_position.y).is_equal_approx(0.0, 0.05)

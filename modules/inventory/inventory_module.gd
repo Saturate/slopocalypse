@@ -1772,9 +1772,10 @@ func _on_ground(at: Vector3) -> Vector3:
 	var query := PhysicsRayQueryParameters3D.create(Vector3(at.x, from_y, at.z), at + Vector3.DOWN * 40.0, PhysicsLayers.SOLID)
 	query.collide_with_areas = false
 	var exclude: Array[RID] = []
-	for node: Node in get_tree().get_nodes_in_group(&"players"):
-		if node is CollisionObject3D:
-			exclude.append((node as CollisionObject3D).get_rid())
+	for group: StringName in [&"players", &"enemies", &"civilians"]:
+		for node: Node in get_tree().get_nodes_in_group(group):
+			if node is CollisionObject3D:
+				exclude.append((node as CollisionObject3D).get_rid())
 	query.exclude = exclude
 	var hit := world.direct_space_state.intersect_ray(query)
 	if not hit.is_empty():

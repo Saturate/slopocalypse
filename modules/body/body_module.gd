@@ -78,15 +78,18 @@ func _on_player_spawned(p: Dictionary) -> void:
 	var health := player.get_node_or_null(^"Health") as HealthComponent if player != null else null
 	if health == null:
 		return
+	var on_server := multiplayer.is_server()
 	player.tree_exiting.connect(func() -> void:
 		_models.erase(player)
 		_falling.erase(player)
 		_told.erase(player)
-		_treating.forget(player)
+		# When the whole game closes this module has left before the players do.
+		if is_inside_tree():
+			_treating.forget(player)
 		_bodies.erase(int(player.get_meta(&"peer_id", 1)))
 		# Soldiers far away leave this instance and come back as they were; the server only
 		# tells what changed, so what they lost is remembered here.
-		if multiplayer.is_server() or player.is_in_group(&"players"):
+		if on_server or player.is_in_group(&"players"):
 			_missing.erase(int(player.get_meta(&"peer_id", 1))))
 	if bool(p.get("local", false)) and DisplayServer.get_name() != "headless":
 		var hud := BodyHud.new()
