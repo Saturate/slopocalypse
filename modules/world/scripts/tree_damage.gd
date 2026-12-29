@@ -19,8 +19,10 @@ extends Node
 const BARK := Color(0.33, 0.24, 0.16)
 ## A bullet's bite out of a trunk, in metres.
 const BITE := 0.22
-## How far a felled top tips: not quite flat, as if it came to rest on its branches.
-const FALL_ANGLE := PI * 0.47
+## A felled top lies along the ground up to this slope, rise over run.
+const STEEPEST := 0.6
+## How long it takes to sink as its leaves go.
+const SINK_SECONDS := 1.5
 ## Explosions cut trees between these heights above the foot.
 const BLAST_CUT_MIN := 0.3
 const BLAST_CUT_MAX := 1.6
@@ -32,6 +34,10 @@ const WITHER_STEPS := 3
 const COLLAPSE_SECONDS := 0.35
 ## The crown spreads sideways by this share of how much it squashes.
 const COLLAPSE_SPREAD := 0.25
+## Felled trees drawn at the same time. A chunk coming back can have dozens down, and worker
+## threads full of GDScript slow the frame (#522).
+const MOST_DRAWN := 3
+const NOT_STARTED := -1
 
 var scatter: SceneryScatter
 var visual := false
@@ -44,11 +50,11 @@ var _felled: Dictionary[Vector2i, Dictionary] = {}
 var _hits: Dictionary[Vector2i, PackedFloat32Array] = {}
 ## Clients: bullet bites per tree in the tree model's own space (x, y, z, radius).
 var _bites: Dictionary[Vector2i, Array] = {}
-## Clients: trees being drawn again, oldest first: {id, animate, wither, task, drawn (what the
-## task leaves: {top, and stump the first time})}.
+## Clients: trees being drawn again, oldest first: {id, animate, wither, work, task (NOT_STARTED
+## until its turn), drawn (what `work` leaves: {top, and stump the first time}), wanted}.
 var _jobs: Array[Dictionary] = []
-## Clients: the fallen top of each felled tree in a loaded chunk (meta `wither`: how dry it is).
-var _tops: Dictionary[Vector2i, MeshInstance3D] = {}
+## Clients: the fallen top of each felled tree in a loaded chunk.
+var _fallen: Dictionary[Vector2i, Fallen] = {}
 
 
 func is_felled(id: Vector2i) -> bool:
@@ -123,13 +129,18 @@ func forget_bites(chunk: int) -> void:
 ## one that takes its place, which asks for its own.
 func drop_jobs(chunk: int) -> void:
 	for job in _jobs.duplicate():
-		if (job["id"] as Vector2i).x == chunk:
-			_let_go(job)
+		if (job["id"] as Vector2i).x != chunk:
+			continue
+		if int(job["task"]) == NOT_STARTED:
+			_jobs.erase(job)
+		else:
+			job["wanted"] = false
 
 
 ## The worker pool wants every task waited for, wanted or not.
 func _let_go(job: Dictionary) -> void:
-	WorkerThreadPool.wait_for_task_completion(int(job["task"]))
+	if int(job["task"]) != NOT_STARTED:
+		WorkerThreadPool.wait_for_task_completion(int(job["task"]))
 	_jobs.erase(job)
 
 
@@ -191,11 +202,23 @@ func _draw(id: Vector2i, with_stump: bool, animate: bool) -> void:
 		bites.append(blast)
 	var wither := wither_of(id)
 	var drawn := {}
-	var task := WorkerThreadPool.add_task(func() -> void:
+	var work := func() -> void:
 		if with_stump:
 			drawn["stump"] = shape.stump(cut, bites)
-		drawn["top"] = shape.top(cut, bites, wither), true, "felled tree")
-	_jobs.append({"id": id, "animate": animate, "wither": wither, "task": task, "drawn": drawn})
+		drawn["top"] = shape.top(cut, bites, wither)
+	_jobs.append({"id": id, "animate": animate, "wither": wither, "work": work, "task": NOT_STARTED, "drawn": drawn, "wanted": true})
+	_start_next()
+
+
+func _start_next() -> void:
+	for i in mini(MOST_DRAWN, _jobs.size()):
+		if int(_jobs[i]["task"]) == NOT_STARTED:
+			_jobs[i]["task"] = WorkerThreadPool.add_task(_jobs[i]["work"], true, "felled tree")
+
+
+## Nothing left to draw.
+func is_drawn() -> bool:
+	return _jobs.is_empty()
 
 
 ## Puts in one drawn tree a frame, hiding the standing one at that moment, so nothing flickers.
@@ -212,30 +235,33 @@ func _process_tick(_delta: float) -> void:
 		return
 	var job := _jobs[0]
 	_let_go(job)
+	_start_next()
 	var id: Vector2i = job["id"]
-	if scatter.tree_record(id).is_empty():
+	if not job["wanted"] or scatter.tree_record(id).is_empty():
 		return
 	var drawn: Dictionary = job["drawn"]
 	if drawn.has("stump"):
-		_add_stump(id, TreeLook.felled(drawn["stump"]))
-		_add_top(id, TreeLook.felled(drawn["top"]), job["wither"], bool(job["animate"]))
+		_add_stump(id, TreeLook.felled(drawn["stump"], ["bark"]))
+		_add_top(id, drawn["top"], job["wither"], bool(job["animate"]))
 		return
-	var top: MeshInstance3D = _tops.get(id)
-	if is_instance_valid(top):
-		top.mesh = TreeLook.felled(drawn["top"])
-		top.set_meta(&"wither", job["wither"])
+	var fallen: Fallen = _fallen.get(id)
+	if fallen != null and is_instance_valid(fallen.pivot):
+		fallen.show_drawn(drawn["top"])
+		var before := fallen.wither
+		fallen.wither = job["wither"]
+		fallen.pivot.create_tween().tween_method(func(dry: float) -> void: fallen.pose(1.0, 1.0, dry), before, fallen.wither, SINK_SECONDS).set_trans(Tween.TRANS_SINE)
 
 
 ## A fallen top that has dried out a step further is drawn again, drier.
 func _queue_withering() -> void:
-	for id: Vector2i in _tops.keys():
-		var top := _tops[id]
-		if not is_instance_valid(top):
-			_tops.erase(id)
+	for id: Vector2i in _fallen.keys():
+		var fallen := _fallen[id]
+		if not is_instance_valid(fallen.pivot):
+			_fallen.erase(id)
 			continue
-		if wither_of(id) <= float(top.get_meta(&"wither", 0.0)):
+		if wither_of(id) <= fallen.wither:
 			continue
-		if _jobs.any(func(j: Dictionary) -> bool: return j["id"] == id):
+		if _jobs.any(func(j: Dictionary) -> bool: return j["id"] == id and j["wanted"]):
 			continue
 		_draw(id, false, false)
 
@@ -251,43 +277,80 @@ func _add_stump(id: Vector2i, mesh: Mesh) -> void:
 
 ## The top hangs from a pivot at the cut, tips over and slides down to lie on the ground,
 ## then its crown squashes under its own weight and sheds leaves.
-func _add_top(id: Vector2i, mesh: Mesh, wither: float, animate: bool) -> void:
+func _add_top(id: Vector2i, drawn: Dictionary, wither: float, animate: bool) -> void:
 	var tree := scatter.tree_record(id)
 	var info := _felled[id]
 	var xform: Transform3D = tree["xform"]
+	var shape: TreeShape = scatter.tree_variant(id)["shape"]
 	var cut: float = info["cut"]
-	var pivot := Node3D.new()
-	pivot.name = "Felled%d" % id.y
-	var top := MeshInstance3D.new()
-	top.mesh = mesh
-	top.transform = Transform3D(xform.basis, xform.basis * Vector3(0.0, -cut, 0.0))
-	top.visibility_range_end = float(config["load_distance"])
-	top.set_meta(&"wither", wither)
-	pivot.add_child(top)
-	scatter.chunk_node(id.x).add_child(pivot)
+	var fallen := Fallen.new()
+	fallen.collapse = float(config["tree_collapse"])
+	fallen.within = Transform3D(xform.basis, xform.basis * Vector3(0.0, -cut, 0.0))
+	fallen.wither = wither
+	fallen.start = xform * Vector3(0.0, cut, 0.0)
+	fallen.rest = (tree["at"] as Vector3) + Vector3.UP * float(tree["radius"])
+	var direction: Vector3 = info["direction"]
+	fallen.axis = Vector3.UP.cross(direction).normalized()
+	fallen.long = maxf((shape.height - cut) * _scale(id), 1.0)
+	var end := fallen.rest + direction * fallen.long
+	fallen.rise = scatter.ground_height(end.x, end.z) - (tree["at"] as Vector3).y
+	fallen.prop = shape.propped() * _scale(id)
+	fallen.pivot.name = "Felled%d" % id.y
+	for part: MeshInstance3D in [fallen.trunk, fallen.leaves]:
+		part.visibility_range_end = float(config["load_distance"])
+		fallen.pivot.add_child(part)
+	fallen.show_drawn(drawn)
+	scatter.chunk_node(id.x).add_child(fallen.pivot)
 	scatter.hide_standing_tree(id)
-	_tops[id] = top
-	var start := xform * Vector3(0.0, cut, 0.0)
-	var rest := (tree["at"] as Vector3) + Vector3.UP * float(tree["radius"])
-	var axis := Vector3.UP.cross(info["direction"] as Vector3).normalized()
-	var collapse := float(config["tree_collapse"])
-	# t: how far it has tipped; s: how far the crown has squashed (flatter, a little wider).
-	var pose := func(t: float, s: float) -> void:
+	_fallen[id] = fallen
+	if not animate:
+		fallen.pose(1.0, 1.0, wither)
+		return
+	fallen.pose(0.0, 0.0, wither)
+	var colour := _leaf_colour(id)
+	# Slow to start, then faster: it leans, then goes; on landing the crown gives way.
+	var tween := fallen.pivot.create_tween()
+	tween.tween_method(func(t: float) -> void: fallen.pose(t, 0.0, wither), 0.0, 1.0, float(config["tree_fall_seconds"])).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(func() -> void:
+		if fallen.leaves.mesh != null:
+			VoxelDebris.burst(scatter, fallen.leaves.global_transform * fallen.leaves.mesh.get_aabb().get_center(), Vector3.UP, colour, &"tree_crown"))
+	tween.tween_method(func(s: float) -> void: fallen.pose(1.0, s, wither), 0.0, 1.0, COLLAPSE_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## The top of a felled tree in a loaded chunk.
+class Fallen:
+	var pivot := Node3D.new()
+	var trunk := MeshInstance3D.new()
+	var leaves := MeshInstance3D.new()
+	## The tree's own space inside the pivot, which is at the cut.
+	var within := Transform3D.IDENTITY
+	## Where the cut is before the fall, and after.
+	var start := Vector3.ZERO
+	var rest := Vector3.ZERO
+	var axis := Vector3.RIGHT
+	var long := 1.0
+	## How much higher the ground is where its tip comes down, and how far leafy branches keep the
+	## tip off it.
+	var rise := 0.0
+	var prop := 0.0
+	var collapse := 0.0
+	## How dry it is as it is drawn now.
+	var wither := 0.0
+
+	func show_drawn(drawn: Dictionary) -> void:
+		trunk.mesh = TreeLook.felled(drawn, ["bark"])
+		leaves.mesh = TreeLook.felled(drawn, ["leaves"])
+
+	## `t`: how far it has tipped; `s`: how far the crown has squashed (flatter, a little wider;
+	## the trunk keeps its shape); `dry`: how much of what held its tip up is gone.
+	func pose(t: float, s: float, dry: float) -> void:
+		var up := atan2(clampf(rise + prop * (1.0 - dry), -long * STEEPEST, long * STEEPEST), long)
+		var turned := Basis(axis, (PI / 2.0 - up) * t)
+		pivot.transform = Transform3D(turned, start.lerp(rest, t * t))
 		var k := collapse * s
 		var squash := Basis.from_scale(Vector3(1.0 + k * COLLAPSE_SPREAD, 1.0 - k, 1.0 + k * COLLAPSE_SPREAD))
-		pivot.transform = Transform3D(squash * Basis(axis, FALL_ANGLE * t), start.lerp(rest, t * t))
-	if not animate:
-		pose.call(1.0, 1.0)
-		return
-	pose.call(0.0, 0.0)
-	var leaves := _leaf_colour(id)
-	# Slow to start, then faster: it leans, then goes; on landing the crown gives way.
-	var tween := pivot.create_tween()
-	tween.tween_method(func(t: float) -> void: pose.call(t, 0.0), 0.0, 1.0, float(config["tree_fall_seconds"])).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.tween_callback(func() -> void:
-		var crown := pivot.global_transform * top.transform * top.mesh.get_aabb().get_center()
-		VoxelDebris.burst(scatter, crown, Vector3.UP, leaves, &"tree_crown"))
-	tween.tween_method(func(s: float) -> void: pose.call(1.0, s), 0.0, 1.0, COLLAPSE_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		trunk.transform = within
+		leaves.transform = Transform3D(turned.inverse() * squash * turned) * within
 
 
 func _leaf_colour(id: Vector2i) -> Color:

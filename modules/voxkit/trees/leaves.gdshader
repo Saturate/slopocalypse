@@ -30,15 +30,16 @@ void vertex() {
 }
 
 void fragment() {
+	// Read before anything is thrown away: which size of picture fits comes from the neighbours.
+	vec2 leaf = texture(sheets, vec3(UV, sheet)).ra;
+	float coarse = textureQueryLod(sheets, UV).x;
 	if (is_hidden(share, FRAGCOORD.xy)) {
 		discard;
 	}
 	float light = 0.7;
 	if (solid < 0.5) {
-		vec2 leaf = texture(sheets, vec3(UV, sheet)).ra;
 		// Far off the holes between leaves average in and the crown would thin out.
-		float coarse = textureQueryLod(sheets, UV).x;
-		if (leaf.y * (1.0 + max(coarse, 0.0) * 0.28) < 0.5) {
+		if (leaf.y * (1.0 + max(coarse, 0.0) * 0.2) < 0.5) {
 			discard;
 		}
 		light = leaf.x;

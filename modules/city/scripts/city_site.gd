@@ -666,15 +666,20 @@ func _zebra(model: VoxelModel, where: Transform3D, crossing: Rect2, asphalt: Col
 		x += stripe * 2.0
 
 
-## Street trees: a few variants built once, one drawn at each spot, each turned its own way.
-## This puts up the ones of `variant`.
 ## How tree `i` along the streets grows: a few are shared by all of them.
 func _tree_values(i: int) -> Dictionary:
 	var variant := i % TREE_VARIANTS
-	return {"seed": float(int(config.get("seed", 1)) + 40 + variant), "kind": float(VoxTree.kinds().find(str(config.get("tree_kind", "linden")))), "tall": float(variant) / (TREE_VARIANTS - 1)}
+	return {"seed": float(int(config.get("seed", 1)) + 40 + variant), "kind": float(_tree_kind()), "tall": float(variant) / (TREE_VARIANTS - 1)}
 
 
+func _tree_kind() -> int:
+	return maxi(VoxTree.kinds().find(str(config.get("tree_kind", "linden"))), 0)
+
+
+## The trees along the streets, each turned its own way.
 func _plant_trees() -> void:
+	if not str(config.get("tree_kind", "linden")) in VoxTree.kinds():
+		Log.error(&"city", "city.json tree_kind: there is no tree '%s' in trees.json" % config["tree_kind"])
 	var spots: Array = plan["trees"]
 	for i in spots.size():
 		var at: Vector2 = spots[i]

@@ -56,7 +56,7 @@ void fragment() {
 		colour = mix(colour * (0.9 + 0.16 * noise(vec2(at.x * 9.0, at.y * 24.0), 9.0)), vec3(0.03, 0.028, 0.025), max(slit, foot * 0.8));
 	} else if (style > 0.25) {
 		float here = ridges(at);
-		colour *= mix(0.42, 1.2, here);
+		colour *= mix(0.58, 1.2, here);
 		// Moss low down on one side.
 		float moss = smoothstep(1.5, 0.1, at.y) * smoothstep(0.45, 0.75, noise(vec2(at.x * 5.0, at.y * 3.0 + 4.0), 5.0));
 		colour = mix(colour, vec3(0.07, 0.11, 0.03), moss * 0.55);

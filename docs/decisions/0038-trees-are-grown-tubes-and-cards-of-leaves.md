@@ -21,5 +21,6 @@ Trees were voxel models: a crown was a few lumpy balls of 15 cm cubes, 45 cm fro
 
 - The server grows trees too: trunk width, height and crown come from the shape and decide what stops a bullet and what hides a person. `trees.json` must be the same on both.
 - A discard in the shader makes the GPU give up some of its early depth test, and cards overlap. Crowns cost more to fill than cubes did; the PR has the numbers.
-- The near and the far mesh are both drawn in the band where they change over, so the band is kept narrow.
+- Near and far trees share a cell, and a cell keeps both while any tree in it may need either. The vertices of the hidden one are folded into a point, so they cost their transform and no pixels. Smaller cells would save that and cost draw calls.
+- Saves know a felled tree by its number in its chunk. Whatever changes which spots are taken renumbers them, so a tree too wide for where it stands (by the wires) becomes a slimmer kind and keeps its spot.
 - A tree in a hand-made block stops people with its trunk only. Its leaves used to be solid.

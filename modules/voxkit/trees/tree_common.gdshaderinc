@@ -18,7 +18,8 @@ uniform vec2 wind = vec2(0.85, 0.53);
 varying flat vec2 share;
 
 vec2 share_at(vec3 root, vec3 eye) {
-	float away = distance(root.xz, eye.xz);
+	// Height counts, as it does for the nodes' ranges: from a roof the trees below are far off.
+	float away = distance(root, eye);
 	return vec2(
 		detail > 0.0 ? 1.0 - smoothstep(detail - blend, detail + blend, away) : 1.0,
 		seen > 0.0 ? 1.0 - smoothstep(seen - blend * 4.0, seen, away) : 1.0);

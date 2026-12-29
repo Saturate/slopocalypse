@@ -13,6 +13,13 @@ const FELLED_SWAY := 0.12
 static var _materials: Dictionary[String, ShaderMaterial] = {}
 
 
+## How far either side of the change a node with trees must still be there. Godot measures a
+## node's range from the middle of its box and the shader from each tree's foot, up to `off`
+## metres from that middle.
+static func reach(off: float) -> float:
+	return BLEND + off
+
+
 ## The mesh of `drawn` (TreeShape.whole), seen from anywhere.
 static func mesh(drawn: Dictionary) -> ArrayMesh:
 	return _mesh(drawn, false, 0.0, 0.0, 1.0)
@@ -23,9 +30,14 @@ static func faded(drawn: Dictionary, far: bool, detail: float, seen: float) -> A
 	return _mesh(drawn, far, detail, seen, 1.0)
 
 
-## The mesh of a stump or a fallen top, which the wind hardly moves.
-static func felled(drawn: Dictionary) -> ArrayMesh:
-	return _mesh(drawn, false, 0.0, 0.0, FELLED_SWAY)
+## The mesh of `parts` ("bark", "leaves") of a stump or a fallen top, which the wind hardly
+## moves; null when nothing of them is left.
+static func felled(drawn: Dictionary, parts: Array[String]) -> ArrayMesh:
+	var some := {"bark": [], "leaves": []}
+	for part in parts:
+		some[part] = drawn[part]
+	var out := _mesh(some, false, 0.0, 0.0, FELLED_SWAY)
+	return out if out.get_surface_count() > 0 else null
 
 
 static func _mesh(drawn: Dictionary, far: bool, detail: float, seen: float, sway: float) -> ArrayMesh:

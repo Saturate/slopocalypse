@@ -29,9 +29,16 @@ const FLARE_HIGH := 0.9
 ## A break slants across the trunk by up to this many metres, and its splinters are this long.
 const SLANT := 0.4
 const SPLINTER := 0.35
-const SPLINTERS := 9
+const SPLINTERS := 7
 ## How deep a bullet or a blast can eat into a trunk, as a share of its radius.
 const DEEPEST_BITE := 0.72
+## A conifer's lowest boughs snap off over this many metres above the cut as it lands, and its
+## trunk shows there.
+const SNAPPED_OFF := 1.6
+## How far a bough's needles hang at its sides, over half its width: on top, and underneath.
+const BOUGH_DROOP := [0.42, 1.15]
+## The needles underneath, over the ones on top.
+const UNDER_BOUGH := 0.7
 const NEAR_SIDES := 9
 const CUT_SIDES := 14
 const FAR_SIDES := 5
@@ -60,6 +67,10 @@ class Bough:
 	var colour := Color.WHITE
 	var root := 0.0
 
+
+## How many values a kind's lists hold at least.
+const LISTS := {"height": 2, "outline": 2, "leaves": 1, "bark": 3, "bark_top": 3}
+const WORDS := {"form": ["crown", "whorls"], "sheet": LeafSheets.NAMES, "bark_style": ["ridged", "birch"]}
 
 static var _kinds: Dictionary = {}
 
@@ -116,10 +127,23 @@ static func kinds() -> Dictionary:
 		var data: Variant = Data.load_json(CONFIG)
 		if data is Dictionary and Data.require(CONFIG, data, {"kinds": TYPE_DICTIONARY}):
 			for named: String in data["kinds"]:
-				if not Data.require("%s %s" % [CONFIG, named], data["kinds"][named], KIND):
+				var where := "%s %s" % [CONFIG, named]
+				if not Data.require(where, data["kinds"][named], KIND) or not _is_sound(where, data["kinds"][named]):
 					return {}
 			_kinds = data["kinds"]
 	return _kinds
+
+
+static func _is_sound(where: String, values: Dictionary) -> bool:
+	for field: String in LISTS:
+		if (values[field] as Array).size() < int(LISTS[field]):
+			Log.error(&"voxkit", "%s: '%s' needs at least %d values" % [where, field, LISTS[field]])
+			return false
+	for field: String in WORDS:
+		if not str(values[field]) in (WORDS[field] as Array):
+			Log.error(&"voxkit", "%s: '%s' is '%s', not one of %s" % [where, field, values[field], ", ".join(PackedStringArray(WORDS[field]))])
+			return false
+	return true
 
 
 ## A tree of `named` kind; `share` picks its height between the kind's shortest and tallest.
@@ -149,12 +173,38 @@ func crown() -> Vector3:
 	return Vector3(height * (first + 1.0) * 0.5, height * float(kind["reach"]) * 0.8, height * (1.0 - first))
 
 
+## How far from its foot leaves can be, metres.
+func widest() -> float:
+	var out := trunk / 2.0
+	for limb in _limbs:
+		out = maxf(out, _from_foot(limb.points[-1]))
+	for clump in _clumps:
+		out = maxf(out, _from_foot(clump.at) + maxf(clump.half.x, clump.half.z))
+	for bough in _boughs:
+		out = maxf(out, _from_foot(bough.from + bough.along * bough.length))
+	return out
+
+
+static func _from_foot(at: Vector3) -> float:
+	return Vector2(at.x, at.z).length()
+
+
+## How far off the ground its top branches hold the end of the trunk once it lies, metres.
+func propped() -> float:
+	return height * float(kind["reach"]) * _outline(1.0) * 0.5
+
+
 # --- Growing -----------------------------------------------------------------------------
 
 func _rng(what: String) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([_seed, what])
 	return rng
+
+
+## How far the trunk leans off its foot at height `y`, sideways.
+func lean(y: float) -> Vector3:
+	return _trunk_at(y) * Vector3(1.0, 0.0, 1.0)
 
 
 ## The middle of the trunk at height `y`.
@@ -235,6 +285,10 @@ func _grow_whorls(rng: RandomNumberGenerator) -> void:
 	var reach := height * float(kind["reach"])
 	var first := float(kind["first"])
 	var last := float(kind["last"])
+	# No two alike: slim or broad, fuller on the side the light came from, in uneven tiers.
+	reach *= rng.randf_range(0.85, 1.12)
+	var sunny := rng.randf() * TAU
+	var tiers := rng.randf_range(1.6, 2.6)
 	for i in count:
 		# Closer together higher up, where they are short.
 		var t := 1.0 - pow(1.0 - (i + 0.5) / count, 0.82)
@@ -242,7 +296,7 @@ func _grow_whorls(rng: RandomNumberGenerator) -> void:
 		var a := GOLDEN * i + rng.randf_range(-0.3, 0.3)
 		var bough := Bough.new()
 		bough.from = _trunk_at(y)
-		bough.length = maxf(reach * _outline(t) * rng.randf_range(0.8, 1.12), 0.3)
+		bough.length = maxf(reach * _outline(t) * rng.randf_range(0.76, 1.08) * (1.0 + 0.13 * cos(a - sunny) + 0.12 * sin(y * tiers + sunny)), 0.3)
 		bough.along = Vector3(cos(a), lerpf(float(kind["rise"]), 0.55, pow(t, 3.0)), sin(a)).normalized()
 		bough.width = bough.length * float(kind["card"]) + 0.12
 		bough.colour = _leaf(rng)
@@ -437,8 +491,8 @@ func _broken_face(ring: PackedVector3Array, up: float, radius: float, rng: Rando
 		var base := middle + out * radius * rng.randf_range(0.2, 0.82) - facing * 0.05
 		var length := SPLINTER * rng.randf_range(0.3, 1.0)
 		limb.points = PackedVector3Array([base, base + facing * length * 0.55 + out * length * 0.05, base + facing * length + out * length * rng.randf_range(0.08, 0.3)])
-		var thick := maxf(radius * rng.randf_range(0.1, 0.2), 0.012)
-		limb.radii = PackedFloat32Array([thick, thick * 0.6, 0.003])
+		var thick := maxf(radius * rng.randf_range(0.2, 0.36), 0.02)
+		limb.radii = PackedFloat32Array([thick, thick * 0.65, 0.006])
 		_tube(limb, 4, false, wood.darkened(rng.randf_range(0.0, 0.15)))
 
 
@@ -513,8 +567,10 @@ func _foliage(far: bool, wither: float, above: float, bites: Array) -> void:
 		var bough := _boughs[i]
 		# The same numbers are drawn whether it shows or not, so a tree keeps its look as it dries.
 		var kept := rng.randf() >= wither
-		if kept and bough.root >= above and not _is_eaten(bough.from + bough.along * 0.3, bites) and (not far or i % 3 == 0):
-			_bough_cards(bough, far, wither, sheet, rng)
+		var bend := rng.randf()
+		var roll := rng.randf()
+		if kept and bough.root >= above + SNAPPED_OFF and not _is_eaten(bough.from + bough.along * 0.3, bites) and (not far or i % 3 == 0):
+			_bough_cards(bough, far, wither, sheet, bend, roll)
 
 
 func _dry(colour: Color, wither: float) -> Color:
@@ -565,42 +621,47 @@ func _card(at: Vector3, right: Vector3, up: Vector3, normal: Vector3, colour: Co
 	_leaves.indices.append_array(PackedInt32Array([first, first + 1, first + 2, first, first + 2, first + 3]))
 
 
-## A bough's needles: one card lying along it, bent down at the tip, and one hanging under it.
-func _bough_cards(bough: Bough, far: bool, wither: float, sheet: float, rng: RandomNumberGenerator) -> void:
-	var side := bough.along.cross(Vector3.UP).normalized()
+## A bough's needles: a card folded along the bough like a roof, and near by a smaller, steeper one
+## under it, so it has a body from every side. `bend` and `roll` (0 to 1) are its own.
+func _bough_cards(bough: Bough, far: bool, wither: float, sheet: float, bend: float, roll: float) -> void:
+	var side := bough.along.cross(Vector3.UP).normalized().rotated(bough.along, lerpf(-0.35, 0.35, roll))
 	var over := side.cross(bough.along)
-	var colour := _dry(bough.colour, wither) * lerpf(0.84, 1.14, bough.root / height)
-	var width := bough.width * (1.8 if far else 1.0) * 0.5
-	var sag := Vector3.DOWN * bough.length * rng.randf_range(0.1, 0.24)
-	var tip := bough.from + bough.along * bough.length + sag
-	var half := bough.from + bough.along * bough.length * 0.5
+	var colour := _dry(bough.colour, wither) * lerpf(0.86, 1.14, bough.root / height)
+	var edges: Array[float] = [-1.0, 0.0, 1.0]
+	if far:
+		edges = [-1.0, 1.0]
 	for card in 1 if far else int(kind["cards"]):
-		var across := side if card == 0 else (side * 0.35 - over * 0.94)
-		var normal := (Vector3.UP * 0.55 + bough.along * 0.75).normalized()
+		var share := UNDER_BOUGH if card > 0 else 1.0
+		var width := bough.width * (1.8 if far else share) * 0.5
+		var droop: float = BOUGH_DROOP[mini(card, 1)]
+		var length := bough.length * lerpf(1.0, share, 0.6)
+		var sag := Vector3.DOWN * length * lerpf(0.1, 0.24, bend) * (1.0 + card)
+		var from := bough.from + bough.along * bough.length * 0.08 * card
+		var line: Array[Vector3] = [from, from + bough.along * length * 0.5 + sag * 0.15, from + bough.along * length + sag]
 		var first := _leaves.points.size()
-		var line: Array[Vector3] = [bough.from, half, tip]
 		for k in 3:
 			# Darker by the trunk, where the light doesn't reach.
-			var shade := Color(colour * [0.66, 0.94, 1.15][k] * (1.0 if card == 0 else 0.85), 1.0)
-			# The hanging card starts at the bough; the lying one goes to both its sides.
-			for edge: float in [-1.0, 1.0]:
-				var out := across * width * edge if card == 0 else across * width * (edge * 0.5 + 0.5)
-				var at := line[k] + out - (over * absf(edge) * width * 0.18 if card == 0 else Vector3.ZERO)
-				_leaves.put(at, normal, shade, Vector2(k * 0.5, edge * 0.5 + 0.5 if card == 0 else 0.5 + (edge * 0.25 + 0.25)), Vector2(_sway(at), sheet))
+			var shade := Color(colour * [0.8, 1.0, 1.16][k] * (1.0 if card == 0 else 0.84), 1.0)
+			for edge in edges:
+				var at := line[k] + (side * edge - over * absf(edge) * droop) * width
+				var normal := (Vector3.UP * 0.55 + bough.along * 0.6 + side * edge * 0.4).normalized()
+				_leaves.put(at, normal, shade, Vector2(k * 0.5, edge * 0.5 + 0.5), Vector2(_sway(at), sheet))
+		var wide := edges.size()
 		for k in 2:
-			var a := first + k * 2
-			_leaves.indices.append_array(PackedInt32Array([a, a + 1, a + 3, a, a + 3, a + 2]))
+			for e in wide - 1:
+				var a := first + k * wide + e
+				_leaves.indices.append_array(PackedInt32Array([a, a + 1, a + wide + 1, a, a + wide + 1, a + wide]))
 
 
 ## The dark inside of a conifer: a cone round the trunk that keeps the sky from showing through.
 func _heart(above: float, far: bool) -> void:
 	var sides := 5 if far else 8
 	var reach := height * float(kind["reach"]) * (0.42 if far else 0.24)
-	var from := maxf(height * float(kind["first"]) * 1.6, above + 0.6)
+	var from := maxf(height * float(kind["first"]) * 1.6, above + SNAPPED_OFF + 0.4)
 	var tall := height * 0.97 - from
 	if tall < 1.0:
 		return
-	var colour := Color(_colour(kind["leaves"][0]) * 0.34, 0.0)
+	var colour := Color(_colour(kind["leaves"][0]) * 0.55, 0.0)
 	var first := _leaves.points.size()
 	var rows := 6
 	for k in rows + 1:

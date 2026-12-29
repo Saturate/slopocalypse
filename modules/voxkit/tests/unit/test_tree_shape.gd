@@ -42,7 +42,7 @@ func test_drawing_a_tree_twice_or_far_off_leaves_it_as_it_was() -> void:
 	assert_bool(_points(tree.whole(false), "leaves") == first).is_true()
 
 
-func test_a_tree_far_off_has_the_same_outline_for_a_quarter_of_the_triangles() -> void:
+func test_a_tree_far_off_has_the_same_outline_for_less_than_half_the_triangles() -> void:
 	for named: String in TreeShape.kinds():
 		var tree := TreeShape.grow(named, 5, 0.5)
 		var near := tree.whole(false)

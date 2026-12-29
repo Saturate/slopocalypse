@@ -61,8 +61,10 @@ func looks(values: Dictionary) -> PartedModel:
 	p.erase("voxel")
 	var model := PartedModel.of("tree %s" % JSON.stringify(p, "", true), VoxTree._materials, VoxTree._make.bind(p))
 	model.shown.connect(func() -> void:
-		model.part(&"Near").visibility_range_end = DETAIL + TreeLook.BLEND
-		model.part(&"Far").visibility_range_begin = DETAIL - TreeLook.BLEND)
+		var near := model.part(&"Near")
+		var far := model.part(&"Far")
+		near.visibility_range_end = DETAIL + TreeLook.reach(near.get_aabb().get_center().length())
+		far.visibility_range_begin = DETAIL - TreeLook.reach(far.get_aabb().get_center().length()))
 	return model
 
 

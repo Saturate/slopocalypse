@@ -98,26 +98,27 @@ func _leaf(at: Vector2, way: Vector2, long: float, wide: float, lobes: float, li
 ## A conifer's bough from the left edge (the trunk) to the right (the tip).
 func _bough() -> void:
 	var mid := SIDE / 2.0
-	for x in range(0, SIDE - 8, 11):
+	for x in range(0, SIDE - 8, 9):
 		var t := float(x) / SIDE
 		# Side twigs, longest a third of the way out.
-		var reach := mid * 0.98 * minf(1.0, 0.4 + t * 2.4) * pow(1.0 - t, 0.55)
+		var reach := mid * 0.98 * minf(1.0, 0.45 + t * 2.4) * pow(1.0 - t, 0.6)
 		for up: float in [-1.0, 1.0]:
-			var way := Vector2(0.62, up).normalized().rotated(_rng.randf_range(-0.16, 0.16))
-			var from := Vector2(x, mid)
-			var length := reach * _rng.randf_range(0.62, 1.08)
+			# They point outwards along it, no two as long: a row of even ones looks like a comb.
+			var way := Vector2(1.0, up).normalized().rotated(_rng.randf_range(-0.2, 0.2))
+			var from := Vector2(x + _rng.randf_range(-3.0, 3.0), mid)
+			var length := minf(reach * _rng.randf_range(0.6, 1.4), (SIDE - 4.0 - from.x) / 0.8)
 			_needles(from, way, length, 7.5, 0.5 + 0.45 * _rng.randf())
 	_needles(Vector2(0, mid), Vector2.RIGHT, SIDE - 10.0, 9.0, 0.75)
 
 
 ## Short needles on both sides of a twig, lighter towards its end.
 func _needles(from: Vector2, way: Vector2, length: float, long: float, light: float) -> void:
-	_stroke(from, from + way * length, 1.6, 0.42)
+	_stroke(from, from + way * length, 2.4, 0.5)
 	var s := 0.0
 	while s < length:
 		for side: float in [-0.75, 0.75]:
 			var at := from + way * s
-			_stroke(at, at + way.rotated(side + _rng.randf_range(-0.15, 0.15)) * long * _rng.randf_range(0.8, 1.15), 1.25, minf(light * lerpf(0.75, 1.15, s / length), 1.0))
+			_stroke(at, at + way.rotated(side + _rng.randf_range(-0.15, 0.15)) * long * _rng.randf_range(0.8, 1.15), 1.7, minf(light * lerpf(0.75, 1.15, s / length), 1.0))
 		s += 3.4
 
 
