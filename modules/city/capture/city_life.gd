@@ -35,7 +35,7 @@ func _shot(i: int) -> void:
 			for one: Rect2 in plan["yards"]:
 				if one.has_point(Vector2(at.x, at.z)):
 					yard = one
-			var from := yard.position + yard.size * Vector2(0.12, 0.15)
+			var from := yard.position + yard.size * Vector2(0.3, 0.2)
 			_look(Vector3(from.x, 1.7, from.y), Vector3(at.x, 1.2, at.z))
 		4:
 			var square: Rect2 = (plan["squares"] as Array)[0]

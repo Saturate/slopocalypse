@@ -12,6 +12,7 @@
    "generator": "VoxApartment",
    "params": {
     "seed": 101,
+    "gable": 2.0,
     "floors": 5.0,
     "stairwells": 2.0,
     "flat_width": 6.75,
@@ -36,6 +37,7 @@
    "generator": "VoxApartment",
    "params": {
     "seed": 281,
+    "gable": 1.0,
     "floors": 5.0,
     "stairwells": 2.0,
     "flat_width": 6.75,

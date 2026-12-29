@@ -283,6 +283,10 @@ func place(where: Transform3D) -> void:
 	site.name = "City"
 	site.config = config
 	site.transform = where
+	var ground := get_tree().get_first_node_in_group(&"ground")
+	site.edge = CityEdge.plan(float(config["size"]), func(spot: Vector2) -> bool:
+		var at := where * Vector3(spot.x, 0.0, spot.y)
+		return ground != null and ground.has_method(&"near_road") and bool(ground.call(&"near_road", at, CityEdge.WIDE / 2.0, CityEdge.MOUTH_ROOM)))
 	site.house_stood.connect(_hang_flags)
 	add_child(site)
 	for cut in _missed:
