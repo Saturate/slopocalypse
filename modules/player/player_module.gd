@@ -234,14 +234,20 @@ static func free_spawn_point(spawn: Vector3, taken: Array[Vector3], spacing: flo
 
 
 ## A spot within `respawn_spread` of the spawn with no car on it (one parked on the spawn
-## would trap whoever is put inside it, #406); the free spawn rings if every draw has one.
+## would trap whoever is put inside it, #406) and nobody else standing there; the free spawn
+## rings if every draw has something.
 func _near_spawn(player: PlayerController) -> Vector3:
 	var spread := float(player.config.get("respawn_spread", 0.0))
+	var spacing := _spawn_spacing()
+	var others: Array[Vector3] = []
+	for p: PlayerController in _players.values():
+		if p != player and p.is_inside_tree():
+			others.append(p.global_position)
 	for i in NEAR_SPAWN_TRIES:
 		var at := _spawn + Vector3(_rng.randf_range(-spread, spread), 0.5, _rng.randf_range(-spread, spread))
-		if not _car_at(at):
+		if not _car_at(at) and others.all(func(o: Vector3) -> bool: return Vector2(o.x - at.x, o.z - at.z).length() >= spacing):
 			return at
-	return free_spawn_point(_spawn, [], _spawn_spacing(), _car_at) + Vector3.UP * 0.5
+	return free_spawn_point(_spawn, others, spacing, _car_at) + Vector3.UP * 0.5
 
 
 ## Whether a car stands where a person would with their feet at `at`: a body put there would

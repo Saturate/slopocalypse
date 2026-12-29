@@ -56,3 +56,14 @@ func test_spacing_never_lets_two_bodies_overlap() -> void:
 	assert_float(_module.call(&"spawn_spacing_from", tight)).is_equal_approx(0.8, 0.0001)
 	var wide := {"spawn_spacing": 2.0, "radius": 0.35, "spawn_min_gap": 0.1}
 	assert_float(_module.call(&"spawn_spacing_from", wide)).is_equal_approx(2.0, 0.0001)
+
+
+func test_nobody_comes_back_on_top_of_someone_at_the_spawn() -> void:
+	EventBus.publish(&"world.ready", {"spawn": SPAWN})
+	_module.call(&"_server_spawn", 2)
+	var players := _players()
+	var spacing := float(players[0].config["spawn_spacing"])
+	for i in 200:
+		var at: Vector3 = _module.call(&"_near_spawn", players[0])
+		var other := players[1].global_position
+		assert_float(Vector2(at.x - other.x, at.z - other.z).length()).is_greater_equal(spacing - 0.001)
