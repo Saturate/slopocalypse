@@ -28,6 +28,8 @@ const GRATE_SIZE := Vector2(1.2, 0.5)
 const RELAID := 0.18
 const TREE_VOXEL := 0.1
 const TREE_VARIANTS := 3
+## How long `lay_ground` sleeps between looks at the mesher threads.
+const MESH_WAIT_USEC := 200
 ## Where VoxLeafTree's trunk forks, as a share of its height: the trunk's collision stops there.
 const TREE_FORK := 0.42
 ## Each tree turned by the golden angle from the last, so neighbours never look alike.
@@ -47,6 +49,8 @@ var _visual := DisplayServer.get_name() != "headless"
 ## The ground only a screen sees (each block's paving, each piece of street, the trees), put in
 ## over the first frames, before the buildings: in one frame they took most of a second.
 var _ground_steps: Array[Callable] = []
+## Ground being meshed on voxkit's threads: {job, use (takes the ArrayMesh)}.
+var _meshing: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -70,7 +74,8 @@ func _ready() -> void:
 		for block: Rect2 in plan["blocks"]:
 			_ground_steps.append(_paving.bind(block))
 		_queue_streets()
-		_ground_steps.append(_trees)
+		for i in TREE_VARIANTS:
+			_ground_steps.append(_trees.bind(i))
 	_queue.assign(plan["buildings"])
 	for h: Dictionary in plan["handmade"]:
 		var node := CityBlockNode.new()
@@ -88,22 +93,25 @@ func _ready() -> void:
 
 ## Buildings still to put up.
 func pending() -> int:
-	var n := _queue.size() + _ground_steps.size()
+	var n := _queue.size() + _ground_steps.size() + _meshing.size()
 	for b in blocks_placed:
 		n += b.pending()
 	return n
 
 
 func _process(_delta: float) -> void:
-	if _queue.is_empty() and _ground_steps.is_empty():
+	if _queue.is_empty() and _ground_steps.is_empty() and _meshing.is_empty():
 		return
 	var t := Prof.start()
-	if not _ground_steps.is_empty():
-		while not _ground_steps.is_empty() and FrameBudget.open(&"city"):
-			var step: Callable = _ground_steps.pop_front()
-			step.call()
-		Prof.stop(&"city/ground", t)
+	var laying := not _ground_steps.is_empty()
+	while not _ground_steps.is_empty() and FrameBudget.open(&"city"):
+		var step: Callable = _ground_steps.pop_front()
+		step.call()
+	_take_meshed()
+	Prof.stop(&"city/ground", t)
+	if laying:
 		return
+	t = Prof.start()
 	for i in maxi(int(config.get("builds_per_frame", 2)), 1):
 		if _queue.is_empty() or not FrameBudget.open(&"city"):
 			break
@@ -116,6 +124,31 @@ func lay_ground() -> void:
 	for step in _ground_steps:
 		step.call()
 	_ground_steps.clear()
+	for entry in _meshing:
+		while not VoxelModel.mesh_ready(int(entry["job"])):
+			OS.delay_usec(MESH_WAIT_USEC)
+		_use_meshed(entry)
+	_meshing.clear()
+
+
+## Meshes `model` off the main thread and gives `use` the mesh once it is there. The model is
+## empty afterwards.
+func _mesh_later(model: VoxelModel, use: Callable) -> void:
+	VoxShading.ensure()
+	_meshing.append({"job": model.mesh_start(), "use": use})
+
+
+func _take_meshed() -> void:
+	for entry in _meshing.duplicate():
+		if VoxelModel.mesh_ready(int(entry["job"])):
+			if not FrameBudget.open(&"city"):
+				return
+			_meshing.erase(entry)
+			_use_meshed(entry)
+
+
+func _use_meshed(entry: Dictionary) -> void:
+	(entry["use"] as Callable).call(VoxGenerator.mesh_of(VoxelModel.mesh_take(int(entry["job"]))))
 
 
 ## Everything at once (tests and tools).
@@ -237,9 +270,9 @@ func _paving(block: Rect2) -> void:
 			m.paint_box(Vector3(p.x - GRATE_SIZE.y / 2.0, 0.0, p.y - GRATE_SIZE.y / 2.0), Vector3(p.x + GRATE_SIZE.y / 2.0, KERB, p.y + GRATE_SIZE.y / 2.0), SOIL, 0.15, seed)
 	var mesh := MeshInstance3D.new()
 	mesh.name = "Paving"
-	mesh.mesh = WetGround.lay(VoxGenerator.to_mesh(m))
 	mesh.position = Vector3(c.x, 0.0, c.y)
 	add_child(mesh)
+	_mesh_later(m, func(made: ArrayMesh) -> void: mesh.mesh = WetGround.lay(made))
 
 
 ## Every street as stretches between junctions (a dashed line down the middle, zebra
@@ -310,9 +343,9 @@ func _road(rect: Rect2, along_x: bool, marked: bool, piece: int) -> void:
 			_zebra(model, where, crossing, asphalt)
 	var part := MeshInstance3D.new()
 	part.name = "Street%d" % piece
-	part.mesh = WetGround.lay(VoxGenerator.to_mesh(model))
 	part.transform = where
 	add_child(part)
+	_mesh_later(model, func(made: ArrayMesh) -> void: part.mesh = WetGround.lay(made))
 
 
 ## White bars along the traffic, across the street kerb to kerb, painted over the asphalt
@@ -334,26 +367,33 @@ func _zebra(model: VoxelModel, where: Transform3D, crossing: Rect2, asphalt: Col
 
 
 ## Street trees: a few variants built once, one drawn at each spot, each turned its own way.
-func _trees() -> void:
+## This puts up the ones of `variant`.
+func _trees(variant: int) -> void:
 	var spots: Array = plan["trees"]
-	if spots.is_empty():
+	if variant >= spots.size():
 		return
-	var meshes: Array[ArrayMesh] = []
-	for i in TREE_VARIANTS:
-		meshes.append(VoxGenerator.to_mesh(VoxLeafTree.new().build({
-			"seed": int(config.get("seed", 1)) + 40 + i, "height": float(config.get("tree_height", 6.5)) + i * 0.4,
-			"crown": float(config.get("tree_crown", 1.3)), "trunk": float(config.get("tree_trunk", 0.3)), "branches": 5.0, "voxel": TREE_VOXEL,
-		})))
-	for i in spots.size():
+	var model := VoxLeafTree.new().build({
+		"seed": int(config.get("seed", 1)) + 40 + variant, "height": float(config.get("tree_height", 6.5)) + variant * 0.4,
+		"crown": float(config.get("tree_crown", 1.3)), "trunk": float(config.get("tree_trunk", 0.3)), "branches": 5.0, "voxel": TREE_VOXEL,
+	})
+	_mesh_later(model, _plant.bind(variant))
+
+
+func _plant(mesh: ArrayMesh, variant: int) -> void:
+	var spots: Array = plan["trees"]
+	for i in range(variant, spots.size(), TREE_VARIANTS):
 		var at: Vector2 = spots[i]
 		var tree := MeshInstance3D.new()
 		tree.name = "Tree%d" % i
-		tree.mesh = meshes[i % meshes.size()]
+		tree.mesh = mesh
 		tree.transform = Transform3D(Basis(Vector3.UP, float(i) * TREE_TURN), Vector3(at.x, KERB, at.y))
 		add_child(tree)
 
 
 func _exit_tree() -> void:
+	for entry in _meshing:
+		VoxelModel.mesh_drop(int(entry["job"]))
+	_meshing.clear()
 	if _body.is_valid():
 		PhysicsServer3D.free_rid(_body)
 		_body = RID()
