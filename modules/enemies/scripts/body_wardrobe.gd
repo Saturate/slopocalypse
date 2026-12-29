@@ -49,6 +49,7 @@ func _process(_delta: float) -> void:
 		queue_free()
 		set_process(false)
 		return
+	FrameBudget.expect()
 	if not _waiting[0].is_drawn():
 		return
 	var prof := Prof.start()

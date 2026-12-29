@@ -14,6 +14,9 @@ func before_test() -> void:
 	_strained.clear()
 	_fell.clear()
 	_city = auto_free((load(CITY) as GDScript).new())
+	# Every hole is torn by chance, and one in a few brings down more than crumbs.
+	(_city.get(&"_rng") as RandomNumberGenerator).seed = 1
+	seed(1)
 	add_child(_city)
 	_site = _new_site()
 	_city.set(&"site", _site)

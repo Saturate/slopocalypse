@@ -183,7 +183,7 @@ func _process(delta: float) -> void:
 	if laying:
 		return
 	t = Prof.start()
-	for i in maxi(int(config.get("builds_per_frame", 2)), 1):
+	for i in FrameBudget.pieces(int(config.get("builds_per_frame", 2))):
 		if _queue.is_empty() or not FrameBudget.open(&"city"):
 			break
 		_put_up(_queue.pop_front())
@@ -217,11 +217,13 @@ func _mesh_later(model: VoxelModel, use: Callable) -> void:
 
 func _take_meshed() -> void:
 	for entry in _meshing.duplicate():
-		if VoxelModel.mesh_ready(int(entry["job"])):
-			if not FrameBudget.open(&"city"):
-				return
-			_meshing.erase(entry)
-			_use_meshed(entry)
+		if not VoxelModel.mesh_ready(int(entry["job"])):
+			FrameBudget.expect()
+			continue
+		if not FrameBudget.open(&"city"):
+			return
+		_meshing.erase(entry)
+		_use_meshed(entry)
 
 
 func _use_meshed(entry: Dictionary) -> void:

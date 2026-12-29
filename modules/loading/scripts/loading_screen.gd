@@ -1,7 +1,8 @@
 class_name LoadingScreen
 extends CanvasLayer
 ## The full-screen picture with the stage list, the bar and a tip. It goes once the world is
-## loaded, the local player has a body in it and a few frames have been drawn behind it. When
+## loaded, everything in it is put up (FrameBudget), the local player has a body in it and a few
+## frames have been drawn behind it. When
 ## the session ends with a reason while it is still up (a failed join), it outlives the
 ## session's scene and shows the reason with a way back.
 
@@ -15,6 +16,9 @@ const LOGO_SIZE := 76
 ## Room for a stage's tick or arrow, so the labels line up whichever it has.
 const MARK_WIDTH := 26.0
 const CONNECT := &"connect"
+const BUILD := &"build"
+## A piece that asks every frame leaves no gap this long.
+const QUIET := 2
 
 ## loading.json.
 var config: Dictionary = {}
@@ -27,6 +31,8 @@ var _took: PackedStringArray = []
 var _loaded := false
 var _has_body := false
 var _since_loaded := 0.0
+## Whether everything stands, or it was waited for long enough.
+var _built := false
 var _frames_left := 0
 var _leaving := false
 var _failed := false
@@ -47,6 +53,7 @@ func _ready() -> void:
 	layer = UiLayers.LOADING
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_frames_left = int(config["settle_frames"])
+	FrameBudget.rush(int(config["build_ms"]))
 	_build()
 	_mark()
 	UiStack.push(self)
@@ -57,6 +64,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	FrameBudget.stop_rushing()
 	UiStack.pop(self)
 	EventBus.unsubscribe(&"session.loading", _on_loading)
 	EventBus.unsubscribe(&"player.spawned", _on_player_spawned)
@@ -99,6 +107,13 @@ func _process(delta: float) -> void:
 	if _leaving or not _loaded:
 		return
 	_since_loaded += delta
+	if not _built and FrameBudget.quiet_frames() < QUIET:
+		_frames_left = int(config["settle_frames"])
+		if _since_loaded < float(config["build_wait_seconds"]):
+			_enter(BUILD, -1.0)
+			return
+		Log.warn(&"loading", "still building after %.0f s; showing the world anyway" % _since_loaded)
+		_built = true
 	if not _has_body and _since_loaded < float(config["body_wait_seconds"]):
 		return
 	_frames_left -= 1
@@ -126,12 +141,15 @@ func _on_loading(p: Dictionary) -> void:
 		_loaded = true
 		return
 	_place.text = str(p.get("place", _place.text))
-	var id := StringName(str(p.get("stage", "")))
+	_enter(StringName(str(p.get("stage", ""))), float(p.get("progress", -1.0)))
+
+
+func _enter(id: StringName, progress: float) -> void:
+	_bar.progress = progress
 	if _rows.has(id) and id != _stage:
 		_clock_stage()
 		_stage = id
-	_bar.progress = float(p.get("progress", -1.0))
-	_mark()
+		_mark()
 
 
 func _on_player_spawned(p: Dictionary) -> void:
@@ -163,6 +181,7 @@ func _clock_stage() -> void:
 
 func _go() -> void:
 	_leaving = true
+	FrameBudget.stop_rushing()
 	_clock_stage()
 	Log.info(&"loading", "in the world: %s" % ", ".join(_took))
 	_mark()

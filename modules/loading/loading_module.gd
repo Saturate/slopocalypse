@@ -7,7 +7,7 @@ extends Node
 
 const CONFIG := "res://modules/loading/data/loading.json"
 const TIPS := "res://modules/loading/data/tips.json"
-const REQUIRED := {"stages": TYPE_ARRAY, "settle_frames": TYPE_FLOAT, "fade_seconds": TYPE_FLOAT, "body_wait_seconds": TYPE_FLOAT, "stripe_seconds": TYPE_FLOAT}
+const REQUIRED := {"stages": TYPE_ARRAY, "settle_frames": TYPE_FLOAT, "fade_seconds": TYPE_FLOAT, "body_wait_seconds": TYPE_FLOAT, "stripe_seconds": TYPE_FLOAT, "build_ms": TYPE_FLOAT, "build_wait_seconds": TYPE_FLOAT}
 
 ## Puts the screen up for a client nobody sits at.
 const ASKED_FOR := "--loading-screen"
