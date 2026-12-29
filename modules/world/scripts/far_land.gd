@@ -31,9 +31,9 @@ void fragment() {
 const SINK := 1.0
 
 
-## Builds the mesh over `map`'s extent every `step` metres, coloured by `colour_at(x, z)`
-## (a Color), drawn past `near_cut` metres from the camera.
-func build(map: GroundShape, step: float, near_cut: float, colour_at: Callable) -> void:
+## The mesh's arrays over `map`'s extent every `step` metres, coloured by `colour_at(x, z)` (a
+## Color). Pure, so it can run on a worker thread: it takes most of a second.
+static func arrays_of(map: GroundShape, step: float, colour_at: Callable) -> Array:
 	var area := map.extent()
 	var n := int(ceil(area.size.x / step)) + 1
 	var heights := PackedFloat32Array()
@@ -57,7 +57,14 @@ func build(map: GroundShape, step: float, near_cut: float, colour_at: Callable) 
 				st.set_color(colours[c])
 				st.add_vertex(Vector3(area.position.x + (c % n) * step, heights[c], area.position.y + (c / n) * step))
 	st.generate_normals()
-	mesh = st.commit()
+	return st.commit_to_arrays()
+
+
+## Shows `arrays` (from `arrays_of`), drawn past `near_cut` metres from the camera.
+func put(arrays: Array, near_cut: float) -> void:
+	var land := ArrayMesh.new()
+	land.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh = land
 	var shader := Shader.new()
 	shader.code = SHADER
 	var material := ShaderMaterial.new()

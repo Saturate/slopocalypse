@@ -12,6 +12,9 @@ extends Node3D
 
 @export_file("*.json") var config_path: String = "res://modules/world/data/world.json"
 
+## Plans worked out at once: with every chunk's started together they took all the cores, and
+## the frame waited on them (a tuft's mesh took half a second, #522).
+const MAX_PLANS := 6
 const REQUIRED := {"seed": TYPE_FLOAT, "trees_per_hectare": TYPE_FLOAT, "rocks_per_hectare": TYPE_FLOAT, "grass_per_m2": TYPE_FLOAT, "clear_radius": TYPE_FLOAT, "max_steepness": TYPE_FLOAT, "grass_max_steepness": TYPE_FLOAT, "road_clearance": TYPE_FLOAT, "load_distance": TYPE_FLOAT, "collision_distance": TYPE_FLOAT, "grass_distance": TYPE_FLOAT, "tree_detail_distance": TYPE_FLOAT, "variants": TYPE_FLOAT, "tree_hits": TYPE_FLOAT, "tree_blast_reach": TYPE_FLOAT, "tree_fall_seconds": TYPE_FLOAT, "tree_collapse": TYPE_FLOAT, "tree_wither_seconds": TYPE_FLOAT, "build_budget_ms": TYPE_FLOAT, "site_clearance": TYPE_DICTIONARY, "power_clearance": TYPE_DICTIONARY, "camp_clearance": TYPE_FLOAT}
 
 const CHUNK := 64.0
@@ -99,6 +102,14 @@ var _plan_gen := 0
 ## null once put in), road (next piece), roads (how many), piece (the road piece whose model
 ## is made but not yet meshed, or null), digs_seen (craters the grass plan already left out)}.
 var _building: Dictionary[int, Dictionary] = {}
+## Set before it enters the tree: nothing is built right away, everything streams in over the
+## frames that follow (a client behind its loading screen, #522), and a chunk whose clearings
+## or yards change stands as it was until its new plan is ready.
+var streamed := false
+## Milliseconds a frame may spend building while this is over 0, instead of `build_budget_ms`.
+var rush_ms := 0.0
+## Chunks standing with an old plan, to be made again.
+var _outdated: Dictionary[int, bool] = {}
 ## Where players start (the map's camp): scenery there is built before anyone arrives.
 var home := Vector3.ZERO
 ## The map's roads and tracks (#472), and their 8 m pieces by the chunk each piece's
@@ -142,8 +153,32 @@ func _ready() -> void:
 	_make_variants()
 	# Other modules ask for clearings through this group (`set_clearings`).
 	add_to_group(&"scenery")
+	if streamed:
+		return
 	# The spawn is ready before anyone arrives (the world waits on its collision).
 	update_around([home], INF)
+
+
+## How many of the chunks within `radius` of `point` stand finished, 0 to 1.
+func drawn_share(point: Vector3, radius: float) -> float:
+	if _heights == null:
+		return 0.0
+	var have := 0
+	var all := 0
+	for i in _cols() * _rows():
+		if _nearest(i, [point]) <= radius:
+			all += 1
+			have += 1 if _chunks.has(i) and not _building.has(i) and not _outdated.has(i) else 0
+	return float(have) / maxi(all, 1)
+
+
+## Makes chunk `i` again from the clearings and yards as they are now.
+func _redo_chunk(i: int) -> void:
+	if streamed:
+		_outdated[i] = true
+		return
+	_free_chunk(i)
+	_chunks[i] = _build_chunk(i, plan_chunk(i, _clearings))
 
 
 func _process(_delta: float) -> void:
@@ -155,7 +190,7 @@ func _process(_delta: float) -> void:
 func _process_tick(_delta: float) -> void:
 	if _heights == null:
 		return
-	update_around(_focus_points(), float(_cfg["build_budget_ms"]), true)
+	update_around(_focus_points(), rush_ms if rush_ms > 0.0 else float(_cfg["build_budget_ms"]), true)
 	for i: int in _roads_dirty:
 		if _roads.has(i):
 			_mesh_map_road(_roads[i])
@@ -191,21 +226,25 @@ func update_around(points: Array[Vector3], budget: float, threaded := false) -> 
 	var order := wanted.keys()
 	order.sort_custom(func(a: int, b: int) -> bool: return _nearest(a, points) < _nearest(b, points))
 	for i: int in order:
-		if _building.has(i):
+		var outdated := _outdated.has(i)
+		if _building.has(i) and not outdated:
 			while _building.has(i) and (not stepped or Time.get_ticks_usec() < deadline):
 				_build_step(i)
 				stepped = true
 			continue
-		if _chunks.has(i):
+		if _chunks.has(i) and not outdated:
 			continue
 		if not threaded:
 			if built >= budget:
 				break
+			if outdated:
+				_free_chunk(i)
 			_chunks[i] = _build_chunk(i, _take_plan(i))
 			built += 1
 			continue
 		if not _pending.has(i):
-			_start_plan(i)
+			if _pending.size() < MAX_PLANS:
+				_start_plan(i)
 			continue
 		if (stepped and Time.get_ticks_usec() >= deadline) or not WorkerThreadPool.is_task_completed(int(_pending[i]["task"])):
 			continue
@@ -213,6 +252,8 @@ func update_around(points: Array[Vector3], budget: float, threaded := false) -> 
 		if plan.is_empty():
 			_start_plan(i)
 			continue
+		if outdated:
+			_free_chunk(i)
 		_chunks[i] = _begin_chunk(i, plan)
 		stepped = true
 		while _building.has(i) and Time.get_ticks_usec() < deadline:
@@ -300,8 +341,7 @@ func _apply_clearings(circles: Array) -> void:
 		var area := _chunk_area(i)
 		for c: Vector3 in touched:
 			if area.grow(c.z).has_point(Vector2(c.x, c.y)):
-				_free_chunk(i)
-				_chunks[i] = _build_chunk(i, plan_chunk(i, _clearings))
+				_redo_chunk(i)
 				break
 
 
@@ -375,6 +415,7 @@ func _free_chunk(i: int) -> void:
 	var node: Node3D = _chunks[i]
 	_chunks.erase(i)
 	_building.erase(i)
+	_outdated.erase(i)
 	_trees.erase(i)
 	_tree_meshes.erase(i)
 	for p in ROADS_PER_CHUNK:
@@ -1141,8 +1182,7 @@ func set_yards_for(owner: StringName, yards: Array) -> void:
 		var area := _chunk_area(i).grow(ROAD_PIECE)
 		for rect: Rect2 in touched:
 			if area.intersects(rect):
-				_free_chunk(i)
-				_chunks[i] = _build_chunk(i, plan_chunk(i, _clearings))
+				_redo_chunk(i)
 				break
 
 

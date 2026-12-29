@@ -32,6 +32,8 @@ const TREE_VARIANTS := 3
 const TREE_FORK := 0.42
 ## Each tree turned by the golden angle from the last, so neighbours never look alike.
 const TREE_TURN := 2.39996
+## Milliseconds a frame may spend on the ground (`_ground_steps`), at least one step.
+const GROUND_MS := 12
 
 ## city.json.
 var config: Dictionary = {}
@@ -44,6 +46,9 @@ var _queue: Array[Dictionary] = []
 var _body := RID()
 var _shapes: Array[RID] = []
 var _visual := DisplayServer.get_name() != "headless"
+## The ground only a screen sees (each block's paving, each piece of street, the trees), put in
+## over the first frames, before the buildings: in one frame they took most of a second.
+var _ground_steps: Array[Callable] = []
 
 
 func _ready() -> void:
@@ -64,9 +69,9 @@ func _ready() -> void:
 		_box(Vector3(at.x, KERB + fork / 2.0, at.y), Vector3(trunk, fork, trunk))
 	if _visual:
 		for block: Rect2 in plan["blocks"]:
-			_paving(block)
-		_streets()
-		_trees()
+			_ground_steps.append(_paving.bind(block))
+		_queue_streets()
+		_ground_steps.append(_trees)
 	_queue.assign(plan["buildings"])
 	for h: Dictionary in plan["handmade"]:
 		var node := CityBlockNode.new()
@@ -84,16 +89,23 @@ func _ready() -> void:
 
 ## Buildings still to put up.
 func pending() -> int:
-	var n := _queue.size()
+	var n := _queue.size() + _ground_steps.size()
 	for b in blocks_placed:
 		n += b.pending()
 	return n
 
 
 func _process(_delta: float) -> void:
-	if _queue.is_empty():
+	if _queue.is_empty() and _ground_steps.is_empty():
 		return
 	var t := Prof.start()
+	if not _ground_steps.is_empty():
+		var until := Time.get_ticks_msec() + GROUND_MS
+		while not _ground_steps.is_empty() and Time.get_ticks_msec() < until:
+			var step: Callable = _ground_steps.pop_front()
+			step.call()
+		Prof.stop(&"city/ground", t)
+		return
 	for i in maxi(int(config.get("builds_per_frame", 2)), 1):
 		if _queue.is_empty():
 			break
@@ -103,6 +115,9 @@ func _process(_delta: float) -> void:
 
 ## Everything at once (tests and tools).
 func build_all() -> void:
+	for step in _ground_steps:
+		step.call()
+	_ground_steps.clear()
 	while not _queue.is_empty():
 		_put_up(_queue.pop_front())
 	for b in blocks_placed:
@@ -226,7 +241,7 @@ func _paving(block: Rect2) -> void:
 ## Every street as stretches between junctions (a dashed line down the middle, zebra
 ## crossings near the ends) and plain squares of asphalt where they meet, sunk so the
 ## surface sits on the level ground.
-func _streets() -> void:
+func _queue_streets() -> void:
 	var lines: Array = plan["lines"]
 	var widths: Array = plan["widths"]
 	var n := widths.size() - 1
@@ -239,11 +254,11 @@ func _streets() -> void:
 				var s0 := float(lines[1 - axis][k]) + float(widths[k])
 				var s1 := float(lines[1 - axis][k + 1])
 				var rect := Rect2(at, s0, w, s1 - s0) if axis == 0 else Rect2(s0, at, s1 - s0, w)
-				_road(rect, axis == 1, true, piece)
+				_ground_steps.append(_road.bind(rect, axis == 1, true, piece))
 				piece += 1
 	for i in n + 1:
 		for k in n + 1:
-			_road(Rect2(float(lines[0][i]), float(lines[1][k]), float(widths[i]), float(widths[k])), false, false, piece)
+			_ground_steps.append(_road.bind(Rect2(float(lines[0][i]), float(lines[1][k]), float(widths[i]), float(widths[k])), false, false, piece))
 			piece += 1
 
 
