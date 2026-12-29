@@ -499,12 +499,12 @@ func _on_civilian_ready(person: PlayerController, home: Vector3, info: Dictionar
 			brain.refuges.append(r as Vector3)
 		person.add_child(brain)
 	if DisplayServer.get_name() != "headless":
-		var clothes: Array = cfg.get("clothes", [[0.6, 0.6, 0.6]])
-		_tint(person, clothes[int(info["index"]) % clothes.size()])
+		CivilianClothes.dress(person, int(info["index"]), cfg.get("wardrobe", {}))
 		var animator := PlayerBodyAnimator.new()
 		animator.name = "BodyAnimator"
 		animator.player = person
 		animator.lod = true
+		animator.empty_handed = true
 		person.add_child(animator)
 
 

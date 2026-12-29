@@ -52,6 +52,20 @@ const STUMP_RED := Color(0.42, 0.05, 0.04)
 ## the body, so it hangs clear of the rungs while both hands are on the rails.
 const SLUNG := Vector3(-1.2, 0.35, 0.0)
 
+## Empty hands, in the Shoulders bone's space: how far each shoulder is out and how much wider
+## the hand hangs, how far down it reaches walking and with the elbows bent at a run, how much of
+## the leg's swing the arm takes, and how far ahead a runner's hands are carried (radians).
+const SHOULDER_OUT := 0.2
+const HANG_OUT := 0.05
+const HANG_REACH := 0.585
+const RUN_REACH := 0.4
+const ARM_SWING := 0.75
+const RUN_CARRY := 0.45
+## Cowering, the hands go to the sides of the head.
+const COWER_HAND := Vector3(0.12, 0.24, -0.06)
+const HANG_POLES := {&"R": Vector3(0.35, 0.0, 1.0), &"L": Vector3(-0.35, 0.0, 1.0)}
+const COWER_POLES := {&"R": Vector3(1.0, -0.2, -0.5), &"L": Vector3(-1.0, -0.2, -0.5)}
+
 ## Never closer to the eye than the camera's near plane plus this, or the sight's rear is cut.
 const NEAR_MARGIN := 0.01
 
@@ -59,6 +73,9 @@ var player: PlayerController
 ## Someone else's body: posed less often when far off or out of view (BodyLod). Off for your
 ## own, which is posed every frame. Set before adding to the tree.
 var lod := false
+## Someone who never holds anything: their arms hang and swing with the step instead of holding
+## a gun that isn't there. Set before adding to the tree.
+var empty_handed := false
 ## How many times the body has been posed; tests read it.
 var poses := 0
 
@@ -325,6 +342,9 @@ func _update_hands() -> void:
 	if player.climbing:
 		_hand_ik.set(&"targets", rail_grips(_climb_phase))
 		return
+	if empty_handed:
+		_hang_hands()
+		return
 	var targets := {}
 	if _socket != null:
 		for side: StringName in GRIPS:
@@ -332,6 +352,28 @@ func _update_hands() -> void:
 			if marker != null:
 				targets[side] = _socket.transform * (_socket.global_transform.affine_inverse() * marker.global_position)
 	_hand_ik.set(&"targets", targets)
+
+
+## Each arm swings with the opposite leg as the clip has it, so it can't drift out of step.
+func _hang_hands() -> void:
+	var left := _skeleton.get_bone_pose_rotation(_skeleton.find_bone(&"UpperLeg_L")).get_euler().x
+	var right := _skeleton.get_bone_pose_rotation(_skeleton.find_bone(&"UpperLeg_R")).get_euler().x
+	var run := clampf(inverse_lerp(float(player.config["walk_speed"]), float(player.config["sprint_speed"]), player.horizontal_speed()), 0.0, 1.0)
+	_hand_ik.set(&"targets", hanging_hands((left - right) / 2.0, run, _crouch))
+	_hand_ik.set(&"poles", COWER_POLES if _crouch > 0.5 else HANG_POLES)
+
+
+## Where empty hands are, in the Shoulders bone's space, with the left leg `swing` radians
+## ahead of the right, from walking (`run` 0) to sprinting (1), and cowering by `cower`.
+static func hanging_hands(swing: float, run: float, cower: float) -> Dictionary:
+	var out := {}
+	for side: StringName in [&"R", &"L"]:
+		var sign_x := 1.0 if side == &"R" else -1.0
+		var ahead := swing * sign_x * ARM_SWING + run * RUN_CARRY
+		var reach := lerpf(HANG_REACH, RUN_REACH, run)
+		var hang := Vector3(sign_x * (SHOULDER_OUT + HANG_OUT), -cos(ahead) * reach, -sin(ahead) * reach)
+		out[side] = hang.lerp(COWER_HAND * Vector3(sign_x, 1.0, 1.0), cower)
+	return out
 
 
 func _sight_marker() -> Node3D:

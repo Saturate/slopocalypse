@@ -18,6 +18,9 @@ var targets: Dictionary = {}
 ## solutions from one frame to the next while the gun kicked ("arms flying off").
 const ELBOW_POLES := {&"R": Vector3(1.0, 0.05, 0.45), &"L": Vector3(-0.35, -1.0, 0.1)}
 
+## The poles in use: a body with nothing in its hands bends its elbows another way.
+var poles: Dictionary = ELBOW_POLES
+
 var _bones: Dictionary = {}
 var _shoulders := -1
 
@@ -45,7 +48,7 @@ func _modify_tick(_delta: float) -> void:
 	for side: StringName in targets:
 		var ids: Array[int] = _bones.get(side, [])
 		if ids.size() == 3 and not ids.has(-1):
-			_solve(skeleton, ids, shoulders * (targets[side] as Vector3), ELBOW_POLES[side])
+			_solve(skeleton, ids, shoulders * (targets[side] as Vector3), poles[side])
 
 
 ## Two-bone IK in skeleton space. Limbs run along their bones' +Y.
