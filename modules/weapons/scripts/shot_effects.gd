@@ -10,6 +10,7 @@ const IMPACT_SECONDS := 0.25
 ## A streak that left the muzzle is on the round's own path after this many metres.
 const CONVERGE_METRES := 25.0
 const LINE_WIDTH := 0.012
+const TRAIL_AT_NIGHT := 0.3
 ## A tracer that lands before it is drawn flying is this many times as thick as a plain line.
 const TRACER_NEAR := 1.6
 ## A burning tracer shows however far off it is: never thinner than this for each metre away,
@@ -243,7 +244,8 @@ func _trail_material() -> StandardMaterial3D:
 		_trail = StandardMaterial3D.new()
 		_trail.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_trail.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_trail.albedo_color = Color(1.0, 0.98, 0.92, float(RoundFlights.config()["trail_alpha"]))
+	# It glows by itself, so by night the same line would read as a beam.
+	_trail.albedo_color = Color(1.0, 0.98, 0.92, float(RoundFlights.config()["trail_alpha"]) * lerpf(TRAIL_AT_NIGHT, 1.0, _daylight()))
 	return _trail
 
 

@@ -9,6 +9,10 @@ const SHAPES := 6
 const SEED := 647
 ## The burst of a gun of size 1, in metres.
 const LENGTH := 0.34
+## Lights the top of the gun and the hands rather than only what is in front of them.
+const LIGHT_ABOVE := 0.14
+const LIGHT_BEHIND := 0.1
+const LIGHT_FALLOFF := 1.6
 const STEPS := 8
 const PETALS := 5
 const HOT := Color(1.0, 0.82, 0.42)
@@ -56,8 +60,9 @@ func _ready() -> void:
 	var c: Array = config()["light"]["colour"]
 	_light.light_color = Color(float(c[0]), float(c[1]), float(c[2]))
 	_light.light_specular = 0.0
-	_light.position = Vector3(0.0, 0.0, -LENGTH)
+	_light.omni_attenuation = LIGHT_FALLOFF
 	add_child(_light)
+	_light.top_level = true
 
 
 ## Shows a new burst at `muzzle`, whose -Z is where the gun points.
@@ -65,6 +70,7 @@ func burst(muzzle: Transform3D, size: float, daylight: float) -> void:
 	mesh = _shapes[randi() % _shapes.size()]
 	var turned := muzzle.basis.orthonormalized() * Basis(Vector3.BACK, randf() * TAU)
 	global_transform = Transform3D(turned.scaled_local(Vector3.ONE * size * randf_range(0.85, 1.15)), muzzle.origin)
+	_light.global_position = muzzle.origin + Vector3.UP * LIGHT_ABOVE + muzzle.basis.orthonormalized().z * LIGHT_BEHIND
 	_light.omni_range = float(config()["light"]["metres"]) * sqrt(size)
 	_light.light_energy = light_energy_at(daylight) * size
 	_left = float(config()["seconds"])
