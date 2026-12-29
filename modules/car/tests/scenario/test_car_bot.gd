@@ -94,3 +94,23 @@ func test_the_bot_drives_on_until_the_car_has_moved() -> void:
 		if car.driver == null:
 			break
 	assert_float(car.global_position.distance_to(start)).is_greater_equal(5.0)
+
+
+## When the server goes, the car goes with it, and a busy client still ticks a few times in
+## the frame it quits.
+func test_a_seated_bot_and_the_car_list_outlive_their_car() -> void:
+	var player: PlayerController = _players.players()[0]
+	var car: CarController = _cars.cars()[0]
+	await _frames(30)
+	_start_bot(player)
+	var bot: CarBot = _cars.get(&"_bot")
+	bot.sit = true
+	car.enter(player)
+	await _frames(2)
+	assert_that(_cars.call(&"car_spot_of", player)).is_not_null()
+	car.get_parent().remove_child(car)
+	bot._physics_tick(0.0)
+	assert_that(_cars.call(&"car_spot_of", player)).is_null()
+	car.free()
+	bot._physics_tick(0.0)
+	assert_that(_cars.call(&"car_spot_of", player)).is_null()

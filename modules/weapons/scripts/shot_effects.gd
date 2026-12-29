@@ -4,12 +4,13 @@ extends Node
 ## hands is the only rifle, so the flash, the tracer and the gun's kick all come from its
 ## muzzle. Where the bullet lands was decided by the server along the shooter's aim.
 
-## How long a tracer streak and a muzzle flash stay up.
+## How long a tracer streak stays up.
 const TRACER_SECONDS := 0.1
 const IMPACT_SECONDS := 0.25
 ## A streak that left the muzzle is on the round's own path after this many metres.
 const CONVERGE_METRES := 25.0
 const LINE_WIDTH := 0.012
+const TRAIL_AT_NIGHT := 0.3
 ## A tracer that lands before it is drawn flying is this many times as thick as a plain line.
 const TRACER_NEAR := 1.6
 ## A burning tracer shows however far off it is: never thinner than this for each metre away,
@@ -26,6 +27,9 @@ const CONFIG := "res://modules/weapons/data/weapons.json"
 var _rest: Dictionary[int, Array] = {}
 ## Rounds in the air by id, as they are drawn.
 var _flying: Dictionary[int, Dictionary] = {}
+## Muzzle flashes, shown or waiting; the next shot takes the one after the last.
+var _flashes: Array[MuzzleFlash] = []
+var _next_flash := 0
 var _tracer: StandardMaterial3D
 var _trail: StandardMaterial3D
 var _kick_back := 0.0
@@ -54,6 +58,8 @@ func _process(delta: float) -> void:
 
 func _process_tick(delta: float) -> void:
 	_fly(delta)
+	for flash in _flashes:
+		flash.advance(delta)
 	var settle := 1.0 - exp(-_kick_return * delta)
 	for id: int in _rest.keys():
 		var held: Variant = _rest[id][0]
@@ -77,18 +83,19 @@ func kicked_count() -> int:
 func _on_fired(p: Dictionary) -> void:
 	var from: Vector3 = p["from"]
 	var held := held_rifle(p.get("holder") as Node)
+	var muzzle: Node3D = null
+	var weapon := p.get("weapon") as HitscanWeapon
 	if held != null:
-		var muzzle := held.find_child("Muzzle", true, false) as Node3D
+		muzzle = held.find_child("Muzzle", true, false) as Node3D
 		if muzzle != null:
 			from = muzzle.global_position
 		remember(held)
 		# The rifle's nose points along -Z, so the kick pushes it back toward the shoulder.
 		held.position.z += _kick_back
 		# A bolt-action's bolt is worked after every shot but the last; its hand goes to it.
-		var weapon := p.get("weapon") as HitscanWeapon
 		if weapon != null and weapon.cycle_seconds > 0.0 and bool(p.get("cycles", false)):
 			BoltCycle.start(held, weapon.cycle_seconds, weapon)
-	_spawn_muzzle_flash(from)
+	_flash(weapon, muzzle, from, p.get("velocity", Vector3.FORWARD))
 	if p.has("velocity"):
 		_flying[int(p["round"])] = {"at": p["from"], "velocity": p["velocity"], "drag": float(p["drag"]), "muzzle": from, "tracer": bool(p.get("tracer", false)), "flown": 0.0, "seconds": 0.0, "streak": null}
 
@@ -237,18 +244,27 @@ func _trail_material() -> StandardMaterial3D:
 		_trail = StandardMaterial3D.new()
 		_trail.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_trail.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_trail.albedo_color = Color(1.0, 0.98, 0.92, float(RoundFlights.config()["trail_alpha"]))
+	# It glows by itself, so by night the same line would read as a beam.
+	_trail.albedo_color = Color(1.0, 0.98, 0.92, float(RoundFlights.config()["trail_alpha"]) * lerpf(TRAIL_AT_NIGHT, 1.0, _daylight()))
 	return _trail
 
 
-func _spawn_muzzle_flash(at: Vector3) -> void:
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.8, 0.45)
-	light.light_energy = 2.0
-	light.omni_range = 4.0
-	_world_root().add_child(light)
-	light.global_position = at
-	get_tree().create_timer(TRACER_SECONDS).timeout.connect(light.queue_free)
+## A flash at the drawn gun's `muzzle`, where the kick has put it, or at `from` along `aim`
+## for a shooter whose gun is not drawn here.
+func _flash(weapon: HitscanWeapon, muzzle: Node3D, from: Vector3, aim: Vector3) -> void:
+	var at := Transform3D(Basis.looking_at(aim, Vector3.RIGHT if absf(aim.normalized().y) > 0.99 else Vector3.UP), from) if muzzle == null else muzzle.global_transform
+	if _flashes.size() < int(MuzzleFlash.config()["at_once"]):
+		var made := MuzzleFlash.new()
+		add_child(made)
+		_flashes.append(made)
+		_next_flash = _flashes.size() - 1
+	_flashes[_next_flash].burst(at, MuzzleFlash.size_of(weapon), _daylight())
+	_next_flash = (_next_flash + 1) % _flashes.size()
+
+
+func _daylight() -> float:
+	var daytime := get_tree().get_first_node_in_group(&"daytime_api")
+	return (daytime.call(&"clock") as Object).call(&"daylight") if daytime != null else 1.0
 
 
 func _spawn_impact(at: Vector3) -> MeshInstance3D:
