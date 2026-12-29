@@ -135,7 +135,7 @@ static func _ready_mesh(key: String) -> ArrayMesh:
 	if entry.has("mesh"):
 		return entry["mesh"]
 	var frame := Engine.get_process_frames()
-	if frame == _built_frame:
+	if frame == _built_frame or not FrameBudget.open(&"shared_meshes"):
 		return null
 	_built_frame = frame
 	var t := Prof.start()

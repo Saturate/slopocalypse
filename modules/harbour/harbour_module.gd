@@ -6,6 +6,9 @@ extends Node
 ## as its clients. The boat is scenery until trips by boat come (#454 part 2). Not saved;
 ## nothing on a map without a coast.
 
+## Pieces with windows: a shared mesh would draw their glass solid.
+const GLAZED: Array[String] = ["VoxBoatShed", "VoxBoat"]
+
 var config: Dictionary = {}
 var pieces: Array[VoxPiece] = []
 var _built := false
@@ -26,6 +29,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"world.ready", _on_world_ready)
+	VoxPiece.clear_shared()
 
 
 func _on_world_ready(p: Dictionary) -> void:
@@ -53,6 +57,8 @@ func _put_up(p: Dictionary) -> void:
 	piece.generator = p["generator"]
 	piece.params = p["params"]
 	piece.transform = p["transform"]
+	# Solid at once, its mesh in a later frame: joining stalls on whatever all goes up in one.
+	piece.shared = not GLAZED.has(piece.generator)
 	piece.set_meta(&"harbour_piece", p["kind"])
 	add_child(piece)
 	pieces.append(piece)
