@@ -6,7 +6,8 @@ extends RefCounted
 ## Each block is a perimeter block: a pavement round it, one building along each side with
 ## its front on the street (the two street fronts run corner to corner, the sides butt
 ## against them), a courtyard in the middle, and a gateway through the ground floor of each
-## street front into it. The middle block of an odd grid is left open as a square. A little
+## street front into it. The middle block of an odd grid is left open as a square, with
+## office towers (`towers`) along it, each with a row of houses behind. The rest is a little
 ## taller toward the middle. Along the streets: zebra crossings by every junction between
 ## blocks, street lamps on both sides, trees on the avenues, all clear of doors, gateways
 ## and crossings. Pure and seeded, so every machine builds the same city.
@@ -19,6 +20,9 @@ const SHORTEST := FLAT_MIN * 2.0 + STAIR_BAY
 ## The shallowest apartment block (VoxApartment's depth range). A street front gives up depth
 ## down to this so the side buildings between the two fronts still fit.
 const DEPTH_MIN := 8.0
+## Metres between a tower and the row of houses behind it, at least.
+const TOWER_ALLEY := 4.0
+const TOWER_FACES := 3
 ## Per style, the apartment block's wall and roof choices to pick from (VoxApartment.WALLS,
 ## ROOFS): yellow and red brick, white, pale grey and ochre render.
 const STYLES := {
@@ -30,7 +34,8 @@ const SIDES: Array[Vector2] = [Vector2(0, -1), Vector2(0, 1), Vector2(-1, 0), Ve
 
 ## `cfg`: city.json. Returns {streets, blocks, squares, passages, yards, crossings:
 ## Array[Rect2], buildings: Array of {footprint: Rect2, facing: Vector2, yaw, doors:
-## Array[Vector2] (a step out of each front door), door_out (the first of them), params},
+## Array[Vector2] (a step out of each front door), door_out (the first of them), params, and for
+## anything but an apartment block `generator`},
 ## lamps: Array of {at: Vector2, out: Vector2 (toward the street)}, trees: Array[Vector2]}.
 ## `handmade`: the hand-made blocks to choose from (#339), each {name, size: Vector2, tags,
 ## markers}; a placed one replaces the block's generated buildings and is listed under
@@ -71,6 +76,7 @@ static func make(cfg: Dictionary, seed: int, handmade: Array = []) -> Dictionary
 	var yards: Array[Rect2] = []
 	var buildings: Array[Dictionary] = []
 	var placed: Array[Dictionary] = []
+	var towers := _tower_blocks(cfg, n, seed)
 	## Grid cell -> the hand-made block placed there, so neighbours never repeat.
 	var taken: Dictionary[Vector2i, String] = {}
 	for bx in n:
@@ -82,6 +88,9 @@ static func make(cfg: Dictionary, seed: int, handmade: Array = []) -> Dictionary
 			var is_square := n % 2 == 1 and bx == n / 2 and bz == n / 2
 			if is_square:
 				squares.append(block)
+			if towers.has(Vector2i(bx, bz)):
+				_tower_block(block.grow(-pave), towers[Vector2i(bx, bz)], cfg, style, rng, {"buildings": buildings, "passages": passages, "yards": yards})
+				continue
 			if not handmade.is_empty():
 				var chosen := _choose_handmade(block.grow(-pave), is_square, handmade, cfg, rng, taken, Vector2i(bx, bz))
 				if not chosen.is_empty():
@@ -154,6 +163,67 @@ static func make(cfg: Dictionary, seed: int, handmade: Array = []) -> Dictionary
 	}
 
 
+## The blocks that get an office tower, each with what it is like: {facing (the square's side),
+## params (VoxOffice's)}. Those along the square first, so the city is highest in its middle.
+static func _tower_blocks(cfg: Dictionary, n: int, seed: int) -> Dictionary[Vector2i, Dictionary]:
+	var out: Dictionary[Vector2i, Dictionary] = {}
+	var rules: Dictionary = cfg.get("towers", {})
+	var count := int(rules.get("count", 0))
+	if count <= 0 or n % 2 == 0:
+		return out
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed, "towers"])
+	var middle := n / 2
+	var sides: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
+	var turn := rng.randi() % sides.size()
+	var first_face := rng.randi() % TOWER_FACES
+	var floors: Array = rules["floors"]
+	for i in mini(count, sides.size()):
+		var side := sides[(turn + i) % sides.size()]
+		# From the highest down, so one always stands out.
+		var share := 1.0 - float(i) / maxf(count - 1, 1.0)
+		out[Vector2i(middle, middle) + side] = {"facing": Vector2(-side), "params": {
+			"floors": float(roundi(lerpf(float(floors[0]), float(floors[1]), share))),
+			"face": float((first_face + i) % TOWER_FACES), "podium": float(i % 2), "top": float(rng.randi() % 2),
+			"length": rng.randf_range(24.0, 30.0), "depth": rng.randf_range(16.0, 19.0), "interior": 1.0,
+			"seed": float(rng.randi_range(1, 99999)),
+		}}
+	return out
+
+
+## An office tower on the side of `inner` toward the square, and a row of houses behind it
+## along the street on the far side. Adds to `into` (buildings, passages, yards).
+static func _tower_block(inner: Rect2, tower: Dictionary, cfg: Dictionary, style: Dictionary, rng: RandomNumberGenerator, into: Dictionary) -> void:
+	var facing: Vector2 = tower["facing"]
+	var gen := VoxOffice.new()
+	var params: Dictionary = tower["params"]
+	var along := Vector2(absf(facing.y), absf(facing.x))
+	params["length"] = minf(float(params["length"]), inner.size.dot(along))
+	params = gen.with_defaults(params)
+	var layout := gen.layout(params)
+	var ground: Rect2 = (layout["outlines"] as Array)[0]
+	var size := along * ground.size.x + facing.abs() * ground.size.y
+	var centre := inner.get_center() + facing * (inner.size.dot(facing.abs()) - ground.size.y) / 2.0
+	var yaw := atan2(-facing.x, -facing.y) if facing != Vector2(0, -1) else 0.0
+	var door: Vector3 = Basis(Vector3.UP, yaw) * ((layout["doors"] as Array)[0] + Vector3.FORWARD)
+	var out := centre + Vector2(door.x, door.z)
+	(into["buildings"] as Array).append({
+		"footprint": Rect2(centre - size / 2.0, size), "facing": facing, "yaw": yaw, "doors": [out] as Array[Vector2], "door_out": out,
+		"params": params, "generator": "VoxOffice",
+	})
+	var left := inner.size.dot(facing.abs()) - ground.size.y
+	var deep := minf(left - TOWER_ALLEY, float(cfg["building_depth"]))
+	(into["yards"] as Array).append(inner)
+	if deep < DEPTH_MIN or inner.size.dot(along) < SHORTEST:
+		return
+	var row_size := along * inner.size + facing.abs() * deep
+	var row_centre := inner.get_center() - facing * (inner.size.dot(facing.abs()) - deep) / 2.0
+	var row := _building(Rect2(row_centre - row_size / 2.0, row_size), -facing, float(cfg["size"]), cfg, style, rng, true)
+	(into["buildings"] as Array).append(row)
+	if row.has("gateway"):
+		(into["passages"] as Array).append(row["gateway"])
+
+
 ## Tells a street front which storeys of its courtyard side have a side building against them,
 ## so it leaves those windows out. A front on the far row is turned round, so its left end is
 ## the block's right.
@@ -217,11 +287,15 @@ static func _building(foot: Rect2, facing: Vector2, size: float, cfg: Dictionary
 static func _colour_walls(buildings: Array[Dictionary], palette: Array, gap: float, rng: RandomNumberGenerator) -> void:
 	for i in buildings.size():
 		var a := buildings[i]
+		if not (a["params"] as Dictionary).has("walls"):
+			continue
 		var taken := {}
 		for j in i:
 			var b := buildings[j]
 			var fa: Rect2 = a["footprint"]
 			var fb: Rect2 = b["footprint"]
+			if not (b["params"] as Dictionary).has("walls"):
+				continue
 			if fa.grow(0.05).intersects(fb) or (a["facing"] == b["facing"] and fa.grow(gap / 2.0).intersects(fb.grow(gap / 2.0))):
 				taken[int((b["params"] as Dictionary)["walls"])] = true
 		var options := palette.duplicate()

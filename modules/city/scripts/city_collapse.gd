@@ -6,7 +6,7 @@ extends Node
 ## everyone (`city.building_fell`) and whoever is under them is hurt. A fall may leave more
 ## hanging, so the house is asked again until it stands.
 
-const REQUIRED := {"strength": TYPE_FLOAT, "warns_at": TYPE_FLOAT, "warning_seconds": TYPE_FLOAT, "crush_damage": TYPE_FLOAT, "crush_weight": TYPE_FLOAT, "crush_drop": TYPE_FLOAT, "dust_weight": TYPE_FLOAT, "most_dust": TYPE_FLOAT, "crumb_weight": TYPE_FLOAT, "chunk_area": TYPE_FLOAT, "pieces_per_m2": TYPE_FLOAT, "breaks_up_at": TYPE_FLOAT, "rubble_weight": TYPE_FLOAT, "rubble_reach": TYPE_FLOAT, "rubble_dust": TYPE_FLOAT, "dust_colour": TYPE_ARRAY}
+const REQUIRED := {"strength": TYPE_FLOAT, "warns_at": TYPE_FLOAT, "warning_seconds": TYPE_FLOAT, "crush_damage": TYPE_FLOAT, "crush_weight": TYPE_FLOAT, "crush_drop": TYPE_FLOAT, "dust_weight": TYPE_FLOAT, "most_dust": TYPE_FLOAT, "great_weight": TYPE_FLOAT, "crumb_weight": TYPE_FLOAT, "chunk_area": TYPE_FLOAT, "pieces_per_m2": TYPE_FLOAT, "breaks_up_at": TYPE_FLOAT, "rubble_weight": TYPE_FLOAT, "rubble_reach": TYPE_FLOAT, "rubble_dust": TYPE_FLOAT, "dust_colour": TYPE_ARRAY}
 ## People are looked for this far up from where a part lands, metres.
 const PEOPLE_HIGH := 2.0
 const MOST_CRUSHED := 32
@@ -129,10 +129,13 @@ func _add_rubble(rubble: Dictionary, part: Dictionary, footprint: PackedVector2A
 		return
 	var model := site.houses[rubble["house"]].model
 	var litres := 1000.0 * float(part["kilos"]) / float(config["rubble_weight"]) / footprint.size()
-	var out := signf(box.get_center().z) * float(config["rubble_reach"])
+	var reach := float(config["rubble_reach"])
+	# A wall goes out into its street; what comes straight down goes out on both sides.
+	var middle := box.get_center().z
+	var one_way := absf(middle) > box.size.z / 2.0
 	var tips: PackedVector4Array = rubble["tips"]
 	for column in footprint:
-		tips.append(Vector4(column.x, column.y, litres, out))
+		tips.append(Vector4(column.x, column.y, litres, signf(middle if one_way else column.y) * reach))
 	rubble["tips"] = tips
 	rubble["at"] = maxf(float(rubble["at"]), _clock + sqrt(2.0 * float(part["drop"]) / _gravity))
 	var materials: PackedInt32Array = rubble["materials"]
@@ -148,7 +151,7 @@ func _add_rubble(rubble: Dictionary, part: Dictionary, footprint: PackedVector2A
 		var at := Vector3(column.x, box.position.y + randf() * box.size.y, column.y)
 		# Every other one from the street side, which is the colour the house is known by.
 		if i % 2 == 0:
-			at.z = CityBuilding.outer_face(model, box, at.x, at.y, signf(out))
+			at.z = CityBuilding.outer_face(model, box, at.x, at.y, signf(middle))
 			if is_nan(at.z):
 				continue
 		var colour := model.colour_at(at)
@@ -219,11 +222,14 @@ func _crush(id: String, part: Dictionary, footprint: PackedVector2Array, hurt: A
 	var box: AABB = part["box"]
 	var floor_y := box.position.y - float(part["drop"])
 	var middle := house.global_transform * Vector3(box.get_center().x, floor_y, box.get_center().z)
+	var great := float(part["kilos"]) > float(config["great_weight"])
 	for i in clampi(ceili(float(part["kilos"]) / float(config["dust_weight"])), 0, int(config["most_dust"])):
 		# Rolling out into the street and up the front, not a bank along its foot.
 		var out := signf(box.get_center().z) * randf_range(0.0, DUST_OUT)
+		if great:
+			out = randf_range(-0.6, 0.6) * box.size.z
 		var along := Vector3(randf_range(-0.45, 0.45) * box.size.x, 0.5 + randf() * randf() * box.size.y * 0.6, out)
-		EventBus.publish(&"smoke.wanted", {"position": middle + house.global_basis * along, "kind": "collapse"})
+		EventBus.publish(&"smoke.wanted", {"position": middle + house.global_basis * along, "kind": "great_collapse" if great else "collapse"})
 	var damage := damage_of(part, config)
 	if damage <= 0.0:
 		return

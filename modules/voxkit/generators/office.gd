@@ -34,6 +34,10 @@ const FRAMES := [Color(0.14, 0.15, 0.16), Color(0.42, 0.43, 0.43), Color(0.27, 0
 ## The street storey's stone.
 const BASES := [Color(0.27, 0.26, 0.26), Color(0.4, 0.37, 0.33), Color(0.33, 0.23, 0.19)]
 const CONCRETE := Color(0.57, 0.56, 0.53)
+## The walls round the stairs, one colour the whole way up: they are what stands bare when the
+## rest has come down.
+const CORES := [Color(0.62, 0.61, 0.57), Color(0.56, 0.57, 0.56), Color(0.64, 0.6, 0.52), Color(0.53, 0.56, 0.56)]
+const CORE_VARIES := 0.05
 const STAIR := Color(0.62, 0.6, 0.56)
 const CARPETS := [Color(0.4, 0.41, 0.43), Color(0.45, 0.42, 0.37), Color(0.35, 0.41, 0.42), Color(0.44, 0.38, 0.36)]
 const LOBBY_FLOOR := Color(0.58, 0.55, 0.49)
@@ -411,7 +415,7 @@ static func _steps(plan: Plan) -> Array[AABB]:
 
 ## The street and courtyard windows, for lighting them, as VoxApartment.windows gives its
 ## own: `at` (bottom middle, just in front of the glass), `size`, `side` (-1 street, +1
-## courtyard) and `stairs` (never: these stairs have no windows). One for each pane. The
+## courtyard) `stairs` (never: these stairs have no windows) and `plain` (a pane with no bars). One for each pane. The
 ## ends' windows are left out, since `side` has no word for them.
 func windows(values: Dictionary) -> Array[Dictionary]:
 	var p := with_defaults(values)
@@ -429,7 +433,7 @@ func windows(values: Dictionary) -> Array[Dictionary]:
 				for pane in strip.panes():
 					out.append({
 						"at": Vector3((pane.position.x + pane.size.x / 2.0) * v, pane.position.y * v, z),
-						"size": Vector2(pane.size) * v, "side": out_way, "stairs": false,
+						"size": Vector2(pane.size) * v, "side": out_way, "stairs": false, "plain": true,
 					})
 	return out
 
@@ -765,7 +769,7 @@ static func _blinds(b: Brush, p: Dictionary, plan: Plan, k: int) -> void:
 					_on(b, o, side, Vector2i(pane.position.x, pane.end.x), Vector2i(pane.end.y - plan.u(drop), pane.end.y + 1), Vector2i(t, t + 1), BLIND, cloth)
 
 
-## The core up through the building: its walls in each storey's colour, landings, flights
+## The core up through the building: its walls, landings, flights
 ## with a way through every floor, and the lift shaft beside them.
 static func _core(b: Brush, p: Dictionary, plan: Plan) -> void:
 	var cast := VoxMaterials.index_of("reinforced_concrete")
@@ -774,10 +778,12 @@ static func _core(b: Brush, p: Dictionary, plan: Plan) -> void:
 	var top := roof + plan.u(HEADHOUSE)
 	var lo := core.position
 	var hi := core.end
+	var shades := _rng(p, "core")
+	var walls: Color = CORES[shades.randi() % CORES.size()]
 	for k in plan.floors + 1:
 		var y0 := plan.level(k) if k > 0 else 0
 		var y1 := plan.level(k + 1) if k < plan.floors else top
-		b.box(Vector3i(lo.x, y0, lo.y), Vector3i(hi.x, y1, hi.y), paint_of(p, k) if k < plan.floors else CONCRETE, cast)
+		b.box(Vector3i(lo.x, y0, lo.y), Vector3i(hi.x, y1, hi.y), walls.darkened(shades.randf() * CORE_VARIES), cast)
 		b.carve(Vector3i(lo.x + 1, maxi(y0, plan.ground), lo.y + 1), Vector3i(hi.x - 1, y1, hi.y - 1))
 	b.box(Vector3i(lo.x - 1, top, lo.y - 1), Vector3i(hi.x + 1, top + plan.slab, hi.y + 1), FELT, cast)
 	b.box(Vector3i(plan.shaft_x0() - 1, plan.ground, lo.y + 1), Vector3i(plan.shaft_x0(), top, hi.y - 1), CONCRETE, cast)

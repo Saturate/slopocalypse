@@ -1,6 +1,6 @@
 class_name CityBuilding
 extends Node3D
-## One apartment block (VoxApartment) you can walk into: in through the front door, up the
+## One apartment block (VoxApartment) or office tower (VoxOffice) you can walk into: in through the front door, up the
 ## stairs, along the flats, out onto a flat roof. Its collision is the model's own voxels
 ## merged into boxes (`VoxelModel.collision_boxes`), so doors, windows and stairs are open
 ## exactly where they are drawn; glass and furniture are left out, so rounds and eyes pass
@@ -33,7 +33,8 @@ const FACE_STEP := 0.05
 ## What lies deeper than this under the street, in a basement, stays there.
 const BURIED := -0.5
 
-## VoxApartment's parameters.
+## Which of the kit's generators made it, and its parameters.
+var generator := "VoxApartment"
 var params: Dictionary = {}
 ## city.json `lit_windows`; empty leaves every window dark.
 var lit_windows: Dictionary = {}
@@ -57,14 +58,14 @@ var _heap: RubbleHeap
 var _details: ApartmentDetails
 ## Client: whole pieces of what is falling, for the heap: {model, size}.
 var _slabs: Array[Dictionary] = []
-## VoxApartment.windows, worked out on first use.
+## What the generator's `windows` gave, worked out on first use.
 var _windows: Array[Dictionary] = []
 var _visual := DisplayServer.get_name() != "headless"
 
 
 func _ready() -> void:
 	var t := Prof.start()
-	model = VoxApartment.new().build(params)
+	model = VoxCatalog.by_name(generator).build(params)
 	_skip = PackedInt32Array([VoxMaterials.index_of("window_glass"), VoxMaterials.index_of("furniture")])
 	_body = PhysicsServer3D.body_create()
 	PhysicsServer3D.body_set_mode(_body, PhysicsServer3D.BODY_MODE_STATIC)
@@ -85,8 +86,9 @@ func _ready() -> void:
 		_mesh.model = model
 		add_child(_mesh)
 		_mesh.refresh_gradually()
-		WindowLights.add_to(self, params, lit_windows)
-		_details = ApartmentDetails.add_to(self, params)
+		WindowLights.add_to(self, windows(), int(params.get("seed", 0)), lit_windows)
+		if generator == "VoxApartment":
+			_details = ApartmentDetails.add_to(self, params)
 	Prof.stop(&"city/building", t)
 
 
@@ -305,7 +307,7 @@ func edits() -> PackedByteArray:
 
 func windows() -> Array[Dictionary]:
 	if _windows.is_empty():
-		_windows = VoxApartment.new().windows(params)
+		_windows = VoxCatalog.by_name(generator).call(&"windows", params)
 	return _windows
 
 
@@ -359,6 +361,6 @@ func _wake(around: AABB) -> void:
 			PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, false)
 
 
-## The plan in metres (VoxApartment.layout), for placing people and checking reach.
+## The plan in metres (the generator's `layout`), for placing people and checking reach.
 func plan() -> Dictionary:
-	return VoxApartment.new().layout(params)
+	return VoxCatalog.by_name(generator).call(&"layout", params)

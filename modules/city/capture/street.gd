@@ -1,13 +1,14 @@
 extends Node3D
 ## Capture setup, one shot a sheet frame: down an avenue at eye height, across a zebra
 ## crossing at a junction, the city from high above, along the rooftops of a street front,
-## in front of a gateway looking through it, and from the courtyard back out through it.
+## in front of a gateway looking through it, from the courtyard back out through it, across
+## the square at the towers, and the whole city from the fields outside.
 ## The lights module is added when it is there, so the city's lamps stand.
 
 const WORLD := "res://modules/world/scenes/world.tscn"
 const CITY := "res://modules/city/city_module.gd"
 const LIGHTS := "res://modules/lights/lights_module.gd"
-## Frames per shot (the capture grabs one every 60 at --frames 360 --sheet 6). Ticks here
+## Frames per shot (the capture grabs one every 60 at --frames 480 --sheet 8). Ticks here
 ## start once the world has loaded, some frames after the capture's own count, so each shot
 ## is set up this many ticks into its stretch.
 const SHOT := 60
@@ -28,6 +29,7 @@ func _ready() -> void:
 	add_child(_city)
 	_city.call(&"_on_world_ready", {})
 	_site = _city.get(&"site")
+	_site.build_all()
 	_camera.fov = 75.0
 	_camera.far = 800.0
 	add_child(_camera)
@@ -84,3 +86,8 @@ func _shot(i: int) -> void:
 		5:
 			var gate := _gateway()
 			_look(Vector3(gate.get_center().x - 2.0, 1.7, gate.end.y + 9.0), Vector3(gate.get_center().x, 2.2, gate.position.y))
+		6:
+			var square: Rect2 = (plan["squares"] as Array)[0]
+			_look(Vector3(square.end.x - 4.0, 1.7, square.end.y - 4.0), Vector3(square.position.x, 22.0, square.position.y))
+		7:
+			_look(Vector3(size * 1.3, 6.0, size * 1.5), Vector3(0.0, 22.0, 0.0))

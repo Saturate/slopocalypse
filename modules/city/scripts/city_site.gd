@@ -196,6 +196,7 @@ func _put_up(b: Dictionary) -> void:
 	var foot: Rect2 = b["footprint"]
 	var building := CityBuilding.new()
 	building.name = "Building%d" % buildings.size()
+	building.generator = b.get("generator", building.generator)
 	building.params = b["params"]
 	building.lit_windows = config.get("lit_windows", {})
 	# On the pavement's top, so the front steps meet it.

@@ -11,6 +11,11 @@ extends RefCounted
 const BEHIND_WINDOW := 1.0
 const CORNER_INSET := 1.4
 const ROUTE_INSET := 1.5
+## In a tower, this far behind the front of its roof, and on storeys up to this one: from higher
+## up nobody in the street is in range.
+const ROOF_INSET := 1.5
+const HIGHEST_POST := 5
+const ROOM := 0.5
 
 
 ## `counts`: window_posts, roof_posts, corner_posts, patrols. Returns {windows, roofs,
@@ -23,6 +28,9 @@ static func spots(plan: Dictionary, counts: Dictionary, seed: int) -> Dictionary
 	var windows: Array[Dictionary] = []
 	var roofs: Array[Dictionary] = []
 	for b: Dictionary in plan["buildings"]:
+		if b.get("generator", "") == "VoxOffice":
+			_in_tower(b, windows, roofs)
+			continue
 		var p := gen.with_defaults(b["params"])
 		var layout := gen.layout(p)
 		var basis := Basis(Vector3.UP, float(b["yaw"]))
@@ -68,6 +76,34 @@ static func spots(plan: Dictionary, counts: Dictionary, seed: int) -> Dictionary
 		"corners": _pick(corners, int(counts.get("corner_posts", 0)), rng),
 		"routes": _pick(routes, int(counts.get("patrols", 0)), rng),
 	}
+
+
+## Posts in an office tower: behind one pane in each bay or so of its lower storeys, and at the
+## front of its roof.
+static func _in_tower(b: Dictionary, windows: Array[Dictionary], roofs: Array[Dictionary]) -> void:
+	var gen := VoxOffice.new()
+	var layout := gen.layout(b["params"])
+	var centre := (b["footprint"] as Rect2).get_center()
+	var where := Transform3D(Basis(Vector3.UP, float(b["yaw"])), Vector3(centre.x, CitySite.KERB, centre.y))
+	var levels: Array = layout["levels"]
+	var columns: Array = layout["columns"]
+	var last := Vector2(-INF, -INF)
+	for window in gen.windows(b["params"]):
+		var at: Vector3 = window["at"]
+		var storey := levels.size() - 1
+		while storey > 0 and float(levels[storey]) > at.y:
+			storey -= 1
+		if float(window["side"]) > 0.0 or storey < 2 or storey > HIGHEST_POST:
+			continue
+		if storey == int(last.x) and absf(at.x - last.y) < VoxOffice.BAY:
+			continue
+		# A column or a wall between two rooms stands behind this one.
+		if columns.any(func(c: AABB) -> bool: return absf(c.get_center().x - at.x) < c.size.x / 2.0 + ROOM):
+			continue
+		last = Vector2(storey, at.x)
+		windows.append({"at": where * Vector3(at.x, float(levels[storey]), at.z + BEHIND_WINDOW), "yaw": float(b["yaw"]), "building": b})
+	var top: Rect2 = (layout["outlines"] as Array).back()
+	roofs.append({"at": where * Vector3(top.get_center().x, float(layout["eaves"]), top.position.y + ROOF_INSET), "yaw": float(b["yaw"]), "building": b})
 
 
 ## `n` of `from`, chosen by the seed, in a fixed order.
