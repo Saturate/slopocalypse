@@ -134,7 +134,7 @@ func test_wear_and_repairs_survive_a_save() -> void:
 func test_dressing_someone_replaces_what_they_wore() -> void:
 	_wear("armour", "armour_1")
 	assert_bool(_armour.call(&"server_dress", _guard, "armour_6")).is_true()
-	assert_str(str(_condition("armour")["item"])).is_equal("armour_6")
+	assert_str(str((_armour.call(&"server_condition", _guard, "armour") as Dictionary)["item"])).is_equal("armour_6")
 
 
 func test_heavy_armour_slows_whoever_wears_it_until_it_comes_off() -> void:
