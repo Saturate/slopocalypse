@@ -19,10 +19,11 @@ const LIES_DOWN := 0.12
 ## Fallen this far, metres, without landing: it left the world.
 const LOST_BELOW := 60.0
 
-## One piece. `slot` is its place in its shape's MultiMesh.
+## One piece. `slot` is its place in its shape's MultiMesh and in that shape's `_drawn`.
 class Piece:
 	var shape := 0
 	var slot := 0
+	var colour := Color.WHITE
 	var size := Vector3.ONE
 	var at := Vector3.ZERO
 	var velocity := Vector3.ZERO
@@ -41,7 +42,9 @@ static var _config: Dictionary = {}
 var _pieces: Array[Piece] = []
 var _moving: Array[Piece] = []
 var _meshes: Array[MultiMesh] = []
-var _free: Array[PackedInt32Array] = []
+## Shape -> its pieces by slot, so only as many as there are get drawn.
+var _drawn: Array[Array] = []
+var _ray := PhysicsRayQueryParameters3D.new()
 var _clock := 0.0
 var _gravity := Vector3.DOWN * float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
 
@@ -86,8 +89,9 @@ static func kind_for(material: String, roll: float) -> String:
 
 func _ready() -> void:
 	set_process(false)
+	_ray.collision_mask = PhysicsLayers.SOLID
 	var cfg := config()
-	if cfg.is_empty():
+	if cfg.is_empty() or int(cfg["most_pieces"]) < 1:
 		return
 	var most := int(cfg["most_pieces"])
 	for shape in SHAPES:
@@ -96,11 +100,8 @@ func _ready() -> void:
 		mm.use_colors = true
 		mm.mesh = _mesh_of(shape)
 		mm.instance_count = most
-		var free := PackedInt32Array()
-		for i in most:
-			mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
-			free.append(most - 1 - i)
-		_free.append(free)
+		mm.visible_instance_count = 0
+		_drawn.append([])
 		_meshes.append(mm)
 		var part := MultiMeshInstance3D.new()
 		part.name = shape.capitalize()
@@ -148,14 +149,12 @@ func throw(material: String, at: Vector3, out: Vector3, colour: Color) -> void:
 	p.spin = Vector3(randf_range(-spin, spin), randf_range(-spin, spin), randf_range(-spin, spin))
 	p.bounce = float(entry["bounce"])
 	p.gone_at = _clock + float(config()["stays_seconds"]) * randf_range(0.8, 1.2)
-	p.slot = _free[p.shape][-1]
-	_free[p.shape].remove_at(_free[p.shape].size() - 1)
 	var own: Array = entry.get("colour", [])
 	var shown := Color(float(own[0]), float(own[1]), float(own[2])) if own.size() == 3 else colour.lightened(float(entry["lighten"]))
-	_meshes[p.shape].set_instance_color(p.slot, shown.darkened(randf_range(0.0, 0.18)))
+	p.colour = shown.darkened(randf_range(0.0, 0.18))
+	_draw(p)
 	_pieces.append(p)
 	_moving.append(p)
-	_place(p)
 	set_process(true)
 
 
@@ -166,12 +165,12 @@ func disturb(at: Vector3, radius: float) -> void:
 		var away := p.at - at
 		if p.down < 0.0 or away.length() > radius:
 			continue
+		if p.down >= 1.0:
+			_moving.append(p)
 		p.down = -1.0
 		p.from_y = p.at.y
 		p.velocity = (away.normalized() + Vector3.UP) * randf_range(1.0, 4.0)
 		p.spin = Vector3(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0), randf_range(-6.0, 6.0))
-		if not _moving.has(p):
-			_moving.append(p)
 	set_process(not _pieces.is_empty())
 
 
@@ -202,7 +201,9 @@ func _process(delta: float) -> void:
 func _fly(p: Piece, delta: float, space: PhysicsDirectSpaceState3D) -> void:
 	p.velocity += _gravity * delta
 	var to := p.at + p.velocity * delta
-	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p.at, to, PhysicsLayers.SOLID))
+	_ray.from = p.at
+	_ray.to = to
+	var hit := space.intersect_ray(_ray)
 	if p.spin.length_squared() > 0.0:
 		p.turn = (Quaternion(p.spin.normalized(), p.spin.length() * delta) * p.turn).normalized()
 	if hit.is_empty():
@@ -217,7 +218,9 @@ func _fly(p: Piece, delta: float, space: PhysicsDirectSpaceState3D) -> void:
 	p.at = (hit["position"] as Vector3) + normal * thinnest * 0.5
 	p.velocity = p.velocity.bounce(normal) * p.bounce
 	p.spin *= 0.5
-	if normal.y > 0.6 and p.velocity.length() < RESTS_BELOW:
+	# On a head or a car it keeps moving, or it would hang there once they are gone.
+	var walks_off: bool = hit["collider"] is CharacterBody3D or hit["collider"] is RigidBody3D
+	if normal.y > 0.6 and not walks_off and p.velocity.length() < RESTS_BELOW:
 		p.flat = _lying(p.turn, normal)
 		p.down = 0.0
 
@@ -236,9 +239,23 @@ func _place(p: Piece) -> void:
 	_meshes[p.shape].set_instance_transform(p.slot, Transform3D(Basis(p.turn) * Basis.from_scale(p.size), p.at))
 
 
+func _draw(p: Piece) -> void:
+	p.slot = _drawn[p.shape].size()
+	_drawn[p.shape].append(p)
+	_meshes[p.shape].visible_instance_count = p.slot + 1
+	_meshes[p.shape].set_instance_color(p.slot, p.colour)
+	_place(p)
+
+
 func _remove(p: Piece) -> void:
-	_meshes[p.shape].set_instance_transform(p.slot, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
-	_free[p.shape].append(p.slot)
+	# The last one takes its slot.
+	var last: Piece = _drawn[p.shape].pop_back()
+	_meshes[p.shape].visible_instance_count = _drawn[p.shape].size()
+	if last != p:
+		last.slot = p.slot
+		_drawn[p.shape][p.slot] = last
+		_meshes[p.shape].set_instance_color(last.slot, last.colour)
+		_place(last)
 	_pieces.erase(p)
 	_moving.erase(p)
 

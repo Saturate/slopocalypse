@@ -72,9 +72,50 @@ func test_the_oldest_go_when_there_are_too_many_or_they_lay_long_enough() -> voi
 	for i in most + 25:
 		_pieces.throw("roof_tile", Vector3.ZERO, Vector3.UP, Color.RED)
 	assert_int(_pieces.count()).is_equal(most)
-	for i in 90:
-		_pieces.call(&"_process", 2.0)
+
+
+func test_pieces_go_once_they_have_lain_long_enough() -> void:
+	_floor()
+	await get_tree().physics_frame
+	for i in 20:
+		_pieces.throw("roof_tile", Vector3(0.0, 1.0, 0.0), Vector3.UP, Color.RED)
+	for i in 400:
+		_pieces.call(&"_process", 1.0 / 60.0)
+	var stays := float(BrokenPieces.config()["stays_seconds"])
+	_pieces.call(&"_process", stays * 0.7)
+	assert_int(_pieces.count()).is_equal(20)
+	_pieces.call(&"_process", stays * 0.6)
 	assert_int(_pieces.count()).is_equal(0)
+
+
+func test_nothing_comes_to_rest_on_somebody() -> void:
+	var person: CharacterBody3D = auto_free(CharacterBody3D.new())
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	(shape.shape as BoxShape3D).size = Vector3(60.0, 1.0, 60.0)
+	person.add_child(shape)
+	add_child(person)
+	await get_tree().physics_frame
+	for i in 10:
+		_pieces.throw("brick", Vector3(0.0, 1.5, 0.0), Vector3.UP, Color.GRAY)
+	for i in 400:
+		_pieces.call(&"_process", 1.0 / 60.0)
+	assert_int(_pieces.moving()).is_equal(10)
+	for p: BrokenPieces.Piece in _pieces.get(&"_pieces"):
+		assert_float(p.at.y).is_between(0.4, 1.5)
+
+
+func test_those_left_keep_their_place_when_one_in_the_middle_goes() -> void:
+	for i in 5:
+		_pieces.throw("brick", Vector3(i, 0.0, 0.0), Vector3.UP, Color.GRAY)
+	_pieces.call(&"_remove", (_pieces.get(&"_pieces") as Array)[1])
+	var drawn: Array = _pieces.get(&"_drawn")
+	var shown := 0
+	for shape in drawn.size():
+		for slot in (drawn[shape] as Array).size():
+			assert_int((drawn[shape][slot] as BrokenPieces.Piece).slot).is_equal(slot)
+			shown += 1
+	assert_int(shown).is_equal(4)
 
 
 func test_every_shape_is_drawn_from_outside() -> void:

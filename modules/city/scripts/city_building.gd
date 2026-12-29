@@ -13,8 +13,6 @@ extends Node3D
 ##
 ## The street side (front doors) faces -Z.
 
-## A cut wider than this, metres, is old damage being caught up on, not a blast to watch.
-const MOST_THROWN_FROM := 20.0
 ## Pieces come from this far out, of the box a cut is made in: its corners are rarely torn.
 const TORN_SHARE := 0.33
 ## Places looked at for each piece a blast may throw: most of a house is air.
@@ -109,29 +107,29 @@ func bounds() -> AABB:
 
 
 ## Cuts `bytes` (VoxelModel edits) out, `around` (own space) holding all they touch
-## that has collision. False when they can't be read.
-func apply_edits(bytes: PackedByteArray, around: AABB) -> bool:
+## that has collision. False when they can't be read. `long_ago`: damage being caught up on,
+## which throws nothing out.
+func apply_edits(bytes: PackedByteArray, around: AABB, long_ago := false) -> bool:
 	var t := Prof.start()
-	var chunks: Array[Dictionary] = _about_to_go(around) if _mesh != null else ([] as Array[Dictionary])
+	var chunks: Array[Dictionary] = _about_to_go(around) if pieces != null and not long_ago else ([] as Array[Dictionary])
 	var good := model.apply_edits(bytes)
 	if good:
 		_edits.append_array(bytes)
 		_recut_collision(around)
 		if _mesh != null:
-			# All at once took 40 ms, in the frame of the blast.
-			_mesh.refresh_gradually()
+			_mesh.redraw_soon()
 			_put_out_broken_windows()
-			if not chunks.is_empty():
-				_throw_out(chunks, around)
+		if pieces != null:
+			pieces.disturb(global_transform * around.get_center(), around.size.x / 2.0)
+			_throw_out(chunks, around)
 	Prof.stop(&"city/building_cut", t)
 	return good
 
 
-## Client: some of what stands within `around`, to throw out if the cut takes it. None for a
-## whole building's worth of old cuts.
+## Client: some of what stands within `around`, to throw out if the cut takes it.
 func _about_to_go(around: AABB) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	if pieces == null or around.size.x > MOST_THROWN_FROM or not pieces.in_view(global_transform * around.get_center()):
+	if not pieces.in_view(global_transform * around.get_center()):
 		return out
 	var most := int(BrokenPieces.config()["per_blast"])
 	for i in most * TRIES_PER_PIECE:
@@ -150,7 +148,6 @@ func _about_to_go(around: AABB) -> Array[Dictionary]:
 func _throw_out(chunks: Array[Dictionary], around: AABB) -> void:
 	var middle := around.get_center()
 	var outside := Vector3(0.0, 0.0, signf(middle.z))
-	pieces.disturb(global_transform * middle, around.size.x / 2.0)
 	for chunk in chunks:
 		var at: Vector3 = chunk["at"]
 		if model.colour_at(at).a > 0.0:

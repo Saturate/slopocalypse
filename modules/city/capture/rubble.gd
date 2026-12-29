@@ -5,6 +5,7 @@ extends Node3D
 
 const BLAST_AT := 150
 const CLOSE_AT := 250
+const SETTLED_AT := 510
 
 var _site := CitySite.new()
 var _camera := Camera3D.new()
@@ -58,5 +59,6 @@ func _process(_delta: float) -> void:
 			_site.cut(cut["house"], cut["edits"], cut["around"])
 	elif _frame == CLOSE_AT:
 		_look(Vector3(-7.0, 1.6, -depth / 2.0 - 5.5), Vector3(-4.3, 0.4, -depth / 2.0 - 0.5))
+	elif _frame == SETTLED_AT:
 		var pieces: BrokenPieces = _site.get(&"_pieces")
 		FileAccess.open("user://rubble.txt", FileAccess.WRITE).store_line("%d pieces, %d moving, since the blast: %s" % [pieces.count(), pieces.moving(), Prof.take()])
