@@ -12,7 +12,7 @@ uniform float soot_seconds = 3.5;
 uniform sampler2D puffs : filter_linear_mipmap, repeat_disable;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 uniform float puff = 0.42;
-uniform float thickness = 0.42;
+uniform float thickness = 0.55;
 // The share of the puffs left behind along the way from the blast.
 uniform float trail = 0.3;
 

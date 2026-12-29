@@ -17,6 +17,9 @@ const ON_THE_STREET := 1.5
 ## Places in a part looked at for what its rubble is made of, and how many kinds a heap keeps.
 const LOOKS := 400
 const KINDS_A_PART := 12
+## Darker than this it was in the fire, and the share of that which stays so.
+const SOOTY := 0.16
+const SOOT_KEPT := 0.25
 const MOST_KINDS := 24
 ## Over the heap, metres, where whoever it would have buried is put.
 const ON_TOP := 0.1
@@ -147,7 +150,8 @@ func _add_rubble(rubble: Dictionary, part: Dictionary, footprint: PackedVector2A
 			if is_nan(at.z):
 				continue
 		var colour := model.colour_at(at)
-		if colour.a > 0.0 and model.material_at(at) != glass:
+		# Most of what a blast blackened broke open as it fell and shows clean inside.
+		if colour.a > 0.0 and model.material_at(at) != glass and (colour.get_luminance() > SOOTY or randf() < SOOT_KEPT):
 			found += 1
 			materials.append(model.material_at(at))
 			colours.append(colour.lerp(dust, float(config["rubble_dust"])))
