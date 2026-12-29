@@ -237,7 +237,7 @@ func _ready() -> void:
 		_model.load_snapshot(pristine)
 	_load_edits(spec.get("edits_base", PackedByteArray()), spec.get("edits", PackedByteArray()))
 	if _visual:
-		_mesh.refresh()
+		_mesh.refresh_gradually()
 
 
 ## The voxels as the entry's edit history left them: a snapshot (if the log was ever cut
@@ -991,7 +991,7 @@ func _process(_delta: float) -> void:
 	if not _remesh:
 		return
 	_remesh = false
-	_mesh.refresh()
+	_mesh.redraw()
 
 
 ## Everywhere: takes the segments away (collision, and on clients the voxels with debris).
@@ -1009,7 +1009,7 @@ func _break(ids: Array, fallen: Array) -> void:
 	_remove(fallen, false)
 	_land_sound(fallen)
 	if _visual and _model != null and not (ids.is_empty() and fallen.is_empty()):
-		_mesh.refresh()
+		_mesh.redraw()
 
 
 ## Everywhere: the pieces `ids` and `fallen` fall apart into fragments (thrown out, or for

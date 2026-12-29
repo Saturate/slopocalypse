@@ -52,7 +52,7 @@ func _ready() -> void:
 	_mesh.name = "Mesh"
 	_mesh.model = _model
 	add_child(_mesh)
-	_mesh.refresh()
+	_mesh.refresh_gradually()
 
 
 func _add_shape(shape: Shape3D, at: Vector3) -> void:
@@ -82,7 +82,7 @@ func add_hole(point: Vector3, normal: Vector3, age := 0.0) -> void:
 		var v := 0.1
 		_model.carve_box(point - normal * v * 1.5 - Vector3.ONE * v * 0.5, point + Vector3.ONE * v * 0.5)
 		if _mesh != null:
-			_mesh.refresh()
+			_mesh.redraw()
 
 
 ## A late joiner: the holes so far with their ages, the level stepped to where it is now.
@@ -96,7 +96,7 @@ func catch_up(holes: Array) -> void:
 			_model.carve_box(point - Vector3.ONE * 0.1, point + Vector3.ONE * 0.05)
 	tank.catch_up(given)
 	if _mesh != null:
-		_mesh.refresh()
+		_mesh.redraw()
 
 
 ## For someone joining: every hole with its point, normal and age.

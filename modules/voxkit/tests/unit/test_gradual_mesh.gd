@@ -80,3 +80,23 @@ func test_finish_all_leaves_nothing_drawing() -> void:
 	VoxelChunkedMesh.finish_all()
 	assert_int(mesh.part_count()).is_equal(4)
 	assert_bool(mesh.is_drawing()).is_false()
+
+
+func test_a_wall_shot_while_it_goes_up_ends_up_with_the_hole_in_it() -> void:
+	var model := _long_wall()
+	var mesh: VoxelChunkedMesh = auto_free(VoxelChunkedMesh.new())
+	mesh.editable = true
+	mesh.model = model
+	add_child(mesh)
+	mesh.refresh_gradually()
+	mesh._rebuild(func() -> Dictionary: return model.remesh_some(1))
+	var before := mesh.part_count()
+	# The end that is drawn already goes, and with it the far end that is not.
+	model.carve_box(Vector3(-13, -1, -1), Vector3(-11.2, 2, 1))
+	model.carve_box(Vector3(11.2, -1, -1), Vector3(13, 2, 1))
+	mesh.redraw()
+	assert_int(mesh.part_count()).is_equal(before)
+	for i in 40:
+		await get_tree().process_frame
+	assert_bool(mesh.is_drawing()).is_false()
+	assert_int(mesh.part_count()).is_equal(14)

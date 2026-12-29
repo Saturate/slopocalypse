@@ -73,8 +73,8 @@ func refresh() -> int:
 
 ## Draws the model a section at a time as `FrameBudget` allows, for one nobody is waiting to
 ## see change: a whole building at once took a quarter of a second. Of all the models drawing
-## like this the one nearest the camera goes first. A `refresh()` meanwhile draws the rest
-## with it. Not for one replacing something that stands: its walls would be gone for a while.
+## like this the one nearest the camera goes first. Edits meanwhile go
+## through `redraw()`. Not for one replacing something that stands: its walls would be gone for a while.
 func refresh_gradually() -> void:
 	if not FrameBudget.limited:
 		refresh()
@@ -82,6 +82,13 @@ func refresh_gradually() -> void:
 	if not _drawing.has(self):
 		_drawing.append(self)
 	set_process(true)
+
+
+## Shows an edit: at once, or when its turn comes for a model still drawing gradually. A
+## `refresh()` would draw all the rest of that one with it.
+func redraw() -> void:
+	if not is_drawing():
+		refresh()
 
 
 ## Whether sections are still to come (`drawn` fires when the last is in).
