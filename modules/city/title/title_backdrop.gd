@@ -42,6 +42,7 @@ func _ready() -> void:
 	_site = city.get(&"site")
 	if _site == null:
 		return
+	_site.call(&"lay_ground")
 	var street: Rect2 = (_site.get(&"plan")["streets"] as Array)[2]
 	_from = Vector3(street.get_center().x, EYE_HEIGHT, street.position.y + END_MARGIN)
 	_to = Vector3(street.get_center().x, EYE_HEIGHT, street.end.y - END_MARGIN)

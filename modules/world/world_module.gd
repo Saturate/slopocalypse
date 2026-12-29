@@ -27,11 +27,14 @@ var _data: Dictionary = {}
 ## map could not be built.
 var _kind := &""
 var _waited := 0.0
+var _drawn_round := Vector3.ZERO
 ## While the map builds on a worker thread; the world scene loads when it is done.
 var _building := false
 ## Whether this player's screen says the world is loading (`session.loading`), until it is
 ## announced.
 var _loading_shown := false
+## On a player's screen, once the world is announced: what is near is still being drawn in.
+var _drawing := false
 var _told_stage := ""
 var _told_progress := -1.0
 ## Frames still to draw before the world scene loads, so the screen says so before that long
@@ -86,7 +89,9 @@ func _monitor_felled() -> int:
 
 func _ready() -> void:
 	var data: Variant = Data.load_json(CONFIG)
-	if not data is Dictionary or not Data.require(CONFIG, data, {"rescue_depth": TYPE_FLOAT, "map": TYPE_DICTIONARY}):
+	if not data is Dictionary or not Data.require(CONFIG, data, {"rescue_depth": TYPE_FLOAT, "map": TYPE_DICTIONARY, "loading": TYPE_DICTIONARY}):
+		return
+	if not Data.require(CONFIG + " loading", data["loading"], {"budget_ms": TYPE_FLOAT, "distance": TYPE_FLOAT}):
 		return
 	if not Data.require(CONFIG + " map", data["map"], MAP_REQUIRED):
 		return
@@ -218,14 +223,21 @@ func _load_world() -> void:
 	var data := _data
 	var scene: PackedScene = load(FLAT_SCENE if _kind == &"flat" else SCENE)
 	var world := scene.instantiate()
+	_voxels = world.get_node_or_null("Terrain") as VoxelWorld
+	_scenery = world.get_node_or_null("Scenery") as SceneryScatter
+	_drawing = _voxels != null and _scenery != null and Net.has_local_player() and DisplayServer.get_name() != "headless"
+	if _drawing:
+		var loading: Dictionary = data["loading"]
+		_voxels.streamed = true
+		_scenery.streamed = true
+		_voxels.rush_ms = float(loading["budget_ms"])
+		_scenery.rush_ms = float(loading["budget_ms"])
 	add_child(world)
 	# The map viewer on a dedicated server's admin pages (the web module serves them).
 	if Net.mode == Net.Mode.SERVER:
 		var api := MapApi.new()
 		api.name = "MapApi"
 		add_child(api)
-	_voxels = world.get_node_or_null("Terrain") as VoxelWorld
-	_scenery = world.get_node_or_null("Scenery") as SceneryScatter
 	if _voxels != null and _scenery != null:
 		_voxels.dug.connect(_scenery.on_dug)
 	# The world scene put these on the map's camp (WorldRoot); the flat world's stand still.
@@ -431,12 +443,14 @@ func _process_tick(delta: float) -> void:
 		_poll_build()
 		return
 	if _announcement.is_empty():
+		if _drawing:
+			_poll_drawing(delta)
 		return
 	_waited += delta
 	var spawn: Vector3 = _announcement["spawn"]
 	# Meshes can be ready a frame or two before their collision, and things spawn up to ~8 m
 	# from the spawn point (the car), so wait for a wider area and a real physics hit.
-	_show_loading("ground", _voxels.ready_share(spawn, SPAWN_AREA_RADIUS) if _voxels != null else -1.0)
+	_show_loading("ground", 0.0 if _drawing else (_voxels.ready_share(spawn, SPAWN_AREA_RADIUS) if _voxels != null else -1.0))
 	var ready := (_voxels == null or _voxels.is_ready_at(spawn, SPAWN_AREA_RADIUS)) and _ground_hit(spawn)
 	if ready or _waited > READY_TIMEOUT_SECONDS:
 		if _waited > READY_TIMEOUT_SECONDS:
@@ -444,7 +458,27 @@ func _process_tick(delta: float) -> void:
 		var payload := _announcement
 		_announcement = {}
 		EventBus.publish(&"world.ready", payload)
-		_show_loading("")
+		_drawn_round = spawn
+		_waited = 0.0
+		if not _drawing:
+			_show_loading("")
+
+
+## The screen stays up until what is near the player is drawn, so nobody sees it pop in. Near
+## where they are, not the spawn: someone coming back stands where they left.
+func _poll_drawing(delta: float) -> void:
+	_waited += delta
+	var reach := float((_data["loading"] as Dictionary)["distance"])
+	var own: Variant = VoxelWorld.own_spot_on_client(self)
+	var at: Vector3 = own if own is Vector3 else _drawn_round
+	var share := (_voxels.drawn_share(at, reach) + _scenery.drawn_share(at, reach)) / 2.0
+	if share < 1.0 and _waited < READY_TIMEOUT_SECONDS:
+		_show_loading("ground", maxf(share, _told_progress))
+		return
+	_drawing = false
+	_voxels.rush_ms = 0.0
+	_scenery.rush_ms = 0.0
+	_show_loading("")
 
 
 func _ground_hit(at: Vector3) -> bool:
