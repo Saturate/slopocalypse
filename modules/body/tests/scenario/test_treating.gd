@@ -170,7 +170,11 @@ func test_a_medic_who_leaves_does_not_stop_everyone_elses_treatment() -> void:
 	assert_bool(_module.call(&"server_treat", ANA, BO, "bandage")).is_true()
 	assert_bool(_module.call(&"server_treat", BO, BO, "bandage")).is_true()
 	_run(0.5)
+	var told: Array[Dictionary] = []
+	(_module.get(&"_treating") as Treating).changed.connect(func(job: Dictionary) -> void: told.append(job))
 	_ana.free()
+	assert_int(told.size()).is_equal(1)
+	assert_float(told[0]["seconds"]).is_equal(0.0)
 	_run(3.0)
 	assert_int(_part(_bo, "chest")["bleeding"]).is_equal(BodyRules.Bleeding.NONE)
 
@@ -201,3 +205,12 @@ func test_health_follows_the_worst_part_that_can_kill() -> void:
 	var health := _ana.get_node(^"Health") as HealthComponent
 	health.server_apply_damage(60.0, null, &"chest", &"other")
 	assert_float(health.health).is_less(35.0)
+
+
+func test_the_nearest_teammate_who_is_there_is_offered_first() -> void:
+	var me := _person(1, "Me", Vector3(0.0, 0.0, 1.0))
+	_bo.global_position = Vector3(0.5, 0.0, 1.0)
+	assert_array(_module.call(&"people_in_reach")).is_equal([1, BO, ANA])
+	_bo.process_mode = Node.PROCESS_MODE_DISABLED
+	assert_array(_module.call(&"people_in_reach")).is_equal([1, ANA])
+	assert_object(me).is_not_null()

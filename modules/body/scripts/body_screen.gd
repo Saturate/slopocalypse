@@ -37,6 +37,11 @@ static func all_signs(body: Dictionary) -> Array[StringName]:
 	return out
 
 
+static func is_bleeding(body: Dictionary) -> bool:
+	var signs := all_signs(body)
+	return ConditionIcons.HEAVY_BLEEDING in signs or ConditionIcons.LIGHT_BLEEDING in signs
+
+
 ## `body` as BodyFigure.state takes it.
 static func figure_state(body: Dictionary, cfg: Dictionary) -> Dictionary:
 	var out := {}

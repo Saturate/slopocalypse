@@ -84,7 +84,10 @@ func _on_player_spawned(p: Dictionary) -> void:
 		_told.erase(player)
 		_treating.forget(player)
 		_bodies.erase(int(player.get_meta(&"peer_id", 1)))
-		_missing.erase(int(player.get_meta(&"peer_id", 1))))
+		# Soldiers far away leave this instance and come back as they were; the server only
+		# tells what changed, so what they lost is remembered here.
+		if multiplayer.is_server() or player.is_in_group(&"players"):
+			_missing.erase(int(player.get_meta(&"peer_id", 1))))
 	if bool(p.get("local", false)) and DisplayServer.get_name() != "headless":
 		var hud := BodyHud.new()
 		hud.name = "BodyHud"
@@ -250,20 +253,37 @@ func picked_or_me() -> int:
 	return picked_peer if picked_peer != 0 else multiplayer.get_unique_id()
 
 
-## Me, then the teammates close enough to treat.
+## Whether `mate` is there to be treated: alive, and not parked while they drive.
+static func is_about(mate: PlayerController) -> bool:
+	return not bool(mate.get_meta(&"dead", false)) and mate.can_process() and mate.is_visible_in_tree()
+
+
+## Me, then the teammates close enough to treat, the nearest first.
 func people_in_reach() -> Array[int]:
 	var out: Array[int] = [multiplayer.get_unique_id()]
 	var me := _player_of(out[0])
+	if me == null:
+		return out
+	var away: Dictionary[int, float] = {}
 	for node in get_tree().get_nodes_in_group(&"players"):
 		var mate := node as PlayerController
-		if me != null and mate != null and mate != me and not bool(mate.get_meta(&"dead", false)) \
-				and mate.global_position.distance_to(me.global_position) <= float(config["treating"]["reach"]):
-			out.append(int(mate.get_meta(&"peer_id", 0)))
+		if mate == null or mate == me or not is_about(mate):
+			continue
+		var distance := mate.global_position.distance_to(me.global_position)
+		if distance <= float(config["treating"]["reach"]):
+			away[int(mate.get_meta(&"peer_id", 0))] = distance
+	var mates := away.keys()
+	mates.sort_custom(func(a: int, b: int) -> bool: return away[a] < away[b])
+	out.append_array(mates)
 	return out
 
 
-## The hurt teammate I stand beside, the nearest first, or 0.
+## The hurt teammate I stand beside, the nearest first, or 0. Also 0 while I bleed: my own
+## wounds come first.
 func hurt_in_reach() -> int:
+	var mine := body_of(multiplayer.get_unique_id())
+	if not mine.is_empty() and BodyScreen.is_bleeding(mine):
+		return 0
 	for peer in people_in_reach().slice(1):
 		var body := body_of(peer)
 		if not body.is_empty() and not BodyScreen.all_signs(body).is_empty():
@@ -339,7 +359,7 @@ func _on_tile_tag(ask: Dictionary) -> void:
 		ask["tag"] = ["%d" % uses.x, UiPalette.TEXT]
 
 
-## A half-used kit sells for half; nobody pays for a limb.
+## A half-used kit sells for half, a limb for the least the trader pays.
 func _on_appraise(ask: Dictionary) -> void:
 	var item := str(ask["item"])
 	var uses := _uses_of(item, ask["data"])

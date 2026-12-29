@@ -66,7 +66,7 @@ func stop(medic: PlayerController, done := false) -> void:
 
 ## `person` is leaving: a freed medic left in the list would break every treatment after.
 func forget(person: PlayerController) -> void:
-	_jobs.erase(person)
+	stop(person)
 
 
 func is_treating(medic: PlayerController) -> bool:
@@ -124,6 +124,11 @@ func drop_limb(owner: PlayerController, part: String) -> void:
 	# Whoever loses a leg goes down forwards, so it is left behind them.
 	var back := LEG_BEHIND if part in BodyRules.LEGS else 0.0
 	var at := owner.global_position + owner.global_basis.x * side + owner.global_basis.z * back
+	# Not through a wall behind them.
+	var from := owner.global_position + Vector3.UP * 0.4
+	var ray := PhysicsRayQueryParameters3D.create(from, at + Vector3.UP * 0.4, PhysicsLayers.SOLID, [owner.get_rid()])
+	if not owner.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+		at = owner.global_position
 	inventory.call(&"server_drop_loot", item, at, {"owner": owner_id(owner), "part": part, "spoils_at": spoils_at})
 
 

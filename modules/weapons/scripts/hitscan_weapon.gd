@@ -415,7 +415,8 @@ func _damage_for(target: Node, headshot: bool, health: HealthComponent, base: fl
 	var data: Variant = Data.load_json(CONFIG)
 	var rules_cfg: Dictionary = (data as Dictionary).get("headshot", {}) if data is Dictionary else {}
 	if team_of(target) in (rules_cfg.get("kills", []) as Array):
-		return maxf(health.health, base)
+		# All they could ever have: what is left overall says nothing about what the head has.
+		return maxf(health.max_health, base)
 	# A body in parts has a head that takes little by itself.
 	return base if health.model != null else base * float(rules_cfg.get("multiplier", 1.0))
 

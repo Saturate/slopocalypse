@@ -65,6 +65,12 @@ func _exit_tree() -> void:
 	PromptStack.of(get_tree()).clear_line(&"treat")
 
 
+## In a car the player, and this with them, stops; the prompt belongs to the scene and would stay.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DISABLED:
+		PromptStack.of(get_tree()).clear_line(&"treat")
+
+
 func _on_treating(news: Dictionary) -> void:
 	if news.has("refused"):
 		_say("%s: %s" % [_item_name(str(news["item"])), news["refused"]])
@@ -146,7 +152,7 @@ func _draw_teammates() -> void:
 		return
 	for node in get_tree().get_nodes_in_group(&"players"):
 		var mate := node as PlayerController
-		if mate == null or mate == player or bool(mate.get_meta(&"dead", false)):
+		if mate == null or mate == player or not bool(module.call(&"is_about", mate)):
 			continue
 		var body: Dictionary = module.call(&"body_of", int(mate.get_meta(&"peer_id", 0)))
 		var above := mate.global_position + Vector3.UP * (mate.height() + (MARKER_LYING if mate.limits.crawling else MARKER_STANDING))
