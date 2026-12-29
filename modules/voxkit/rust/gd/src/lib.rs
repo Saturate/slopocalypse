@@ -448,6 +448,35 @@ impl VoxelModel {
         })
     }
 
+    /// Empty about a sphere of squared radius `r2` (cells) round `cell`, with a broken edge.
+    #[func]
+    fn edit_tear(cell: Vector3i, r2: i64, seed: i64) -> PackedByteArray {
+        encode(Edit::Tear {
+            centre: i16s(cell),
+            r2: r2.clamp(0, u16::MAX as i64) as u16,
+            seed: seed as u8,
+        })
+    }
+
+    /// Blacken what stands within squared distance `r2` of `cell`, most at the middle.
+    #[func]
+    fn edit_scorch(cell: Vector3i, r2: i64, seed: i64) -> PackedByteArray {
+        encode(Edit::Scorch {
+            centre: i16s(cell),
+            r2: r2.clamp(0, u16::MAX as i64) as u16,
+            seed: seed as u8,
+        })
+    }
+
+    /// Empty every piece wholly inside `lo..hi` that nothing outside it holds.
+    #[func]
+    fn edit_cut_adrift(lo: Vector3i, hi: Vector3i) -> PackedByteArray {
+        encode(Edit::CutAdrift {
+            lo: i16s(lo),
+            hi: i16s(hi),
+        })
+    }
+
     /// The cell holding `point` (model space), which may lie outside the grid.
     #[func]
     fn cell_of(&self, point: Vector3) -> Vector3i {
@@ -672,6 +701,32 @@ impl VoxelModel {
         let glass = meshers::start(move || receive.recv().unwrap_or_default());
         let shadow = meshers::start(move || buffers_of(&shadow.mesh_shadow(), None));
         PackedInt64Array::from([walls, glass, shadow])
+    }
+
+    /// Starts on every section drawn before and changed since, on the mesher threads:
+    /// `{section id: [walls job, glass job]}` (ids as from `mesh_start`). Each works on a copy
+    /// of its section, so the model may be edited meanwhile, and the sections count as drawn
+    /// from here on: put up what the jobs give.
+    #[func]
+    fn remesh_edited_start(&mut self) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        let Some(grid) = self.grid.as_mut() else {
+            return out;
+        };
+        let levels = shading();
+        grid.corners = levels.is_some();
+        for (id, section) in grid.take_edited() {
+            let (send, receive) = std::sync::mpsc::channel();
+            let walls = meshers::start(move || {
+                let (walls, glass) = section.mesh();
+                // The other job may have been dropped; then nobody wants the glass.
+                let _ = send.send(buffers_of(&glass, levels));
+                buffers_of(&walls, levels)
+            });
+            let glass = meshers::start(move || receive.recv().unwrap_or_default());
+            out.set(id as i64, &PackedInt64Array::from([walls, glass]));
+        }
+        out
     }
 
     /// Whether job `id` is done (true for an unknown id, so nobody waits on it).
