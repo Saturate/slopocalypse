@@ -57,7 +57,10 @@
     "bulb": "glass_small",
     "brick": "brick",
     "mortar": "brick",
-    "concrete": "concrete"
+    "concrete": "concrete",
+    "plaster": "concrete",
+    "roof_tile": "brick",
+    "painted_wood": "wood"
   },
   "surface_hit_range": 60.0,
   "surface_break_range": 160.0,
