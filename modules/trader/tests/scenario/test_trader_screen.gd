@@ -318,3 +318,28 @@ func test_a_stack_of_rounds_is_tagged_with_what_the_whole_stack_sells_for() -> v
 	var shown := int(str(_screen.call(&"_offer_for", stack)))
 	assert_int(shown).is_equal(int(_trader.call(&"sell_value", "ammo_556", 60)))
 	assert_int(shown).is_greater(1)
+
+
+func test_a_good_you_cannot_pay_for_says_how_much_is_missing() -> void:
+	_missions.call(&"server_set_tokens", PEER, 0)
+	var price := int(_trader.call(&"price_of", "gun_rifle"))
+	assert_str(_screen.price_text("gun_rifle")).contains("%d short" % (price - _screen.tokens()))
+
+
+func test_every_good_has_a_name_that_fits_its_card() -> void:
+	var font := _screen._shelf.get_theme_default_font()
+	for item in _screen.shown_goods():
+		var room := (_screen._tiles[item] as Control).size.x - TraderScreen.CARD_PAD * 2.0
+		var name := str(_screen.call(&"_caption", item, font, room))
+		assert_str(name).is_not_empty()
+		assert_float(font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, UiPalette.HINT).x).override_failure_message("%s does not fit" % name).is_less_equal(room)
+
+
+func test_cards_never_overlap() -> void:
+	var seen: Array[Rect2] = []
+	for item in _screen.shown_goods():
+		var card := (_screen._tiles[item] as Control).get_rect()
+		assert_float(card.end.x).is_less_equal(TraderScreen.GOODS_COLUMNS * TraderScreen.CARD.x)
+		for other in seen:
+			assert_bool(card.intersects(other)).is_false()
+		seen.append(card)
