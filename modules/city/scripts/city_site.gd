@@ -51,6 +51,8 @@ var _queue: Array[Dictionary] = []
 ## Every apartment block that stands and can be cut, by an id alike on every instance: "b<n>"
 ## for the nth generated one, "h<block>.<piece>" for one in a hand-made block.
 var houses: Dictionary[String, CityBuilding] = {}
+## Client: what blasts tore out of the houses, flying and lying about.
+var _pieces: BrokenPieces
 ## House id -> cuts that came before it was put up.
 var _early_cuts: Dictionary[String, PackedByteArray] = {}
 var _body := RID()
@@ -64,6 +66,10 @@ var _meshing: Array[Dictionary] = []
 
 
 func _ready() -> void:
+	if DisplayServer.get_name() != "headless":
+		_pieces = BrokenPieces.new()
+		_pieces.name = "BrokenPieces"
+		add_child(_pieces)
 	var t := Prof.start()
 	plan = CityLayout.make(config, int(config.get("seed", 1)), CityBlock.catalogue())
 	add_to_group(&"paved")
@@ -199,21 +205,23 @@ func _put_up(b: Dictionary) -> void:
 
 func _stands(id: String, house: CityBuilding) -> void:
 	houses[id] = house
+	house.pieces = _pieces
 	if _early_cuts.has(id):
-		house.apply_edits(_early_cuts[id], house.bounds())
+		house.apply_edits(_early_cuts[id], house.bounds(), true)
 		_early_cuts.erase(id)
 
 
 ## Cuts `bytes` out of house `id`, `around` (its own space) holding all of it that has collision, or anywhere in
-## it when that is empty; kept for when the house stands if it doesn't yet.
-func cut(id: String, bytes: PackedByteArray, around := AABB()) -> void:
+## it when that is empty (old damage, like `long_ago`); kept for when the house stands if it doesn't yet.
+func cut(id: String, bytes: PackedByteArray, around := AABB(), long_ago := false) -> void:
 	if not houses.has(id):
 		var early: PackedByteArray = _early_cuts.get(id, PackedByteArray())
 		early.append_array(bytes)
 		_early_cuts[id] = early
 		return
 	var house := houses[id]
-	if not house.apply_edits(bytes, around if around.has_volume() else house.bounds()):
+	var known := around.has_volume()
+	if not house.apply_edits(bytes, around if known else house.bounds(), long_ago or not known):
 		Log.warn(&"city", "house %s: unreadable cuts from the server" % id)
 
 

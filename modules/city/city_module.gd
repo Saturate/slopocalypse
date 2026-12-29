@@ -190,7 +190,7 @@ func place(where: Transform3D) -> void:
 	site.transform = where
 	add_child(site)
 	for cut in _missed:
-		site.cut(cut["house"], cut["edits"], cut["around"])
+		site.cut(cut["house"], cut["edits"], cut["around"], true)
 	_missed.clear()
 	if multiplayer.is_server():
 		garrison = CityGarrison.new()

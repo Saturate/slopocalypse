@@ -567,6 +567,7 @@ func _entrances(m: VoxelModel, plan: Dictionary, colour: Color, v: float, seed: 
 		# The leaf is set back into the opening, with a glass panel in its top half.
 		var leaf := z + wall * 0.5
 		m.fill_box(Vector3(door.x - half, ground, leaf - v / 2.0), Vector3(door.x + half, ground + DOOR.y, leaf + v / 2.0), colour, 0.04, seed)
+		m.mark_box(Vector3(door.x - half, ground, leaf - v / 2.0), Vector3(door.x + half, ground + DOOR.y, leaf + v / 2.0), VoxMaterials.index_of("painted_wood"))
 		_glass_box(m, Vector3(door.x - half + 0.2, ground + DOOR.y * 0.5, leaf - v / 2.0), Vector3(door.x + half - 0.2, ground + DOOR.y - 0.2, leaf + v / 2.0), GLASS)
 		m.fill_box(Vector3(door.x - 0.9, ground + DOOR.y + 0.15, z - 0.9), Vector3(door.x + 0.9, ground + DOOR.y + 0.3, z), CONCRETE, 0.04, seed)
 		var steps := int(ceilf(ground / STREET_STEP))
@@ -673,7 +674,9 @@ func _railing(m: VoxelModel, lo: Vector3, hi: Vector3, side: float, kind: int, p
 		match kind:
 			0:
 				m.fill_box(Vector3(f.position.x, top - v, f.position.z), f.end, STEEL, 0.0, 0)
+				m.mark_box(Vector3(f.position.x, top - v, f.position.z), f.end, VoxMaterials.index_of("sheet_metal"))
 				m.fill_box(f.position, Vector3(f.end.x, f.position.y + v, f.end.z), STEEL, 0.0, 0)
+				m.mark_box(f.position, Vector3(f.end.x, f.position.y + v, f.end.z), VoxMaterials.index_of("sheet_metal"))
 				# Bars every other voxel.
 				var along_x := f.size.x > f.size.z
 				var from := f.position.x if along_x else f.position.z
@@ -682,12 +685,15 @@ func _railing(m: VoxelModel, lo: Vector3, hi: Vector3, side: float, kind: int, p
 				while at < to:
 					if along_x:
 						m.fill_box(Vector3(at, f.position.y, f.position.z), Vector3(at + v * 0.5, top, f.end.z), STEEL, 0.0, 0)
+						m.mark_box(Vector3(at, f.position.y, f.position.z), Vector3(at + v * 0.5, top, f.end.z), VoxMaterials.index_of("sheet_metal"))
 					else:
 						m.fill_box(Vector3(f.position.x, f.position.y, at), Vector3(f.end.x, top, at + v * 0.5), STEEL, 0.0, 0)
+						m.mark_box(Vector3(f.position.x, f.position.y, at), Vector3(f.end.x, top, at + v * 0.5), VoxMaterials.index_of("sheet_metal"))
 					at += v * 2.0
 			1:
 				_glass_box(m, f.position, Vector3(f.end.x, top - v, f.end.z), RAIL_GLASS)
 				m.fill_box(Vector3(f.position.x, top - v, f.position.z), f.end, STEEL, 0.0, 0)
+				m.mark_box(Vector3(f.position.x, top - v, f.position.z), f.end, VoxMaterials.index_of("sheet_metal"))
 			_:
 				m.fill_box(f.position, f.end, panel, 0.04, 0)
 
@@ -699,11 +705,14 @@ func _elevators(m: VoxelModel, plan: Dictionary, v: float, seed: int) -> void:
 	for box: AABB in plan["elevators"]:
 		var top := box.end.y
 		m.fill_box(box.position, Vector3(box.end.x, top, box.end.z), CLADDING, 0.05, seed)
+		m.mark_box(box.position, Vector3(box.end.x, top, box.end.z), VoxMaterials.index_of("sheet_metal"))
 		var cx := box.get_center().x
 		_glass_box(m, Vector3(cx - 0.4, ground + 0.4, box.end.z - v), Vector3(cx + 0.4, top - 0.4, box.end.z + v * 0.5), RAIL_GLASS)
 		m.carve_box(Vector3(cx - 0.5, ground, box.end.z - v * 2.0), Vector3(cx + 0.5, ground + 2.1, box.end.z + v))
 		m.fill_box(Vector3(cx - 0.5, ground, box.end.z - v * 2.0), Vector3(cx + 0.5, ground + 2.1, box.end.z - v), STEEL, 0.0, 0)
+		m.mark_box(Vector3(cx - 0.5, ground, box.end.z - v * 2.0), Vector3(cx + 0.5, ground + 2.1, box.end.z - v), VoxMaterials.index_of("sheet_metal"))
 		m.fill_box(Vector3(box.position.x - v, top, box.position.z - v), Vector3(box.end.x + v, top + v, box.end.z + v), STEEL, 0.0, 0)
+		m.mark_box(Vector3(box.position.x - v, top, box.position.z - v), Vector3(box.end.x + v, top + v, box.end.z + v), VoxMaterials.index_of("sheet_metal"))
 		# Steps down to the courtyard from the raised ground floor.
 		var steps := int(ceilf(ground / STREET_STEP))
 		for k in range(1, steps + 1):
@@ -797,6 +806,7 @@ func _gable_roof(m: VoxelModel, p: Dictionary, plan: Dictionary, wall: Color, ti
 			# Flush with the tiles: a metal frame round the glass.
 			for s in skylights:
 				m.fill_box(Vector3(s.x - v, top - v, z), Vector3(s.y + v, top, z + v), STEEL, 0.0, 0)
+				m.mark_box(Vector3(s.x - v, top - v, z), Vector3(s.y + v, top, z + v), VoxMaterials.index_of("sheet_metal"))
 				_glass_box(m, Vector3(s.x, top - v, z), Vector3(s.y, top, z + v), GLASS)
 		z += v
 		row += 1
@@ -821,7 +831,9 @@ func _flat_roof(m: VoxelModel, plan: Dictionary, wall: Color, v: float, seed: in
 	m.carve_box(Vector3(-x + t, eaves, -z + t), Vector3(x - t, eaves + PARAPET + v, z - t))
 	m.fill_box(Vector3(-x + t, eaves - v, -z + t), Vector3(x - t, eaves, z - t), ROOF_COLOURS[2], 0.05, seed)
 	m.fill_box(Vector3(-x - v, eaves + PARAPET, -z - v), Vector3(x + v, eaves + PARAPET + v, z + v), STEEL.lightened(0.3), 0.0, 0)
+	m.mark_box(Vector3(-x - v, eaves + PARAPET, -z - v), Vector3(x + v, eaves + PARAPET + v, z + v), VoxMaterials.index_of("sheet_metal"))
 	m.carve_box(Vector3(-x + t, eaves + PARAPET, -z + t), Vector3(x - t, eaves + PARAPET + v * 2.0, z - t))
 	for bay: Vector2 in plan["bays"]:
 		var cx := (bay.x + bay.y) / 2.0
 		m.fill_box(Vector3(cx - 0.3, eaves, -0.3), Vector3(cx + 0.3, eaves + 0.9, 0.3), STEEL.lightened(0.2), 0.04, seed)
+		m.mark_box(Vector3(cx - 0.3, eaves, -0.3), Vector3(cx + 0.3, eaves + 0.9, 0.3), VoxMaterials.index_of("sheet_metal"))

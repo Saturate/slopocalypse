@@ -175,3 +175,32 @@ func test_after_many_blasts_whatever_is_drawn_solid_is_solid_and_nothing_else() 
 	var volume := func(boxes: Array) -> float:
 		return boxes.reduce(func(sum: float, box: AABB) -> float: return sum + box.get_volume(), 0.0)
 	assert_float(volume.call(building.get(&"_boxes"))).is_equal_approx(volume.call(building.model.collision_boxes(skip)), 0.001)
+
+
+func _with_pieces(building: CityBuilding) -> BrokenPieces:
+	var pieces: BrokenPieces = auto_free(BrokenPieces.new())
+	add_child(pieces)
+	var camera: Camera3D = auto_free(Camera3D.new())
+	add_child(camera)
+	camera.global_position = building.global_position
+	camera.make_current()
+	building.pieces = pieces
+	return pieces
+
+
+func test_a_blast_throws_out_what_the_wall_was_made_of() -> void:
+	var pieces := _with_pieces(_site.buildings[0])
+	_blast(_wall(1.6).origin)
+	assert_int(pieces.count()).is_greater(20)
+
+
+func test_damage_from_before_you_came_throws_nothing_out() -> void:
+	var blast: Dictionary = (Data.load_json("res://modules/city/data/city.json") as Dictionary)["blast"]
+	var cut := _site.blast_cuts(_wall(1.6).origin, 3.0, blast, RandomNumberGenerator.new())[0]
+	var late := _new_site()
+	var early: PackedByteArray = cut["edits"]
+	late.cut("b0", early)
+	_put_up_first(late)
+	var pieces := _with_pieces(late.buildings[0])
+	late.cut("b0", early)
+	assert_int(pieces.count()).is_equal(0)

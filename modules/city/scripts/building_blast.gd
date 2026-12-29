@@ -75,5 +75,6 @@ static func _windows(building: CityBuilding, at: Vector3, torn: float, radius: f
 		var around := box.grow(FRAME_ROUND)
 		if box.get_center().distance_to(at) < torn and AABB(at, Vector3.ZERO).grow(torn + ADRIFT_MARGIN).encloses(around):
 			cells = building.model.cells_in_box(around.position, around.end)
-			out.append_array(VoxelModel.edit_cut_material(cells[0], cells[1], frame))
+			if building.model.count_material(around.position, around.end, frame) > 0:
+				out.append_array(VoxelModel.edit_cut_material(cells[0], cells[1], frame))
 	return out

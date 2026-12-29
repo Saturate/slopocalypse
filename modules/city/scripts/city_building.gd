@@ -13,11 +13,10 @@ extends Node3D
 ##
 ## The street side (front doors) faces -Z.
 
-## Debris bursts a cut throws at most, and the spots looked at for them.
-const DEBRIS_BURSTS := 6
-const DEBRIS_TRIES := 40
-## A cut wider than this, metres, is old damage being caught up on, not a blast to watch.
-const MOST_THROWN_FROM := 20.0
+## Pieces come from this far out, of the box a cut is made in: its corners are rarely torn.
+const TORN_SHARE := 0.33
+## Places looked at for each piece a blast may throw: most of a house is air.
+const TRIES_PER_PIECE := 6
 ## Bodies looked at round a cut for some that need waking.
 const MOST_WOKEN := 128
 
@@ -34,6 +33,8 @@ var _boxes: Array[AABB] = []
 var _skip := PackedInt32Array()
 ## Every cut so far, for who joins later.
 var _edits := PackedByteArray()
+## Client: where what a blast tears out goes; whoever puts the building up sets it.
+var pieces: BrokenPieces
 var _mesh: VoxelChunkedMesh
 ## VoxApartment.windows, worked out on first use.
 var _windows: Array[Dictionary] = []
@@ -106,38 +107,53 @@ func bounds() -> AABB:
 
 
 ## Cuts `bytes` (VoxelModel edits) out, `around` (own space) holding all they touch
-## that has collision. False when they can't be read.
-func apply_edits(bytes: PackedByteArray, around: AABB) -> bool:
+## that has collision. False when they can't be read. `long_ago`: damage being caught up on,
+## which throws nothing out.
+func apply_edits(bytes: PackedByteArray, around: AABB, long_ago := false) -> bool:
 	var t := Prof.start()
-	var chunks: Array[Dictionary] = _torn_out(around) if _mesh != null else ([] as Array[Dictionary])
+	var chunks: Array[Dictionary] = _about_to_go(around) if pieces != null and not long_ago else ([] as Array[Dictionary])
 	var good := model.apply_edits(bytes)
 	if good:
 		_edits.append_array(bytes)
 		_recut_collision(around)
 		if _mesh != null:
-			# All at once took 40 ms, in the frame of the blast.
-			_mesh.refresh_gradually()
+			_mesh.redraw_soon()
 			_put_out_broken_windows()
-			for chunk in chunks:
-				if model.colour_at(chunk["at"]).a <= 0.0:
-					VoxelDebris.burst(self, global_transform * (chunk["at"] as Vector3), global_basis * (chunk["out"] as Vector3), chunk["colour"], &"city_wall")
+		if pieces != null:
+			pieces.disturb(global_transform * around.get_center(), around.size.x / 2.0)
+			_throw_out(chunks, around)
 	Prof.stop(&"city/building_cut", t)
 	return good
 
 
-## Client: some of what stands within `around`, to throw out if the cut takes it. None for a
-## whole building's worth of old cuts.
-func _torn_out(around: AABB) -> Array[Dictionary]:
+## Client: some of what stands within `around`, to throw out if the cut takes it.
+func _about_to_go(around: AABB) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	if around.size.x > MOST_THROWN_FROM:
+	if not pieces.in_view(global_transform * around.get_center()):
 		return out
-	for i in DEBRIS_TRIES:
+	var most := int(BrokenPieces.config()["per_blast"])
+	for i in most * TRIES_PER_PIECE:
+		if out.size() >= most:
+			break
 		var way := Vector3(randfn(0.0, 1.0), randfn(0.0, 1.0), randfn(0.0, 1.0)).normalized()
-		var at := around.get_center() + way * randf() * around.size.x / 4.0
+		var at := around.get_center() + way * sqrt(randf()) * around.size.x * TORN_SHARE
 		var colour := model.colour_at(at)
-		if colour.a > 0.0 and out.size() < DEBRIS_BURSTS:
-			out.append({"at": at, "colour": colour, "out": (way + Vector3.UP * 0.5).normalized()})
+		if colour.a > 0.0:
+			out.append({"at": at, "colour": colour, "material": model.material_at(at)})
 	return out
+
+
+## Those of `chunks` the cut took, flying out of the hole: most of them to the side the
+## building is open to, since a blast on a wall throws it off the wall.
+func _throw_out(chunks: Array[Dictionary], around: AABB) -> void:
+	var middle := around.get_center()
+	var outside := Vector3(0.0, 0.0, signf(middle.z))
+	for chunk in chunks:
+		var at: Vector3 = chunk["at"]
+		if model.colour_at(at).a > 0.0:
+			continue
+		var way := (at - middle).normalized() * 0.6 + outside * 0.8 + Vector3.UP * 0.35
+		pieces.throw(str(VoxMaterials.at(int(chunk["material"]))["name"]), global_transform * at, global_basis * way, chunk["colour"])
 
 
 func edits() -> PackedByteArray:
