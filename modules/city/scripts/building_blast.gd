@@ -4,39 +4,61 @@ extends RefCounted
 ## there, walls, floors and furniture alike, and the windows further round it. Worked out by the
 ## server alone, as integer edits every instance applies.
 
-const REQUIRED := {"hole_share": TYPE_FLOAT, "bites": TYPE_FLOAT, "bite_share": TYPE_FLOAT, "glass_share": TYPE_FLOAT}
+const REQUIRED := {"hole_share": TYPE_FLOAT, "bites": TYPE_FLOAT, "bite_share": TYPE_FLOAT, "glass_share": TYPE_FLOAT, "soot_share": TYPE_FLOAT}
+## How much further than its radius a torn edge can go (`Edit::Tear`).
+const TEAR_OVER := 1.2
+## Round a hole, metres looked through for pieces it left hanging.
+const ADRIFT_MARGIN := 1.5
+## How far a window's frame and sill reach past its opening, metres.
+const FRAME_ROUND := 0.35
 
 
 ## How far from a blast of `radius` anything can break, metres.
 static func reach(radius: float, config: Dictionary) -> float:
 	var hole := float(config["hole_share"])
-	return radius * maxf(hole * (1.0 + float(config["bite_share"])), float(config["glass_share"]))
+	return maxf(_torn(radius * hole, config) + ADRIFT_MARGIN, radius * maxf(float(config["glass_share"]), float(config["soot_share"])))
 
 
-## The edits for a blast of `radius` at `at` (the building's own space): one sphere, and
-## `bites` smaller ones round its edge so it doesn't look drilled. Empty when it touches nothing.
+## The furthest a hole of radius `hole` can reach with its bites.
+static func _torn(hole: float, config: Dictionary) -> float:
+	return hole * maxf(TEAR_OVER, 1.0 + float(config["bite_share"]) * TEAR_OVER)
+
+
+## The edits for a blast of `radius` at `at` (the building's own space): one torn hole, and
+## `bites` smaller ones round its edge so it doesn't look drilled; the windows it reaches with
+## their frames, the panes further out, soot, and whatever is left hanging. Empty when it
+## touches nothing.
 static func edits(building: CityBuilding, at: Vector3, radius: float, config: Dictionary, rng: RandomNumberGenerator) -> PackedByteArray:
 	var hole := radius * float(config["hole_share"])
 	var bite := hole * float(config["bite_share"])
 	var out := PackedByteArray()
-	out.append_array(_sphere(building, at, hole))
+	out.append_array(_tear(building, at, hole, rng))
 	for i in int(config["bites"]):
 		var way := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
-		out.append_array(_sphere(building, at + way * hole, bite * rng.randf_range(0.6, 1.0)))
-	out.append_array(_panes(building, at, radius * float(config["glass_share"])))
+		out.append_array(_tear(building, at + way * hole, bite * rng.randf_range(0.6, 1.0), rng))
+	if out.is_empty():
+		return _windows(building, at, 0.0, radius * float(config["glass_share"]))
+	out.append_array(_windows(building, at, _torn(hole, config), radius * float(config["glass_share"])))
+	var model := building.model
+	var cells := radius * float(config["soot_share"]) / model.voxel_size()
+	out.append_array(VoxelModel.edit_scorch(model.cell_of(at), floori(cells * cells), rng.randi() % 256))
+	var most := Vector3.ONE * (_torn(hole, config) + ADRIFT_MARGIN)
+	out.append_array(VoxelModel.edit_cut_adrift(model.cell_of(at - most), model.cell_of(at + most)))
 	return out
 
 
-static func _sphere(building: CityBuilding, at: Vector3, radius: float) -> PackedByteArray:
+static func _tear(building: CityBuilding, at: Vector3, radius: float, rng: RandomNumberGenerator) -> PackedByteArray:
 	if not building.bounds().grow(radius).has_point(at):
 		return PackedByteArray()
 	var cells := radius / building.model.voxel_size()
-	return VoxelModel.edit_cut_sphere(building.model.cell_of(at), floori(cells * cells))
+	return VoxelModel.edit_tear(building.model.cell_of(at), floori(cells * cells), rng.randi() % 256)
 
 
-## Whole windows, never half a pane.
-static func _panes(building: CityBuilding, at: Vector3, radius: float) -> PackedByteArray:
+## Whole panes within `radius`, never half of one, and the whole frame too of a window with its
+## middle within `torn`.
+static func _windows(building: CityBuilding, at: Vector3, torn: float, radius: float) -> PackedByteArray:
 	var glass := VoxMaterials.index_of("window_glass")
+	var frame := VoxMaterials.index_of("painted_wood")
 	var out := PackedByteArray()
 	for window: Dictionary in building.windows():
 		var box := WindowLights.box_of(window)
@@ -45,4 +67,8 @@ static func _panes(building: CityBuilding, at: Vector3, radius: float) -> Packed
 		var cells := building.model.cells_in_box(box.position, box.end)
 		if building.model.count_material(box.position, box.end, glass) > 0:
 			out.append_array(VoxelModel.edit_cut_material(cells[0], cells[1], glass))
+		if box.get_center().distance_to(at) < torn:
+			var around := box.grow(FRAME_ROUND)
+			cells = building.model.cells_in_box(around.position, around.end)
+			out.append_array(VoxelModel.edit_cut_material(cells[0], cells[1], frame))
 	return out
