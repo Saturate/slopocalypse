@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, LazyLock, Mutex, OnceLock};
-use std::thread;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::thread::{self, JoinHandle};
 
 /// A mesh in Godot's layout, made without calling into Godot.
 #[derive(Default)]
@@ -62,7 +62,12 @@ enum Slot {
 
 static SLOTS: LazyLock<Mutex<HashMap<i64, Slot>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static NEXT_ID: AtomicI64 = AtomicI64::new(1);
-static QUEUE: OnceLock<Mutex<Sender<(i64, Work)>>> = OnceLock::new();
+static POOL: Mutex<Option<Pool>> = Mutex::new(None);
+
+struct Pool {
+    queue: Sender<(i64, Work)>,
+    threads: Vec<JoinHandle<()>>,
+}
 
 fn slots() -> std::sync::MutexGuard<'static, HashMap<i64, Slot>> {
     // A mesher that panicked holding the lock leaves plain data behind: still usable.
@@ -72,24 +77,37 @@ fn slots() -> std::sync::MutexGuard<'static, HashMap<i64, Slot>> {
 /// The mesher threads, started on first use. Godot's worker pool already keeps every core
 /// busy with ground and scenery sampling, so meshing gets a few threads of its own, at most
 /// half the cores: enough to keep up with a car (a tile is a few milliseconds at most).
-fn queue() -> &'static Mutex<Sender<(i64, Work)>> {
-    QUEUE.get_or_init(|| {
-        let (send, receive) = channel::<(i64, Work)>();
-        let receive = Arc::new(Mutex::new(receive));
-        let count = thread::available_parallelism()
-            .map_or(2, |n| n.get() / 2)
-            .clamp(1, 4);
-        for k in 0..count {
-            let receive = Arc::clone(&receive);
-            let spawned = thread::Builder::new()
-                .name(format!("voxel mesher {k}"))
-                .spawn(move || mesher(&receive));
-            if spawned.is_err() {
-                godot_error!("voxkit: could not start a mesher thread");
-            }
+fn start_pool() -> Pool {
+    let (queue, receive) = channel::<(i64, Work)>();
+    let receive = Arc::new(Mutex::new(receive));
+    let count = thread::available_parallelism()
+        .map_or(2, |n| n.get() / 2)
+        .clamp(1, 4);
+    let mut threads = Vec::new();
+    for k in 0..count {
+        let receive = Arc::clone(&receive);
+        let spawned = thread::Builder::new()
+            .name(format!("voxel mesher {k}"))
+            .spawn(move || mesher(&receive));
+        match spawned {
+            Ok(thread) => threads.push(thread),
+            Err(_) => godot_error!("voxkit: could not start a mesher thread"),
         }
-        Mutex::new(send)
-    })
+    }
+    Pool { queue, threads }
+}
+
+/// Forgets every job and waits for the threads to end: they run this library's code, so none
+/// may be left when Godot unloads it.
+pub fn stop() {
+    let pool = POOL.lock().unwrap_or_else(|e| e.into_inner()).take();
+    slots().clear();
+    if let Some(Pool { queue, threads }) = pool {
+        drop(queue);
+        for thread in threads {
+            let _ = thread.join();
+        }
+    }
 }
 
 fn mesher(receive: &Mutex<Receiver<(i64, Work)>>) {
@@ -116,9 +134,11 @@ fn mesher(receive: &Mutex<Receiver<(i64, Work)>>) {
 pub fn start(work: impl FnOnce() -> Buffers + Send + 'static) -> i64 {
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     slots().insert(id, Slot::Waiting);
-    let sent = queue()
+    let sent = POOL
         .lock()
         .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(start_pool)
+        .queue
         .send((id, Box::new(work)));
     if sent.is_err() {
         slots().remove(&id);

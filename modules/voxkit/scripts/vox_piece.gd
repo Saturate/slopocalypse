@@ -14,8 +14,8 @@ var params: Dictionary = {}
 var model: VoxelModel
 ## For pieces put up many times alike (pylons, poles): drawn with one mesh per generator,
 ## parameters and detail step, kept until `clear_shared`, and no model kept. The meshes are
-## made on voxkit's mesher threads, from models built here at most one a frame, each piece's coarsest step first; until a step's mesh is ready the piece
-## draws nothing at that distance.
+## made on voxkit's mesher threads, from models built here at most one a frame, each piece's
+## coarsest step first; until a step's mesh is ready the piece draws nothing at that distance.
 var shared := false
 ## A shared piece's detail steps, [[until (metres from the camera), voxel size], ...], each
 ## drawn from where the one before ends and fading into the next over `lod_fade` metres;
@@ -26,7 +26,7 @@ var lod_fade := 0.0
 ## Shared meshes by generator, parameters and voxel size: {generator, params, job (while it
 ## is meshed), mesh (once built)}.
 static var _shared: Dictionary[String, Dictionary] = {}
-## The frame a shared mesh was last built in.
+## The frame a shared mesh's model was last built in.
 static var _built_frame := -1
 ## This piece's steps still waiting for their mesh: {key, params, name, begin, until}.
 var _waiting: Array[Dictionary] = []

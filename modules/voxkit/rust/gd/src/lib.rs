@@ -5,6 +5,7 @@
 // binding crates allow unsafe at crate level. Pure crates keep it denied; keep logic there.
 #![allow(unsafe_code)]
 
+use godot::init::InitStage;
 use godot::prelude::*;
 use meshers::Buffers;
 use std::sync::RwLock;
@@ -22,7 +23,13 @@ fn shading() -> Option<[f32; 4]> {
 struct VoxkitExtension;
 
 #[gdextension]
-unsafe impl ExtensionLibrary for VoxkitExtension {}
+unsafe impl ExtensionLibrary for VoxkitExtension {
+    fn on_stage_deinit(stage: InitStage) {
+        if stage == InitStage::Scene {
+            meshers::stop();
+        }
+    }
+}
 
 /// GDScript: `var m := VoxelModel.new(); m.setup(Vector3(2, 10, 2), 0.1)`, then fills, then
 /// `mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m.mesh_arrays())`.
