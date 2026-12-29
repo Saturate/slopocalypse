@@ -5,7 +5,9 @@ extends Node3D
 ## from the square's `GrassMap`, so a square costs one small texture to put in, however thick
 ## its grass. Maps are made on worker threads, nearest first.
 
-const REQUIRED := {"clumps_per_m2": TYPE_FLOAT, "near": TYPE_FLOAT, "distance": TYPE_FLOAT, "far_share": TYPE_FLOAT}
+const REQUIRED := {"clumps_per_m2": TYPE_FLOAT, "near": TYPE_FLOAT, "distance": TYPE_FLOAT, "far_share": TYPE_FLOAT, "light_share": TYPE_FLOAT}
+## The player's setting: off draws `light_share` of the clumps, each wider.
+const THICK := "thick_grass"
 const SHADER := "res://modules/world/shaders/grass.gdshader"
 ## The first level is the whole planting in blades that bend; the rest are straight blades,
 ## each level with this share of the clumps of the one before.
@@ -65,7 +67,27 @@ static func create(cfg: Dictionary, shape: GroundShape, biomes: GroundBiomes, se
 	return out
 
 
+func _ready() -> void:
+	_set_thick(bool(Settings.value(THICK)))
+	EventBus.subscribe(&"settings.changed", _on_setting)
+
+
+func _on_setting(p: Dictionary) -> void:
+	if p["key"] == THICK:
+		_set_thick(bool(p["value"]))
+
+
+## The clumps of every level lie in the shader's thinning order, so the first of them are the
+## ones it would keep: the rest need not be drawn at all.
+func _set_thick(thick: bool) -> void:
+	var share := 1.0 if thick else clampf(float(_cfg["light_share"]), 0.01, 1.0)
+	_material.set_shader_parameter(&"planted", share)
+	for mm in _levels:
+		mm.visible_instance_count = ceili(mm.instance_count * share)
+
+
 func _exit_tree() -> void:
+	EventBus.unsubscribe(&"settings.changed", _on_setting)
 	for cell: Vector2i in _jobs:
 		WorkerThreadPool.wait_for_task_completion(int(_jobs[cell]["task"]))
 	_jobs.clear()

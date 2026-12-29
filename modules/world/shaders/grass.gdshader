@@ -13,6 +13,8 @@ const float SIDE = 33.0;
 uniform float near = 14.0;
 uniform float reach = 56.0;
 uniform float far_share = 0.12;
+// Share of the planting drawn at all (the player's "Thick grass" setting).
+uniform float planted = 1.0;
 uniform float short_grass = 0.12;
 uniform float tall_grass = 0.7;
 // Half a blade's width, metres.
@@ -42,9 +44,9 @@ const float BLAST_SPEED = 45.0;
 varying vec3 colour;
 varying float shade;
 
-// GrassField.share_at.
+// GrassField.share_at, of what is planted.
 float thickness(float away) {
-	return mix(1.0, far_share, smoothstep(near, reach * 0.5, away));
+	return planted * mix(1.0, far_share, smoothstep(near, reach * 0.5, away));
 }
 
 float gust_at(vec2 at) {
