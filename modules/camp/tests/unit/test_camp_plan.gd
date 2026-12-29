@@ -88,3 +88,17 @@ func test_the_yards_are_on_the_pad_and_clear_of_the_hut() -> void:
 		var lane: Rect2 = yards[0]["rect"]
 		var edge := camp.point(Vector2(0.0, camp.pad.size.x / 2.0))
 		assert_bool(lane.grow(0.01).has_point(Vector2(edge.x, edge.z))).is_true()
+
+
+func test_no_grass_comes_up_through_the_hut() -> void:
+	for way in WAYS:
+		var camp := _camp(way)
+		var bare := CampPlan.bare(camp)
+		assert_bool(bare["bare"]).is_true()
+		var hut := camp.spot("hut")
+		var from: Vector2 = bare["from"]
+		var to: Vector2 = bare["to"]
+		assert_float(from.distance_to(to)).is_equal_approx(camp.hut_size.y - CampPlan.WALL * 2.0, 0.001)
+		assert_float(float(bare["width"])).is_equal_approx(camp.hut_size.x - CampPlan.WALL * 2.0, 0.001)
+		var mid := (from + to) / 2.0
+		assert_float(mid.distance_to(Vector2(hut.origin.x, hut.origin.z))).is_less(0.001)

@@ -191,7 +191,8 @@ func test_a_sites_yard_joins_its_track_to_its_buildings_without_running_under_th
 		var mine: Array[Rect2] = []
 		for y: Dictionary in yards:
 			if int(y["site"]) == i:
-				mine.append(y["rect"])
+				if not bool(y["bare"]):
+					mine.append(y["rect"])
 				assert_bool((sites[i]["footprint"] as Rect2).grow(0.01).encloses(y["rect"])).override_failure_message("%s %d: a yard leaves the pad" % [kind, i]).is_true()
 		# Two yards over each other would flicker.
 		for a in mine.size():

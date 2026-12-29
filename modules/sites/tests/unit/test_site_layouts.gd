@@ -93,3 +93,22 @@ func test_lamps_and_crates_of_the_wrong_shape_are_reported() -> void:
 	warehouse["lamps"]["colour"] = [1.0]
 	warehouse["crates"]["look"] = "blue"
 	assert_int(SiteLayout.check(cfg).size()).is_equal(3)
+
+
+## Grass grows half a metre short of a bare rectangle (GrassMap.YARD_GAP), so one that stops
+## within that of the walls keeps the floor clear.
+func test_no_grass_comes_up_through_a_shed() -> void:
+	var kinds: Dictionary = (Data.load_json(SiteLayout.CONFIG) as Dictionary)["kinds"]
+	var sheds := 0
+	for kind: String in kinds:
+		var layout: Dictionary = kinds[kind]
+		for piece: Dictionary in layout["pieces"]:
+			if piece["generator"] != "VoxShed":
+				continue
+			sheds += 1
+			var at := Vector2(float(piece["at"][0]), float(piece["at"][2]))
+			var size := Vector2(float(piece["params"]["width"]), float(piece["params"]["depth"]))
+			var covered := (layout.get("bare", []) as Array).any(func(r: Array) -> bool:
+				return Rect2(float(r[0]), float(r[1]), float(r[2]) - float(r[0]), float(r[3]) - float(r[1])).grow(0.5).encloses(Rect2(at - size / 2.0, size)))
+			assert_bool(covered).override_failure_message("grass in a shed at the %s" % kind).is_true()
+	assert_int(sheds).is_greater(0)
