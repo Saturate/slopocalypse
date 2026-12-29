@@ -119,6 +119,17 @@ func test_the_head_shape_follows_the_drawn_head() -> void:
 		await get_tree().process_frame
 
 
+func test_the_head_shape_follows_someone_shorter_or_taller() -> void:
+	for tall: float in [0.94, 1.02]:
+		for crouch: bool in [false, true]:
+			var guard := await _guard(crouch, 0, 0.0, false, 60)
+			guard.body_scale = tall
+			var both := await _drawn_and_server(guard)
+			assert_float(both[1].distance_to(both[0])).override_failure_message("%.2f tall: head box at %s, drawn head at %s" % [tall, both[1], both[0]]).is_less(FOLLOW)
+			guard.queue_free()
+			await get_tree().process_frame
+
+
 func test_a_shot_at_the_drawn_head_is_a_headshot_standing_crouched_and_leaning() -> void:
 	for pose: Array in [[false, 0], [true, 0], [false, -1], [false, 1]]:
 		var guard := await _guard(pose[0], pose[1])

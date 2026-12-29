@@ -60,7 +60,8 @@ static func transform_of(body: Node3D) -> Transform3D:
 	var roll := Basis(Vector3.BACK, -lean * deg_to_rad(_lean_degrees))
 	pivot = centre + Vector3.DOWN * float(_cfg["lean_radius"])
 	centre = pivot + roll * (centre - pivot)
-	return body.global_transform * Transform3D(roll * tip, centre)
+	var tall := controller.body_scale if controller != null else 1.0
+	return body.global_transform * Transform3D(roll * tip, centre).scaled(Vector3.ONE * tall)
 
 
 ## The head box's full size (ragdoll.json's head), metres.
