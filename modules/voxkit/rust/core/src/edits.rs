@@ -278,49 +278,67 @@ impl Grid {
     /// The cells within `range` (`lo`, `hi` per axis) not joined face to face, inside it, to
     /// anything beyond it or to the grid's floor.
     fn adrift(&self, range: [(usize, usize); 3]) -> Vec<[usize; 3]> {
-        let n = range.map(|(l, h)| h - l);
-        let at = |p: [usize; 3]| (p[1] * n[2] + p[2]) * n[0] + p[0];
-        let filled = |p: [i64; 3]| self.get(p[0], p[1], p[2]) != EMPTY;
-        let mut held = vec![false; n[0] * n[1] * n[2]];
+        const LOOSE: u8 = 1;
+        let [(x0, x1), (y0, y1), (z0, z1)] = range;
+        let n = [x1 - x0, y1 - y0, z1 - z0];
+        if n.contains(&0) {
+            return Vec::new();
+        }
+        let strides = [1, n[0] * n[2], n[0]];
+        let place = |i: usize| [i % n[0], i / strides[1], i / n[0] % n[2]];
+        // A byte a cell, taken a row at a time: loose until something is found to hold it.
+        let mut left: Vec<u8> = Vec::with_capacity(n[0] * n[1] * n[2]);
+        for y in y0..y1 {
+            for z in z0..z1 {
+                let row = self.index(x0, y, z);
+                left.extend(
+                    self.cells[row..row + n[0]]
+                        .iter()
+                        .map(|&c| u8::from(c != EMPTY)),
+                );
+            }
+        }
         let mut stack = Vec::new();
-        let cells = || {
-            (0..n[1])
-                .flat_map(move |y| (0..n[2]).flat_map(move |z| (0..n[0]).map(move |x| [x, y, z])))
-        };
-        let world = |p: [usize; 3]| [0, 1, 2].map(|a| (p[a] + range[a].0) as i64);
-        for p in cells() {
-            let w = world(p);
-            if !filled(w) {
-                continue;
-            }
-            let anchored = w[1] == 0
-                || NEIGHBOURS.iter().any(|d| {
-                    let q = [w[0] + d[0], w[1] + d[1], w[2] + d[2]];
-                    let outside =
-                        (0..3).any(|a| q[a] < range[a].0 as i64 || q[a] >= range[a].1 as i64);
-                    outside && filled(q)
-                });
-            if anchored {
-                held[at(p)] = true;
-                stack.push(p);
-            }
-        }
-        while let Some(p) = stack.pop() {
-            for d in NEIGHBOURS {
-                let q = [0, 1, 2].map(|a| p[a] as i64 + d[a]);
-                if (0..3).any(|a| q[a] < 0 || q[a] >= n[a] as i64) {
-                    continue;
-                }
-                let q = q.map(|v| v as usize);
-                if !held[at(q)] && filled(world(q)) {
-                    held[at(q)] = true;
-                    stack.push(q);
+        for axis in 0..3 {
+            let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+            for (side, out) in [(0, -1i64), (n[axis] - 1, 1)] {
+                for a in 0..n[u] {
+                    for b in 0..n[v] {
+                        let mut p = [0; 3];
+                        (p[axis], p[u], p[v]) = (side, a, b);
+                        let i = p[0] + p[1] * strides[1] + p[2] * strides[2];
+                        let mut q = [x0 + p[0], y0 + p[1], z0 + p[2]].map(|c| c as i64);
+                        let floor = axis == 1 && out < 0 && q[1] == 0;
+                        q[axis] += out;
+                        if left[i] == LOOSE && (floor || self.get(q[0], q[1], q[2]) != EMPTY) {
+                            left[i] = 0;
+                            stack.push(i);
+                        }
+                    }
                 }
             }
         }
-        cells()
-            .filter(|&p| !held[at(p)] && filled(world(p)))
-            .map(|p| world(p).map(|v| v as usize))
+        while let Some(i) = stack.pop() {
+            let p = place(i);
+            for a in 0..3 {
+                for j in [
+                    (p[a] > 0).then(|| i - strides[a]),
+                    (p[a] + 1 < n[a]).then(|| i + strides[a]),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    if left[j] == LOOSE {
+                        left[j] = 0;
+                        stack.push(j);
+                    }
+                }
+            }
+        }
+        (0..left.len())
+            .filter(|&i| left[i] == LOOSE)
+            .map(place)
+            .map(|p| [x0 + p[0], y0 + p[1], z0 + p[2]])
             .collect()
     }
 

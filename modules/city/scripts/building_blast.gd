@@ -8,15 +8,20 @@ const REQUIRED := {"hole_share": TYPE_FLOAT, "bites": TYPE_FLOAT, "bite_share": 
 ## How much further than its radius a torn edge can go (`Edit::Tear`).
 const TEAR_OVER := 1.2
 ## Round a hole, metres looked through for pieces it left hanging.
-const ADRIFT_MARGIN := 1.5
+const ADRIFT_MARGIN := 0.75
 ## How far a window's frame and sill reach past its opening, metres.
 const FRAME_ROUND := 0.35
 
 
 ## How far from a blast of `radius` anything can break, metres.
 static func reach(radius: float, config: Dictionary) -> float:
-	var hole := float(config["hole_share"])
-	return maxf(_torn(radius * hole, config) + ADRIFT_MARGIN, radius * maxf(float(config["glass_share"]), float(config["soot_share"])))
+	return maxf(solid_reach(radius, config), radius * maxf(float(config["glass_share"]), float(config["soot_share"])))
+
+
+## How far from a blast of `radius` it can take out anything that is in the way of a body:
+## glass isn't, so the panes further out don't count.
+static func solid_reach(radius: float, config: Dictionary) -> float:
+	return _torn(radius * float(config["hole_share"]), config) + ADRIFT_MARGIN
 
 
 ## The furthest a hole of radius `hole` can reach with its bites.
@@ -54,8 +59,8 @@ static func _tear(building: CityBuilding, at: Vector3, radius: float, rng: Rando
 	return VoxelModel.edit_tear(building.model.cell_of(at), floori(cells * cells), rng.randi() % 256)
 
 
-## Whole panes within `radius`, never half of one, and the whole frame too of a window with its
-## middle within `torn`.
+## Whole panes within `radius`, never half of one, and the whole frame too of a window
+## with its middle within `torn`, unless that reaches past where collision is made again.
 static func _windows(building: CityBuilding, at: Vector3, torn: float, radius: float) -> PackedByteArray:
 	var glass := VoxMaterials.index_of("window_glass")
 	var frame := VoxMaterials.index_of("painted_wood")
@@ -67,8 +72,8 @@ static func _windows(building: CityBuilding, at: Vector3, torn: float, radius: f
 		var cells := building.model.cells_in_box(box.position, box.end)
 		if building.model.count_material(box.position, box.end, glass) > 0:
 			out.append_array(VoxelModel.edit_cut_material(cells[0], cells[1], glass))
-		if box.get_center().distance_to(at) < torn:
-			var around := box.grow(FRAME_ROUND)
+		var around := box.grow(FRAME_ROUND)
+		if box.get_center().distance_to(at) < torn and AABB(at, Vector3.ZERO).grow(torn + ADRIFT_MARGIN).encloses(around):
 			cells = building.model.cells_in_box(around.position, around.end)
 			out.append_array(VoxelModel.edit_cut_material(cells[0], cells[1], frame))
 	return out

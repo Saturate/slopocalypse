@@ -105,8 +105,8 @@ func bounds() -> AABB:
 	return AABB(Vector3(-size.x / 2.0, 0.0, -size.z / 2.0), size)
 
 
-## Cuts `bytes` (VoxelModel edits) out, `around` (own space) holding all they touch. False
-## when they can't be read.
+## Cuts `bytes` (VoxelModel edits) out, `around` (own space) holding all they touch
+## that has collision. False when they can't be read.
 func apply_edits(bytes: PackedByteArray, around: AABB) -> bool:
 	var t := Prof.start()
 	var chunks: Array[Dictionary] = _torn_out(around) if _mesh != null else ([] as Array[Dictionary])

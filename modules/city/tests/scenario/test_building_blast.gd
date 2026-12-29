@@ -162,3 +162,16 @@ func _brightness(building: CityBuilding, at: Vector3, out: float) -> float:
 			sum += colour.get_luminance()
 			found += 1
 	return sum / maxf(found, 1.0)
+
+
+func test_after_many_blasts_whatever_is_drawn_solid_is_solid_and_nothing_else() -> void:
+	var building := _site.buildings[0]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for i in 12:
+		var local := Vector3(rng.randf_range(-0.45, 0.45) * building.bounds().size.x, rng.randf_range(0.5, 9.0), -float(building.plan()["depth"]) / 2.0)
+		_blast(building.global_transform * local)
+	var skip := PackedInt32Array([VoxMaterials.index_of("window_glass"), VoxMaterials.index_of("furniture")])
+	var volume := func(boxes: Array) -> float:
+		return boxes.reduce(func(sum: float, box: AABB) -> float: return sum + box.get_volume(), 0.0)
+	assert_float(volume.call(building.get(&"_boxes"))).is_equal_approx(volume.call(building.model.collision_boxes(skip)), 0.001)
