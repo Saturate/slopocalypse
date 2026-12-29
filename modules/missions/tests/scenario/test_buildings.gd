@@ -419,6 +419,16 @@ func _brick_spot(b: MissionBuilding) -> Array:
 	return []
 
 
+func test_a_blast_throws_debris_in_the_colour_of_the_wall_it_hit() -> void:
+	var b := _building("brick")
+	var spot := _brick_spot(b)
+	var inward: Vector3 = spot[1]
+	var colour := b.debris_colour_at(spot[0], -inward)
+	assert_float(colour.a).is_greater(0.0)
+	assert_float(colour.r).is_greater(colour.b)
+	assert_float(b.debris_colour_at((spot[0] as Vector3) - inward * 5.0, -inward).a).is_equal(0.0)
+
+
 func test_four_rifle_rounds_knock_out_one_brick_and_leave_the_mortar() -> void:
 	var b := _building("brick")
 	var spot := _brick_spot(b)

@@ -43,6 +43,7 @@ const SAND := Color(0.78, 0.71, 0.52)
 const ROCK := Color(0.44, 0.48, 0.54)
 const SOIL := Color(0.42, 0.31, 0.2)
 const DIRT := Color(0.38, 0.28, 0.18)
+const ASPHALT_CHIPS := Color(0.2, 0.2, 0.21)
 
 ## A hole was dug (after clamping), so grass over it can go.
 signal dug(center: Vector3, radius: float)
@@ -1224,6 +1225,11 @@ func lanes_in(key: Vector2i) -> PackedFloat32Array:
 func ground_colour(x: float, z: float) -> Color:
 	var key := _tile_of(Vector3(x, 0.0, z))
 	return _colour_at(x, z, _pads_in.get(key, []), _digs_in.get(key, []))
+
+
+## What a blast at `point` throws up: bits of the road, or the earth under the grass.
+func debris_colour_at(point: Vector3, _normal: Vector3) -> Color:
+	return ASPHALT_CHIPS if near_road(point, 0.0, 0.0) else DIRT
 
 
 ## The colour at x/z, dug earth where `pads` and `digs` (the tile's) lower the ground. Pure
