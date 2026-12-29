@@ -218,6 +218,9 @@ func _process_tick(_delta: float) -> void:
 func update_around(points: Array[Vector3], budget: float, threaded := false) -> void:
 	var reach: float = _cfg["load_distance"] if _visual else _cfg["collision_distance"]
 	var wanted: Dictionary[int, bool] = {}
+	# (distance, chunk): worked out once each and sorted as plain numbers. A sort that asked for
+	# the distances as it went took 25 ms and more while worker threads were busy with plans.
+	var order: Array[Vector2] = []
 	var cols := _cols()
 	var rows := _rows()
 	var origin := _heights.extent().position
@@ -227,17 +230,19 @@ func update_around(points: Array[Vector3], budget: float, threaded := false) -> 
 		for row in range(maxi(from.y, 0), mini(to.y, rows - 1) + 1):
 			for col in range(maxi(from.x, 0), mini(to.x, cols - 1) + 1):
 				var i := row * cols + col
-				if _nearest(i, points) <= reach:
+				var distance := _nearest(i, points)
+				if distance <= reach and not wanted.has(i):
 					wanted[i] = true
+					order.append(Vector2(distance, i))
 	var built := 0
 	# Right away there is no time limit: chunks left half built by streaming are finished too.
 	var deadline := Time.get_ticks_usec() + int(budget * 1000.0) if threaded else (1 << 62)
 	# The first step always runs, so a budget smaller than one step still makes progress.
 	var stepped := false
 	# Nearest first, so the ground you stand on is never waiting behind the horizon.
-	var order := wanted.keys()
-	order.sort_custom(func(a: int, b: int) -> bool: return _nearest(a, points) < _nearest(b, points))
-	for i: int in order:
+	order.sort()
+	for entry in order:
+		var i := int(entry.y)
 		var outdated := _outdated.has(i)
 		if _building.has(i) and not outdated:
 			while _building.has(i) and (not stepped or Time.get_ticks_usec() < deadline):
