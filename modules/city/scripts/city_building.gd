@@ -22,6 +22,16 @@ const MOST_WOKEN := 128
 ## Places in a part about to fall looked at for a bit to drop.
 const STRAIN_BITS := 60
 const CRUMB_BITS := 4
+## Pieces of a fallen front kept whole on its heap: their size in metres, one for so many
+## square metres of it, and the fewest voxels worth keeping.
+const SLAB := Vector3(2.0, 1.7, 0.6)
+const AREA_PER_SLAB := 22.0
+const LEAST_SLAB := 150
+## Kept in front of a slab's wall for its window frames and sills, metres.
+const PROUD := 0.15
+const FACE_STEP := 0.05
+## What lies deeper than this under the street, in a basement, stays there.
+const BURIED := -0.5
 
 ## VoxApartment's parameters.
 var params: Dictionary = {}
@@ -44,6 +54,8 @@ var _mesh: VoxelChunkedMesh
 ## What lies round it (RubbleHeap), empty when nothing does.
 var rubble: Dictionary = {}
 var _heap: RubbleHeap
+## Client: whole pieces of what is falling, for the heap: {model, size}.
+var _slabs: Array[Dictionary] = []
 ## VoxApartment.windows, worked out on first use.
 var _windows: Array[Dictionary] = []
 var _visual := DisplayServer.get_name() != "headless"
@@ -168,6 +180,59 @@ func pile_up(heap: Dictionary, long_ago := false) -> void:
 		_heap.name = "Rubble"
 		add_child(_heap)
 	_heap.show_heap(heap, long_ago)
+	_heap.lay(_slabs, heap["heap"])
+	_slabs.clear()
+	_dig_out(heap["heap"])
+
+
+## Puts what lay where the heap is now on top of it. These never move once they are there and
+## everyone has the same heap, so each machine does it for itself.
+func _dig_out(heap: Dictionary) -> void:
+	var to_house := global_transform.affine_inverse()
+	for group: StringName in [&"loot", &"loot_bodies", &"crates", &"charges"]:
+		for node in get_tree().get_nodes_in_group(group):
+			var thing := node as Node3D
+			if thing == null:
+				continue
+			var at := to_house * thing.global_position
+			var top := RubbleHeap.height_at(heap, at)
+			if at.y < top and at.y > BURIED:
+				thing.global_position = global_transform * Vector3(at.x, top, at.z)
+
+
+## Where the wall in `box` of `model` starts, coming at it from outside (`out`: which way along
+## z that is), at `x` and `y`; NAN where there is only glass or nothing.
+static func outer_face(model: VoxelModel, box: AABB, x: float, y: float, out: float) -> float:
+	var glass := VoxMaterials.index_of("window_glass")
+	var from := box.get_center().z + out * box.size.z / 2.0
+	for i in ceili(box.size.z / FACE_STEP):
+		var at := Vector3(x, y, from - out * (i + 0.5) * FACE_STEP)
+		if model.colour_at(at).a > 0.0 and model.material_at(at) != glass:
+			return at.z
+	return NAN
+
+
+## Client: some pieces of what is about to fall, whole, for the heap it will leave.
+func _keep_slabs(part: Dictionary, copy: Dictionary) -> void:
+	var box: AABB = part["box"]
+	if box.size.y < SLAB.y:
+		return
+	var from: VoxelModel = copy["model"]
+	var middle := box.get_center() - (copy["offset"] as Vector3)
+	var out := signf(box.get_center().z)
+	for i in mini(ceili(box.size.x * box.size.y / AREA_PER_SLAB), RubbleHeap.MOST_SLABS):
+		var size := Vector3(SLAB.x * randf_range(0.6, 1.2), SLAB.y * randf_range(0.5, 1.1), SLAB.z)
+		var at := middle + Vector3(randf_range(-0.5, 0.5) * (box.size.x - size.x), randf_range(-0.5, 0.5) * (box.size.y - size.y), 0.0)
+		var face := outer_face(from, AABB(box.position - (copy["offset"] as Vector3), box.size), at.x, at.y, out)
+		if is_nan(face):
+			continue
+		at.z = face - out * (size.z / 2.0 - PROUD)
+		var cut := from.copy_box(at - size / 2.0, at + size / 2.0)
+		var model := cut.get("model") as VoxelModel
+		if model == null or model.voxel_count() < LEAST_SLAB:
+			continue
+		model.set_clear_materials(PackedInt32Array([VoxMaterials.index_of("window_glass")]))
+		_slabs.append({"model": model, "size": size, "out": out})
 
 
 ## Client: `part`, still standing, starts to come down: in chunks, or as a few loose bits.
@@ -177,6 +242,7 @@ func _show_falling(part: Dictionary) -> void:
 		return
 	var copy := model.copy_of_cut(part["edits"])
 	if not copy.is_empty():
+		_keep_slabs(part, copy)
 		for chunk in FallingPart.chunks_of(part, copy, pieces, collapse):
 			add_child(chunk)
 

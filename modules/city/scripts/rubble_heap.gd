@@ -11,13 +11,22 @@ const STEP := 25
 const LOWEST := -500
 ## Seconds it takes to grow out of the ground, in the dust.
 const RISES := 0.7
+const DEEP := 1.5
+## Whole pieces of wall lying on it at once, places tried for each, and the height step a
+## place needs (LOWEST + STEP * n) to have something to lie on.
+const MOST_SLABS := 14
+const TRIES := 20
+const LIES_ON := 34
+const SLAB_LIFT := 0.2
 ## Broken lumps lying on it, for each square metre, and their size in metres.
-const LUMPS_PER_M2 := 1.6
-const LUMP := Vector3(0.62, 0.34, 0.46)
+const LUMPS_PER_M2 := 1.8
+const LUMP := Vector3(0.6, 0.2, 0.42)
 const LUMP_VARIES := 0.55
 
 var _visual := DisplayServer.get_name() != "headless"
 var _look: Node3D
+var _shape: CollisionShape3D
+var _slabs: Array[Node] = []
 var _colours := PackedColorArray()
 
 
@@ -25,27 +34,45 @@ var _colours := PackedColorArray()
 ## `long_ago`: it lies there already.
 func show_heap(rubble: Dictionary, long_ago: bool) -> void:
 	var t := Prof.start()
-	for child in get_children():
-		child.queue_free()
+	var first := _shape == null
 	_colours = rubble["colours"]
-	collision_layer = PhysicsLayers.SOLID
-	collision_mask = 0
-	var faces := VoxelModel.heap_faces(rubble["heap"])
-	if not faces.is_empty():
-		var surface := ConcavePolygonShape3D.new()
-		surface.set_faces(faces)
-		var shape := CollisionShape3D.new()
-		shape.shape = surface
-		add_child(shape)
-		if _visual:
-			_draw(rubble, long_ago)
+	var heap: Dictionary = rubble["heap"]
+	var heights := VoxelModel.heap_heights(heap)
+	if heights.is_empty():
+		Prof.stop(&"city/rubble_heap", t)
+		return
+	if first:
+		_shape = CollisionShape3D.new()
+		_shape.shape = HeightMapShape3D.new()
+		collision_layer = PhysicsLayers.SOLID
+		collision_mask = 0
+		add_child(_shape)
+	_set_surface(_shape.shape as HeightMapShape3D, heap, heights)
+	if _visual:
+		_draw(rubble, long_ago)
 	Prof.stop(&"city/rubble_heap", t)
 
 
+## A heightmap has a corner every metre: scaled to the heap's cells.
+func _set_surface(surface: HeightMapShape3D, heap: Dictionary, heights: PackedFloat32Array) -> void:
+	var side := CELL / 1000.0
+	var wide := int(heap["nx"]) + 1
+	var deep := floori(float(heights.size()) / wide)
+	for i in heights.size():
+		heights[i] /= side
+	surface.map_width = wide
+	surface.map_depth = deep
+	surface.map_data = heights
+	var corner: Vector2i = heap["at"]
+	_shape.transform = Transform3D(Basis.from_scale(Vector3.ONE * side), Vector3(corner.x / 1000.0 + (wide - 1) * side / 2.0, 0.0, corner.y / 1000.0 + (deep - 1) * side / 2.0))
+
+
+## What lay there before stays in sight until the new heap has grown out of it.
 func _draw(rubble: Dictionary, long_ago: bool) -> void:
 	var made := VoxelModel.heap_model(rubble["heap"], rubble["materials"], _colours, VOXEL, int(rubble["seed"]))
 	if made.is_empty():
 		return
+	var before := _look
 	_look = Node3D.new()
 	add_child(_look)
 	var mesh := VoxelChunkedMesh.new()
@@ -55,9 +82,40 @@ func _draw(rubble: Dictionary, long_ago: bool) -> void:
 	_look.add_child(mesh)
 	mesh.redraw_soon()
 	_look.add_child(_lumps(rubble["heap"], int(rubble["seed"])))
-	if not long_ago:
-		_look.position.y = -1.5
-		create_tween().tween_property(_look, ^"position:y", 0.0, RISES).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	if long_ago:
+		if before != null:
+			before.queue_free()
+		return
+	_look.position.y = -DEEP
+	var rise := create_tween()
+	rise.tween_property(_look, ^"position:y", 0.0, RISES).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	if before != null:
+		rise.tween_callback(before.queue_free)
+
+
+## Pieces of the wall itself, still in one, lying on the heap: `slabs` as {model, size
+## (metres), out (which way along z its street side was)}, that side up. Looks only, on who saw it fall.
+func lay(slabs: Array[Dictionary], heap: Dictionary) -> void:
+	var tops: PackedByteArray = heap["tops"]
+	for slab in slabs:
+		var size: Vector3 = slab["size"]
+		for i in TRIES:
+			var cell := randi() % maxi(tops.size(), 1)
+			if tops.is_empty() or tops[cell] < LIES_ON:
+				continue
+			var mesh := VoxelChunkedMesh.new()
+			mesh.layered = true
+			mesh.editable = true
+			mesh.model = slab["model"]
+			# On its flat side, tipped down the slope or propped up on a lump.
+			var turn := Basis.from_euler(Vector3(-float(slab["out"]) * PI / 2.0 + randf_range(-0.45, 0.45), randf() * TAU, 0.0)) * Basis(Vector3.BACK, randf_range(-0.3, 0.3))
+			mesh.transform = Transform3D(turn, middle_of(heap, cell) + Vector3.UP * SLAB_LIFT - turn * Vector3(0.0, size.y / 2.0, 0.0))
+			add_child(mesh)
+			_slabs.append(mesh)
+			mesh.redraw_soon()
+			break
+	while _slabs.size() > MOST_SLABS:
+		(_slabs.pop_front() as Node).queue_free()
 
 
 func _lumps(heap: Dictionary, seed: int) -> MultiMeshInstance3D:
@@ -111,6 +169,19 @@ static func height_at(heap: Dictionary, at: Vector3) -> float:
 	if x < 0 or x >= nx or z < 0 or i >= tops.size() or tops[i] == 0:
 		return -INF
 	return middle_of(heap, i).y
+
+
+## The highest `heap` gets within `reach` metres of `at`, or -INF.
+static func highest_near(heap: Dictionary, at: Vector3, reach: float) -> float:
+	var out := height_at(heap, at)
+	var side := CELL / 1000.0
+	var cells := ceili(reach / side)
+	for i in range(-cells, cells + 1):
+		for k in range(-cells, cells + 1):
+			var off := Vector3(i, 0.0, k) * side
+			if off.length() <= reach:
+				out = maxf(out, height_at(heap, at + off))
+	return out
 
 
 ## What a blast on it throws up (ExplosionEffects).

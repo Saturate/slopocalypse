@@ -11,8 +11,8 @@ pub const LOWEST: i32 = -500;
 /// What stands higher than this over the street stops rubble; what is lower it lies on.
 const WALL: i32 = 1_800;
 /// How far out of the house, and past its ends, rubble may lie.
-const OUT: i32 = 5_000;
-const PAST_ENDS: i32 = 900;
+const OUT: i32 = 6_000;
+const PAST_ENDS: i32 = 3_000;
 /// One load, in millimetres on a cell.
 const LOAD: i32 = 220;
 /// Rubble holds a slope of so much a cell, less in some places than others.
@@ -20,6 +20,7 @@ const SLOPES: (i32, i32) = (110, 250);
 const MOST_ROUNDS: usize = 400;
 /// How far its edge sinks, millimetres.
 const EDGE: i32 = 200;
+const UNDERGROUND: i32 = -3_000;
 /// Voxels drawn down from the surface: nobody sees further in.
 const DEEP: usize = 6;
 
@@ -66,24 +67,16 @@ impl Heap {
         })
     }
 
-    /// Its surface as triangles (model space, metres), up being the outside.
-    pub fn faces(&self) -> Vec<[f32; 3]> {
-        let mut out = Vec::new();
-        for z in 0..self.nz {
-            for x in 0..self.nx {
-                if self.top(x, z).is_none() {
-                    continue;
-                }
-                let at = |i: usize, k: usize| {
-                    let y = self.corner(x + i, z + k).unwrap_or(LOWEST);
-                    let side = |a: usize, n: usize| (self.at[a] + n as i32 * CELL) as f32 / 1000.0;
-                    [side(0, x + i), y as f32 / 1000.0, side(1, z + k)]
-                };
-                let [a, b, c, d] = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)];
-                out.extend([a, b, c, a, c, d]);
-            }
+    /// How high each corner of its cells is, a row of `nx + 1` along x after another, in
+    /// metres. Where nothing lies it is far underground, so the surface has no open edge.
+    pub fn heights(&self) -> Vec<f32> {
+        if self.tops.is_empty() {
+            return Vec::new();
         }
-        out
+        (0..=self.nz)
+            .flat_map(|z| (0..=self.nx).map(move |x| (x, z)))
+            .map(|(x, z)| self.corner(x, z).unwrap_or(UNDERGROUND) as f32 / 1000.0)
+            .collect()
     }
 
     /// The heap in voxels of (material, colour) picked from `made_of`, and where the grid's
@@ -131,8 +124,8 @@ impl Heap {
     }
 
     fn top_at(&self, at: [i32; 2]) -> Option<i32> {
-        let x = usize::try_from((at[0] - self.at[0]).div_euclid(CELL)).ok()?;
-        let z = usize::try_from((at[1] - self.at[1]).div_euclid(CELL)).ok()?;
+        let x = usize::try_from(at[0].saturating_sub(self.at[0]).div_euclid(CELL)).ok()?;
+        let z = usize::try_from(at[1].saturating_sub(self.at[1]).div_euclid(CELL)).ok()?;
         (x < self.nx && z < self.nz).then(|| self.top(x, z))?
     }
 }
@@ -156,7 +149,7 @@ struct Field {
 }
 
 impl Field {
-    fn new(house: &Grid) -> Field {
+    fn new(house: &Grid, others: &[[i32; 4]]) -> Field {
         let mm = |v: f32| (v * 1000.0).round() as i32;
         let corner = house.corner();
         let voxel = mm(house.voxel);
@@ -173,7 +166,9 @@ impl Field {
                 };
                 let (i, k) = (cell(x, 0, corner[0]), cell(z, 1, corner[2]));
                 let filled = |y: &i64| house.get(i, *y, k) != EMPTY;
-                ground.push(if filled(&from) {
+                let [px, pz] = [low[0] + x * CELL + CELL / 2, low[1] + z * CELL + CELL / 2];
+                let taken = |o: &[i32; 4]| px >= o[0] && pz >= o[1] && px < o[2] && pz < o[3];
+                ground.push(if filled(&from) || others.iter().any(taken) {
                     None
                 } else {
                     let top = (0..from).rev().find(filled);
@@ -191,9 +186,20 @@ impl Field {
     }
 
     fn cell(&self, at: [i32; 2]) -> Option<usize> {
-        let x = usize::try_from((at[0] - self.at[0]).div_euclid(CELL)).ok()?;
-        let z = usize::try_from((at[1] - self.at[1]).div_euclid(CELL)).ok()?;
+        let x = usize::try_from(at[0].saturating_sub(self.at[0]).div_euclid(CELL)).ok()?;
+        let z = usize::try_from(at[1].saturating_sub(self.at[1]).div_euclid(CELL)).ok()?;
         (x < self.nx && z < self.nz).then_some(z * self.nx + x)
+    }
+
+    /// What slides past the edge of the field is swept away, so the heap ends low there.
+    fn sweep_edges(&mut self) {
+        let (nx, nz) = (self.nx, self.nz);
+        for (i, lies) in self.lies.iter_mut().enumerate() {
+            let (x, z) = (i % nx, i / nx);
+            if x == 0 || z == 0 || x + 1 == nx || z + 1 == nz {
+                *lies = 0;
+            }
+        }
     }
 
     /// Slides what is too steep down to its neighbours until it holds.
@@ -201,6 +207,7 @@ impl Field {
         let (nx, nz) = (self.nx, self.nz);
         for _ in 0..MOST_ROUNDS {
             let mut slid = false;
+            self.sweep_edges();
             for z in 0..nz {
                 for x in 0..nx {
                     let i = z * nx + x;
@@ -268,9 +275,10 @@ impl Field {
     }
 }
 
-/// The heap round `house` once `tips` have come down on `before`.
-pub fn pile(house: &Grid, before: &Heap, tips: &[Tip], seed: u32) -> Heap {
-    let mut field = Field::new(house);
+/// The heap round `house` once `tips` have come down on `before`. `others` are the houses round
+/// it, from above: lowest x and z, then highest, in millimetres of its space.
+pub fn pile(house: &Grid, others: &[[i32; 4]], before: &Heap, tips: &[Tip], seed: u32) -> Heap {
+    let mut field = Field::new(house, others);
     for z in 0..field.nz {
         for x in 0..field.nx {
             let i = z * field.nx + x;
@@ -337,10 +345,10 @@ mod tests {
 
     #[test]
     fn what_falls_lies_there_and_more_of_it_lies_higher() {
-        let one = pile(&house(), &Heap::default(), &tips(1_500), 3);
+        let one = pile(&house(), &[], &Heap::default(), &tips(1_500), 3);
         let all = litres(&one);
         assert!((12_000..16_500).contains(&all), "{all} litres");
-        let two = pile(&house(), &one, &tips(1_500), 4);
+        let two = pile(&house(), &[], &one, &tips(1_500), 4);
         assert!(litres(&two) > all * 17 / 10, "{} litres", litres(&two));
         let tallest = |h: &Heap| h.tops.iter().max().copied().unwrap_or(0);
         assert!(tallest(&two) > tallest(&one));
@@ -348,52 +356,73 @@ mod tests {
 
     #[test]
     fn no_step_in_it_is_too_steep_to_climb() {
-        let heap = pile(&house(), &Heap::default(), &tips(3_000), 5);
+        let heap = pile(&house(), &[], &Heap::default(), &tips(3_000), 5);
         for z in 0..heap.nz {
-            for x in 1..heap.nx {
-                if let (Some(a), Some(b)) = (heap.top(x - 1, z), heap.top(x, z)) {
-                    assert!((a - b).abs() <= SLOPES.1 + 3 * STEP, "{a} beside {b}");
+            for x in 0..heap.nx {
+                for (i, k) in [(x + 1, z), (x, z + 1)] {
+                    let other = (i < heap.nx).then(|| heap.top(i, k)).flatten();
+                    if let (Some(a), Some(b)) = (heap.top(x, z), other) {
+                        assert!((a - b).abs() <= SLOPES.1 + 3 * STEP, "{a} beside {b}");
+                    }
                 }
             }
         }
     }
 
     #[test]
-    fn its_faces_look_up_and_its_voxels_reach_as_high() {
-        let heap = pile(&house(), &Heap::default(), &tips(3_000), 5);
-        let faces = heap.faces();
-        let lying = heap.tops.iter().filter(|&&n| n > 0).count();
-        assert_eq!(faces.len(), lying * 6);
-        let mut highest = f32::MIN;
-        for t in faces.chunks(3) {
-            // Godot's outside is where the corners run clockwise.
-            let [ab, ac] = [1, 2].map(|i| [t[i][0] - t[0][0], t[i][2] - t[0][2]]);
-            assert!(ab[0] * ac[1] - ab[1] * ac[0] > 0.0);
-            highest = t.iter().map(|p| p[1]).fold(highest, f32::max);
-        }
-        let (grid, at) = heap
-            .voxels(&[(3, 0x40_50_60)], 0.15, 1)
-            .expect("something lies there");
+    fn its_voxels_reach_as_high_as_its_surface() {
+        let heap = pile(&house(), &[], &Heap::default(), &tips(3_000), 5);
+        let heights = heap.heights();
+        assert_eq!(heights.len(), (heap.nx + 1) * (heap.nz + 1));
+        let highest = heights.iter().copied().fold(f32::MIN, f32::max);
+        let made = heap.voxels(&[(3, 0x40_50_60)], 0.15, 1);
+        let (grid, at) = made.expect("something lies there");
         assert!((grid.corner()[0] + at[0] - heap.at[0] as f32 / 1000.0).abs() < 0.01);
-        let tallest = (0..grid.ny as i64)
-            .rev()
-            .find(|&y| {
-                (0..grid.nx as i64).any(|x| (0..grid.nz as i64).any(|z| grid.get(x, y, z) != EMPTY))
-            })
-            .expect("filled");
+        let row = grid.nx * grid.nz;
+        let filled = |y: &usize| (0..row).any(|i| grid.cells[y * row + i] != EMPTY);
+        let tallest = (0..grid.ny).rev().find(filled).expect("filled");
         let top = grid.corner()[1] + at[1] + (tallest + 1) as f32 * 0.15;
         assert!((top - highest).abs() < 0.35, "{top} against {highest}");
     }
 
     #[test]
+    fn it_ends_low_however_much_falls() {
+        let mut heap = Heap::default();
+        for seed in 0..4 {
+            heap = pile(&house(), &[], &heap, &tips(9_000), seed);
+        }
+        let border = |x: usize, z: usize| x == 0 || z == 0 || x + 1 == heap.nx || z + 1 == heap.nz;
+        for z in 0..heap.nz {
+            for x in 0..heap.nx {
+                if let Some(top) = heap.top(x, z).filter(|_| border(x, z)) {
+                    assert!(top <= SLOPES.1 + 2 * STEP, "{top} at the border");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn it_does_not_go_into_the_house_next_door() {
+        let next_door = [2_000, -9_000, 9_000, 4_000];
+        let heap = pile(&house(), &[next_door], &Heap::default(), &tips(3_000), 5);
+        assert!(heap.top_at([600, -4_500]).is_some());
+        for x in [2_300, 3_000, 4_000] {
+            assert_eq!(heap.top_at([x, -4_500]), None);
+        }
+    }
+
+    #[test]
     fn walls_that_stand_hold_it_back() {
-        let heap = pile(&house(), &Heap::default(), &tips(3_000), 5);
+        let heap = pile(&house(), &[], &Heap::default(), &tips(3_000), 5);
         assert!(heap.top_at([600, -3_900]).is_some());
         assert_eq!(heap.top_at([-600, -3_850]), None);
     }
 
     #[test]
     fn nothing_that_falls_leaves_nothing() {
-        assert_eq!(pile(&house(), &Heap::default(), &[], 1), Heap::default());
+        assert_eq!(
+            pile(&house(), &[], &Heap::default(), &[], 1),
+            Heap::default()
+        );
     }
 }

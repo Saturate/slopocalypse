@@ -793,10 +793,17 @@ impl VoxelModel {
     }
 
     /// Rubble round this house once `tips` (x, z in metres, litres, how far it is thrown along
-    /// z) come down on `before`, an earlier heap or empty: {at (its lowest corner, x and z),
+    /// z) come down on `before`, an earlier heap or empty, and stay out of `others` (lowest x
+    /// and z, highest x and z of the houses beside it): {at (its lowest corner, x and z),
     /// nx, tops}, `tops` a byte for each 0.3 m cell, 0 where nothing lies.
     #[func]
-    fn pile(&self, before: VarDictionary, tips: PackedVector4Array, seed: i64) -> VarDictionary {
+    fn pile(
+        &self,
+        before: VarDictionary,
+        others: PackedVector4Array,
+        tips: PackedVector4Array,
+        seed: i64,
+    ) -> VarDictionary {
         let mm = |v: f32| (v * 1000.0).round() as i32;
         let tips: Vec<heap::Tip> = tips
             .as_slice()
@@ -807,25 +814,27 @@ impl VoxelModel {
                 reach: mm(t.w),
             })
             .collect();
+        let others: Vec<[i32; 4]> = others
+            .as_slice()
+            .iter()
+            .map(|o| [mm(o.x), mm(o.y), mm(o.z), mm(o.w)])
+            .collect();
         let Some(grid) = self.grid.as_ref() else {
             return VarDictionary::new();
         };
         rubble::to_dictionary(&heap::pile(
             grid,
+            &others,
             &rubble::from_dictionary(&before),
             &tips,
             seed as u32,
         ))
     }
 
-    /// The surface of a heap from `pile`, for its collision.
+    /// The height in metres at each corner of a heap's cells (`pile`), `nx + 1` to a row.
     #[func]
-    fn heap_faces(heap: VarDictionary) -> PackedVector3Array {
-        let faces = rubble::from_dictionary(&heap).faces();
-        faces
-            .iter()
-            .map(|p| Vector3::new(p[0], p[1], p[2]))
-            .collect()
+    fn heap_heights(heap: VarDictionary) -> PackedFloat32Array {
+        PackedFloat32Array::from(rubble::from_dictionary(&heap).heights().as_slice())
     }
 
     /// A heap from `pile` in voxels made of what `materials` and `colours` list, as {model,

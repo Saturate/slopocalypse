@@ -150,7 +150,7 @@ func test_whoever_is_under_it_is_hurt_once_and_who_is_not_is_not() -> void:
 	assert_float(away.health).is_equal(away.max_health)
 
 
-func test_a_fallen_front_leaves_a_heap_that_is_solid_and_the_same_for_all() -> void:
+func test_a_fallen_front_leaves_a_solid_heap() -> void:
 	var house := _site.buildings[0]
 	var front := -float(house.plan()["depth"]) / 2.0
 	var in_the_way := Node3D.new()
@@ -174,14 +174,92 @@ func test_a_fallen_front_leaves_a_heap_that_is_solid_and_the_same_for_all() -> v
 	assert_float((house.global_transform.affine_inverse() * (hit["position"] as Vector3)).y).is_equal_approx(RubbleHeap.height_at(heap, Vector3(0.0, 0.0, front - 1.0)), 0.35)
 
 
-func test_rubble_that_comes_before_the_house_stands_is_kept() -> void:
+func test_someone_on_foot_can_walk_over_the_heap() -> void:
+	var house := _site.buildings[0]
+	var front := -float(house.plan()["depth"]) / 2.0
 	_blow_away_the_foot()
 	await _until_quiet()
+	var walker := CharacterBody3D.new()
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.35
+	capsule.height = 1.8
+	shape.shape = capsule
+	shape.position.y = 0.9
+	walker.add_child(shape)
+	walker.collision_mask = PhysicsLayers.SOLID
+	house.add_child(walker)
+	var ground := StaticBody3D.new()
+	var flat := CollisionShape3D.new()
+	flat.shape = WorldBoundaryShape3D.new()
+	ground.add_child(flat)
+	ground.collision_layer = PhysicsLayers.SOLID
+	house.add_child(ground)
+	walker.position = Vector3(0.0, 0.05, front - 7.0)
+	var highest := 0.0
+	for i in 240:
+		await get_tree().physics_frame
+		walker.velocity = house.global_basis * Vector3(0.0, 0.0, 4.0) + Vector3.UP * (walker.velocity.y - 0.3)
+		walker.move_and_slide()
+		highest = maxf(highest, walker.position.y)
+	assert_float(highest).is_greater(0.6)
+	assert_float(walker.position.z).is_greater(front - 1.2)
+
+
+func test_everyone_gets_the_same_heap_however_late() -> void:
+	_blow_away_the_foot()
+	await _until_quiet()
+	var rubble := _site.houses["b0"].rubble
+	var wanted := VoxelModel.heap_heights(rubble["heap"])
+	assert_int(wanted.size()).is_greater(100)
 	var early := _new_site(false)
-	early.pile_up("b0", _site.houses["b0"].rubble)
+	early.pile_up("b0", rubble)
 	_put_up_first(early)
-	assert_dict(early.houses["b0"].rubble).is_equal(_site.houses["b0"].rubble)
-	assert_int(early.houses["b0"].find_children("*", "CollisionShape3D", true, false).size()).is_equal(1)
+	assert_array(_surface_of(early)).is_equal(_surface_of(_site))
+	var loading: Node = auto_free((load(CITY) as GDScript).new())
+	add_child(loading)
+	EventBus.publish(&"city.rubble", {"house": "b0", "rubble": rubble, "long_ago": true})
+	assert_dict(loading.get(&"_missed_rubble")).contains_keys(["b0"])
+
+
+func _surface_of(site: CitySite) -> PackedFloat32Array:
+	var heap := site.houses["b0"].get_node("Rubble") as RubbleHeap
+	return ((heap.get_child(0) as CollisionShape3D).shape as HeightMapShape3D).map_data
+
+
+class Car:
+	extends Node3D
+	var who: Node
+
+	func seat_of(body: Node) -> StringName:
+		return &"driver" if body == who else &""
+
+
+func test_gear_is_dug_out_and_someone_driving_elsewhere_is_left_alone() -> void:
+	var house := _site.buildings[0]
+	var there := Vector3(0.0, 0.05, -float(house.plan()["depth"]) / 2.0 - 1.0)
+	var gear := _thing(house, &"loot_bodies", there)
+	var driver := _thing(house, &"enemies", there)
+	var walker := _thing(house, &"enemies", there + Vector3.RIGHT)
+	var car := Car.new()
+	car.who = driver
+	house.add_child(car)
+	car.add_to_group(&"vehicles")
+	car.position = Vector3(0.0, 0.0, 60.0)
+	_blow_away_the_foot()
+	await _until_quiet()
+	assert_float(gear.position.y).is_equal_approx(RubbleHeap.height_at(house.rubble["heap"], there), 0.01)
+	assert_float(walker.position.y).is_greater(0.2)
+	assert_vector(driver.position).is_equal_approx(there, Vector3.ONE * 0.01)
+	assert_vector(car.position).is_equal_approx(Vector3(0.0, 0.0, 60.0), Vector3.ONE * 0.01)
+
+
+func _thing(house: CityBuilding, group: StringName, at: Vector3) -> Node3D:
+	var out := Node3D.new()
+	house.add_child(out)
+	out.add_to_group(group)
+	out.position = at
+	return out
 
 
 func test_crumbs_drop_without_warning() -> void:

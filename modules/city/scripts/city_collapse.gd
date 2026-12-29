@@ -15,10 +15,14 @@ const UNDER := 0.6
 ## What lands higher than this over the street stays up there, in bits.
 const ON_THE_STREET := 1.5
 ## Places in a part looked at for what its rubble is made of, and how many kinds a heap keeps.
-const LOOKS := 40
+const LOOKS := 400
+const KINDS_A_PART := 12
 const MOST_KINDS := 24
 ## Over the heap, metres, where whoever it would have buried is put.
 const ON_TOP := 0.1
+## How far round someone, and round the middle of a car, the heap must be under them.
+const BODY_REACH := 0.35
+const CAR_REACH := 2.4
 
 var site: CitySite
 ## city.json `collapse`.
@@ -131,10 +135,20 @@ func _add_rubble(rubble: Dictionary, part: Dictionary, footprint: PackedVector2A
 	var glass := VoxMaterials.index_of("window_glass")
 	var tone: Array = config["dust_colour"]
 	var dust := Color(float(tone[0]), float(tone[1]), float(tone[2]))
+	var found := 0
 	for i in LOOKS:
-		var at := box.position + Vector3(randf(), randf(), randf()) * box.size
+		if found >= KINDS_A_PART or colours.size() >= MOST_KINDS:
+			break
+		var column := footprint[randi() % footprint.size()]
+		var at := Vector3(column.x, box.position.y + randf() * box.size.y, column.y)
+		# Every other one from the street side, which is the colour the house is known by.
+		if i % 2 == 0:
+			at.z = CityBuilding.outer_face(model, box, at.x, at.y, signf(out))
+			if is_nan(at.z):
+				continue
 		var colour := model.colour_at(at)
-		if colour.a > 0.0 and model.material_at(at) != glass and colours.size() < MOST_KINDS:
+		if colour.a > 0.0 and model.material_at(at) != glass:
+			found += 1
 			materials.append(model.material_at(at))
 			colours.append(colour.lerp(dust, float(config["rubble_dust"])))
 	rubble["materials"] = materials
@@ -144,19 +158,44 @@ func _add_rubble(rubble: Dictionary, part: Dictionary, footprint: PackedVector2A
 ## What fell lies round the house, on top of what lay there, and nobody is left under it.
 func _pile_up(fallen: Dictionary) -> void:
 	var house := site.houses[fallen["house"]]
-	var seed := randi()
-	var heap := house.model.pile(house.rubble.get("heap", {}), fallen["tips"], seed)
-	Net.server_broadcast(&"city.rubble", {"house": fallen["house"], "rubble": {"heap": heap, "materials": fallen["materials"], "colours": fallen["colours"], "seed": seed}})
+	var before := house.rubble
+	var old_materials: PackedInt32Array = before.get("materials", PackedInt32Array())
+	var old_colours: PackedColorArray = before.get("colours", PackedColorArray())
+	var materials := (old_materials + (fallen["materials"] as PackedInt32Array)).slice(-MOST_KINDS)
+	var colours := (old_colours + (fallen["colours"] as PackedColorArray)).slice(-MOST_KINDS)
+	var seed := int(before.get("seed", randi()))
+	var heap := house.model.pile(before.get("heap", {}), _houses_beside(house), fallen["tips"], seed)
+	Net.server_broadcast(&"city.rubble", {"house": fallen["house"], "rubble": {"heap": heap, "materials": materials, "colours": colours, "seed": seed}})
 	var to_house := house.global_transform.affine_inverse()
 	for group: StringName in [&"players", &"enemies", &"civilians", &"vehicles"]:
 		for node in get_tree().get_nodes_in_group(group):
 			var body := node as Node3D
-			if body == null:
+			if body == null or _is_riding(body):
 				continue
 			var at := to_house * body.global_position
-			var top := RubbleHeap.height_at(heap, at)
+			var top := RubbleHeap.highest_near(heap, at, CAR_REACH if group == &"vehicles" else BODY_REACH)
 			if at.y < top and at.y > -1.0:
 				_lift(body, house.global_transform * Vector3(at.x, top + ON_TOP, at.z))
+
+
+## Someone in a car: they go where it goes, and their own place is where they got in.
+func _is_riding(body: Node3D) -> bool:
+	for car in get_tree().get_nodes_in_group(&"vehicles"):
+		if car.has_method(&"seat_of") and car.call(&"seat_of", body) != &"":
+			return true
+	return false
+
+
+## The other houses as `house` sees them from above, for VoxelModel.pile.
+func _houses_beside(house: CityBuilding) -> PackedVector4Array:
+	var out := PackedVector4Array()
+	var to_house := house.global_transform.affine_inverse()
+	for id in site.houses:
+		var other := site.houses[id]
+		if other != house:
+			var box := to_house * other.global_transform * other.bounds()
+			out.append(Vector4(box.position.x, box.position.z, box.end.x, box.end.z))
+	return out
 
 
 func _lift(body: Node3D, to: Vector3) -> void:

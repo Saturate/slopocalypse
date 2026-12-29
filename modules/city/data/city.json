@@ -64,7 +64,7 @@
     "crumb_weight": 250.0,
     "rubble_weight": 1500.0,
     "rubble_reach": 4.0,
-    "rubble_dust": 0.5,
+    "rubble_dust": 0.35,
     "dust_colour": [0.52, 0.45, 0.39],
     "chunk_area": 11.0,
     "pieces_per_m2": 5.0,
