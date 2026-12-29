@@ -187,3 +187,24 @@ func test_yards_reach_the_grass() -> void:
 	scenery.set_yards_for(&"test", [{"from": Vector2(home.x - 10.0, home.z), "to": Vector2(home.x + 10.0, home.z), "width": 6.0, "level": home.y}])
 	assert_int(field.yards.size()).is_equal(1)
 	assert_bool(field.yards[0].has_point(Vector2(home.x + 9.0, home.z + 2.5))).is_true()
+
+
+func test_a_blast_chars_the_grass_round_its_crater_and_a_bullet_does_not() -> void:
+	var at := _meadow()
+	var beside := at + Vector2(3.0, 0.0)
+	var plain := _bake(_cell_of(at))
+	var blasted := _bake(_cell_of(at), [Vector4(at.x, 1.0, at.y, 2.5)])
+	var shot := _bake(_cell_of(at), [Vector4(at.x, 0.1, at.y, 0.35)])
+	assert_float(_stands(blasted, beside)).is_less(_stands(plain, beside) * 0.7)
+	assert_float(_stands(blasted, beside)).is_greater(0.0)
+	assert_float(_stands(shot, beside)).is_equal_approx(_stands(plain, beside), 0.001)
+
+
+func test_a_crater_over_the_edge_of_a_tile_is_known_on_the_other_side() -> void:
+	var world: Node3D = auto_free(VoxelWorld.new())
+	add_child(world)
+	var home := _shape.camp()
+	var edge := ceilf((home.x + 40.0) / VoxelWorld.TILE) * VoxelWorld.TILE
+	world.call(&"server_dig", Vector3(edge + 3.0, float(world.call(&"ground_height", edge + 3.0, home.z)), home.z), 2.5)
+	var now: Dictionary = world.call(&"ground_now", Vector2(edge - 2.0, home.z))
+	assert_int((now["digs"] as Array).size()).is_equal(1)

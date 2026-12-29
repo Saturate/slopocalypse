@@ -173,8 +173,8 @@ impl VoxelGround {
     /// shows), `side` (the colour of tall walls), `skirt`, `tilt_grade`, `band`, `pad_band`,
     /// `band_grade`, `ledge`, `ledge_grade` (see `voxkit_core::heightfield::Tile`) and how ways are drawn (see
     /// `look_of`). `ways` holds the roads, tracks, lanes and pads over the tile
-    /// (`voxkit_core::ways::WAY_STRIDE` floats each, tile-local); `dug` is non-zero per
-    /// height sample where a crater was dug (or empty). Returns mesh arrays in tile-local
+    /// (`voxkit_core::ways::WAY_STRIDE` floats each, tile-local); `dug` is 1 per
+    /// height sample where a crater was dug and 2 to 255 where it is scorched (or empty). Returns mesh arrays in tile-local
     /// metres; colour alpha marks sloping tilted tops and painted columns (see `mesh_tile`).
     #[func]
     #[allow(clippy::too_many_arguments)]

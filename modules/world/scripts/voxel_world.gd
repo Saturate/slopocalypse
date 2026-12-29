@@ -117,6 +117,8 @@ var _collision_focus: Array[Vector2i] = []
 ## How the visible ground tilts and draws roads, tracks and lanes (world.json `ground`, as
 ## `VoxelGround.tile_arrays` takes it).
 var _look := {}
+## How many times a crater's radius the ground round it is scorched.
+var _scorch := 1.0
 ## Lanes painted into the ground by who laid them (`set_lanes_for`), and the same as way
 ## segments (world metres, `Earthworks.segments_near`'s layout) under every tile they reach.
 var _lane_sets: Dictionary[StringName, Array] = {}
@@ -155,6 +157,7 @@ func _ready() -> void:
 		return
 	_look = (world["ground"] as Dictionary).duplicate()
 	_look.erase("_comment")
+	_scorch = maxf(float((world.get("grass", {}) as Dictionary).get("scorch", 1.0)), 1.0)
 	var soil: Array = _look["lane_soil"]
 	_look["lane_soil"] = Color(float(soil[0]), float(soil[1]), float(soil[2]))
 	# What shows through a strip where it is worn or shot through: the strip's own bed, and
@@ -559,7 +562,8 @@ func _pad_into(h: float, x: float, z: float, pads: Array) -> float:
 
 
 ## The ground of the tile holding `at` (x, z) as it stands now, to read on a worker thread:
-## {level: Callable(x, z) -> its height, digs: its craters (x, depth, z, radius)}.
+## {level: Callable(x, z) -> its height, digs: the craters that dig
+## or scorch it (x, depth, z, radius)}.
 func ground_now(at: Vector2) -> Dictionary:
 	var key := _tile_of(Vector3(at.x, 0.0, at.y))
 	var pads: Array = (_pads_in.get(key, []) as Array).duplicate()
@@ -617,8 +621,11 @@ func _dent(x: float, z: float, depth: float, radius: float) -> void:
 	if _dig_log.size() > max_dig_log:
 		_dig_log.remove_at(0)
 	var dig := Vector4(x, depth, z, radius)
-	var low := _tile_of(center - Vector3(radius, 0, radius))
-	var high := _tile_of(center + Vector3(radius, 0, radius))
+	# Tiles it only scorches know of it too, but their ground stands as it did.
+	var reach := GrassMap.scorch_reach(radius, _scorch)
+	var low := _tile_of(center - Vector3(reach, 0, reach))
+	var high := _tile_of(center + Vector3(reach, 0, reach))
+	var dug_area := Rect2(x - radius, z - radius, radius * 2.0, radius * 2.0)
 	for tx in range(low.x, high.x + 1):
 		for tz in range(low.y, high.y + 1):
 			var key := Vector2i(tx, tz)
@@ -627,11 +634,11 @@ func _dent(x: float, z: float, depth: float, radius: float) -> void:
 			_digs_in[key].append(dig)
 			# Collision right away: whoever stands there falls into the crater now. The
 			# visible tile follows within a frame or two, off the main thread.
-			if _collision.has(key):
+			if _collision.has(key) and dug_area.intersects(Rect2(Vector2(key) * TILE, Vector2.ONE * TILE), true):
 				_collision[key].queue_free()
 				_collision[key] = _build_collision(key)
 			_touch(key)
-	ground_changed.emit(Rect2(x - radius, z - radius, radius * 2.0, radius * 2.0))
+	ground_changed.emit(Rect2(x - reach, z - reach, reach * 2.0, reach * 2.0))
 	var puddle := heights.water.flood(center, radius, depth)
 	if puddle != Vector4.ZERO:
 		flooded.emit(puddle)
@@ -1119,18 +1126,24 @@ func _tile_inputs(key: Vector2i, spacing: float, pads: Array, digs: Array, lanes
 
 
 ## Per height sample of tile `key`, 1 where one of `digs` has dug a crater (lanes and strips
-## leave its earth unpainted); empty when there are none.
+## leave its earth unpainted), and 2 to 255 round it for how scorched the ground is; empty when
+## there are none.
 func _dug_mask(key: Vector2i, spacing: float, digs: Array) -> PackedByteArray:
 	var mask := PackedByteArray()
 	if digs.is_empty():
 		return mask
 	var n := int(TILE / spacing) + 1
 	mask.resize(n * n)
+	var scorching := GrassMap.scorchers(digs)
 	for j in n:
 		for i in n:
 			var x := key.x * TILE + i * spacing
 			var z := key.y * TILE + j * spacing
-			mask[j * n + i] = 1 if _dig_into(0.0, x, z, digs) < -DUG_DEPTH else 0
+			if _dig_into(0.0, x, z, digs) < -DUG_DEPTH:
+				mask[j * n + i] = 1
+			elif not scorching.is_empty():
+				var burnt := GrassMap.scorched(x, z, scorching, _scorch)
+				mask[j * n + i] = 2 + int(burnt * 253.0) if burnt > 0.0 else 0
 	return mask
 
 

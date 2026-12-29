@@ -268,7 +268,7 @@ func _baker(cell: Vector2i) -> Callable:
 	if ground != null:
 		var now: Dictionary = ground.call(&"ground_now", area.get_center())
 		level = now["level"]
-		digs = now["digs"]
+		digs = (now["digs"] as Array).filter(func(d: Vector4) -> bool: return area.grow(GrassMap.scorch_reach(d.w, float(_cfg["scorch"])) + 1.0).has_point(Vector2(d.x, d.z)))
 	return maps.bake.bind(cell, level, digs, near_clearings, near_yards)
 
 

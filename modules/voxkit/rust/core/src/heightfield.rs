@@ -56,10 +56,16 @@ pub struct Tile<'a> {
     /// Ways over the tile, `ways::WAY_STRIDE` floats each, in tile-local metres.
     pub ways: &'a [f32],
     pub look: Look,
-    /// Per height sample, non-zero where a crater has been dug (empty when none has): ways
-    /// leave the earth there unpainted.
+    /// Per height sample, `DUG` where a crater has been dug (ways leave the earth there
+    /// unpainted) and above that how scorched the ground is, up to 255; empty when none has.
     pub dug: &'a [u8],
 }
+
+/// What `Tile::dug` holds where a crater is.
+pub const DUG: u8 = 1;
+/// Burnt ground: at a crater's rim, and where the fire only browned it.
+const CHAR: Colour = 0x241C15;
+const SINGED: Colour = 0x5E4A2C;
 
 impl Tile<'_> {
     fn size(&self) -> f32 {
@@ -152,7 +158,27 @@ impl Tile<'_> {
         let last = (self.cn - 1) as f32;
         let ix = (x / self.spacing).round().clamp(0.0, last) as usize;
         let iz = (z / self.spacing).round().clamp(0.0, last) as usize;
-        self.dug[iz * self.cn + ix] != 0
+        self.dug[iz * self.cn + ix] == DUG
+    }
+
+    /// `ground` as column (`a`, `b`) at (x, z) shows it: charred beside a crater, browned
+    /// further off, each cell a little more or less than the next.
+    fn scorched(&self, ground: Colour, x: f32, z: f32, a: usize, b: usize) -> Colour {
+        if self.dug.len() < self.cn * self.cn {
+            return ground;
+        }
+        let last = (self.cn - 1) as f32;
+        let stray = |salt: u32| hash(a as u32, b as u32, salt, self.seed) - 0.5;
+        let ix = (x / self.spacing + stray(43)).round().clamp(0.0, last) as usize;
+        let iz = (z / self.spacing + stray(47)).round().clamp(0.0, last) as usize;
+        let burnt = f32::from(self.dug[iz * self.cn + ix].saturating_sub(DUG)) / 254.0;
+        if burnt <= 0.0 {
+            return ground;
+        }
+        // In steps, so neighbouring cells still merge into bigger faces.
+        let level = burnt + (hash(a as u32, b as u32, 53, self.seed) - 0.5) * 0.4;
+        let level = (level * 5.0).round().clamp(0.0, 5.0) / 5.0;
+        ways::mix(ground, ways::mix(SINGED, CHAR, level), level.sqrt() * 0.92)
     }
 
     /// Whether column (`a`, `b`) at (x, z) is bared by a crater: as `dug_at`, with an edge that
@@ -275,7 +301,7 @@ fn columns(t: &Tile) -> (Vec<i32>, Vec<f32>, Vec<Colour>) {
             } else if steep {
                 t.steep
             } else {
-                t.colour(x, z, a, b)
+                t.scorched(t.colour(x, z, a, b), x, z, a, b)
             };
         }
     }
@@ -1339,6 +1365,41 @@ mod tests {
         let blasted = mesh(&t);
         assert!(tops(&blasted, t.side) > 0);
         assert!(tops(&blasted, 0x00FF00) > 0);
+    }
+
+    #[test]
+    fn scorched_ground_darkens_towards_the_crater_and_keeps_its_shape() {
+        let heights = [1.0; 25];
+        let green = [0x00FF00; 4];
+        let mut t = tile(&heights, 5, &green);
+        let plain = mesh(&t);
+        let half = [128u8; 25];
+        t.dug = &half;
+        let burnt = mesh(&t);
+        let tops = |m: &Mesh| -> Vec<Colour> {
+            let up = m.normals.iter().zip(&m.colours).filter(|(n, _)| n[1] > 0.9);
+            up.map(|(_, &c)| c).collect()
+        };
+        assert!(tops(&plain).iter().all(|&c| c == 0x00FF00));
+        let burnt_tops = tops(&burnt);
+        assert!(
+            burnt_tops.iter().all(|&c| c != t.side),
+            "scorched is not dug"
+        );
+        let green_left = |tops: &[Colour]| {
+            tops.iter().map(|c| f64::from((c >> 8) & 0xFF)).sum::<f64>() / tops.len() as f64
+        };
+        let faint = [30u8; 25];
+        let full = [255u8; 25];
+        t.dug = &faint;
+        let faint_tops = tops(&mesh(&t));
+        t.dug = &full;
+        let full_tops = tops(&mesh(&t));
+        assert!(green_left(&faint_tops) < 255.0);
+        assert!(green_left(&burnt_tops) < green_left(&faint_tops));
+        assert!(green_left(&full_tops) < green_left(&burnt_tops));
+        let highest = |m: &Mesh| m.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
+        assert_eq!(highest(&plain), highest(&burnt));
     }
 
     #[test]

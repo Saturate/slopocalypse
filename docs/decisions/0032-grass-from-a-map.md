@@ -21,5 +21,5 @@ Every 16 m square round the camera draws the same planting of clumps. A small te
 - Thicker or taller grass costs the graphics card, not script time.
 - What presses the grass down is a second texture, 64 m wide, that wraps round as the camera moves (`GrassPress`). A texel keeps which way and how hard it was pressed, when, and for how long, so the shader raises the grass again by itself and script only works for what moves. Blasts reach too many texels for that, so the last four go to the shader as a list.
 - Each client works that out from what it sees; nothing is sent, and marks out of reach are forgotten.
-- Scorching would be one more value in the map.
+- Scorched grass is worked out from the craters themselves, so it lasts as long as they do and a late joiner sees the same.
 - Hiding in tall grass (#329) would need the server to ask `GrassMap.open_height` for the same field; it is not done here.

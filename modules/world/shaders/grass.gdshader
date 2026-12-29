@@ -19,6 +19,7 @@ uniform float tall_grass = 0.7;
 uniform float blade = 0.016;
 uniform vec3 green = vec3(0.1, 0.2, 0.04);
 uniform vec3 straw = vec3(0.45, 0.33, 0.11);
+uniform vec3 char = vec3(0.018, 0.014, 0.01);
 uniform vec2 wind = vec2(0.85, 0.53);
 uniform float gust_metres = 17.0;
 uniform float gust_speed = 4.5;
@@ -108,9 +109,12 @@ void vertex() {
 		VERTEX.xz = root.xz + turn * UV2 * inversesqrt(share) + side * wide + lean + pressed * high * up * 0.85;
 		VERTEX.y = root.y + map.r + up * high * (1.0 - 0.35 * leaning * leaning * bend) * (1.0 - 0.88 * flat_down);
 		// Seeded tips turn to straw first, and tall grass seeds.
-		float dry = clamp(map.b * 0.85 + (INSTANCE_CUSTOM.w - 0.5) * 0.3, 0.0, 1.0);
+		float burnt = clamp(map.b - 1.0, 0.0, 1.0);
+		float dry = clamp(min(map.b, 1.0) * 0.85 + (INSTANCE_CUSTOM.w - 0.5) * 0.3, 0.0, 1.0);
 		float seeded = tall * smoothstep(0.6, 1.0, up) * step(0.45, INSTANCE_CUSTOM.w) * 0.55;
 		colour = mix(green, straw * 0.8, max(dry, seeded)) * mix(0.7, 1.15, INSTANCE_CUSTOM.z);
+		// Singed blade by blade: straw further out, black at the rim.
+		colour = mix(colour, char, smoothstep(0.15, 0.75, burnt + (INSTANCE_CUSTOM.w - 0.5) * 0.4));
 		// Down among the blades it is dark, darker the deeper; a gust turns their light side up.
 		shade = mix(mix(0.6, 0.2, tall), 1.05, up) * (1.0 + gust * tall * up * 0.3);
 		// Lying down it shows its sides to the sky.
