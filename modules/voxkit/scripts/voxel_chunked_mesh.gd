@@ -10,6 +10,11 @@ extends Node3D
 ## nothing. Call `refresh()` after editing; it replaces just the changed sections. One mesh
 ## instance per section rather than one surface per section, because an `ArrayMesh` surface
 ## cannot be replaced on its own.
+##
+## Models that are not `editable` get a stand-in once drawn, made on voxkit's mesher threads
+## (docs/decisions/0033): past `sections.far_distance` metres only their outside is drawn,
+## neighbours of about one colour as one face, and their shadow comes at any distance from a
+## mesh of the same walls and rooms without their colours.
 
 ## A model drawn with `refresh_gradually` is all there.
 signal drawn
@@ -26,7 +31,7 @@ var model: VoxelModel:
 ## True for a model that gets shot at or broken: drawn in smaller sections.
 var editable := false
 
-static var _editable_chunks := -1
+static var _config := {}
 ## True when the model draws some materials see-through (`VoxelModel.set_clear_materials`):
 ## each section then has a second, see-through mesh for them.
 var layered := false
@@ -34,11 +39,23 @@ var layered := false
 ## The look of see-through voxels (glass): their own colour, mostly transparent, a little shine.
 static var _glass: StandardMaterial3D
 
+## The stand-in's looks: walls, and glass as a pane against a dark room.
+static var _far_walls: StandardMaterial3D
+static var _far_glass: StandardMaterial3D
+
+## Share of a pane's colour left in the stand-in, the rest being the dark behind it.
+const FAR_GLASS := 0.45
 ## Chunks meshed between looks at the clock while drawing gradually: a few ms at most.
 const CHUNKS_A_STEP := 4
 ## Everything still drawing a section at a time (`refresh_gradually`), all in the tree.
 static var _drawing: Array[VoxelChunkedMesh] = []
 static var _drawn_frame := -1
+## Whether a stand-in is wanted that no job has been started for yet.
+var _far_wanted := false
+## Mesher jobs for the stand-in: walls, glass, shadow. Empty when none are out.
+var _far_jobs := PackedInt64Array()
+## What is drawn past the far distance; its walls decide for the rest whether that is now.
+var _far: Array[MeshInstance3D] = []
 ## Whether the section size has been set on the model yet.
 var _sized := false
 ## Section id -> its mesh instance (sections with nothing to draw have none).
@@ -79,15 +96,24 @@ static func finish_all() -> void:
 
 
 func _ready() -> void:
-	set_process(is_drawing())
+	set_process(is_drawing() or _far_wanted)
+
+
+func _enter_tree() -> void:
+	if model != null and model.is_drawn() and _far.is_empty() and part_count() > 0:
+		_want_far()
 
 
 func _exit_tree() -> void:
 	_drawing.erase(self)
+	_drop_far_jobs()
 
 
 ## The first of them to run in a frame draws for all.
 func _process(_delta: float) -> void:
+	if not is_drawing():
+		_step_far()
+		return
 	var frame := Engine.get_process_frames()
 	if frame == _drawn_frame:
 		return
@@ -113,9 +139,131 @@ static func _nearest(to: Vector3) -> VoxelChunkedMesh:
 
 func _finish() -> void:
 	set_process(false)
+	_want_far()
 	if is_drawing():
 		_drawing.erase(self)
 		drawn.emit()
+
+
+## Asks for a stand-in of the model as it is now. Only in the tree: a mesh made elsewhere (a
+## lamp's look) is never seen from far off.
+func _want_far() -> void:
+	_drop_far_jobs()
+	if editable or model == null or not is_inside_tree() or far_distance() <= 0.0 or DisplayServer.get_name() == "headless":
+		return
+	_far_wanted = true
+	set_process(true)
+
+
+func _step_far() -> void:
+	if _far_wanted:
+		# Starting copies the model's cells.
+		if FrameBudget.open(&"mesh_far"):
+			_far_wanted = false
+			var t := Prof.start()
+			_far_jobs = model.mesh_far_start()
+			Prof.stop(&"voxkit/far_start", t)
+	elif _far_jobs.is_empty():
+		set_process(false)
+	else:
+		_take_far()
+
+
+func _drop_far_jobs() -> void:
+	_far_wanted = false
+	for job in _far_jobs:
+		VoxelModel.mesh_drop(job)
+	_far_jobs.clear()
+
+
+## Puts the stand-in up once all of it is meshed.
+func _take_far() -> void:
+	for job in _far_jobs:
+		if not VoxelModel.mesh_ready(job):
+			return
+	if not FrameBudget.open(&"mesh_far"):
+		return
+	set_process(false)
+	var t := Prof.start()
+	var arrays: Array[Array] = []
+	for job in _far_jobs:
+		arrays.append(VoxelModel.mesh_take(job))
+	_far_jobs.clear()
+	show_far(arrays[0], arrays[1], arrays[2])
+	Prof.stop(&"voxkit/far", t)
+
+
+## Draws `walls` and `glass` past the far distance in place of the sections, and has `shadow`
+## cast the shadow of both. Lamps draw the shadow of everything near them whatever its
+## distance from the camera, so only one mesh may cast. All of it hangs on the walls' own distance
+## (`visibility_parent`): sections measuring for themselves would leave gaps at the change.
+func show_far(walls: Array, glass: Array, shadow: Array) -> void:
+	_clear_far()
+	if walls.is_empty() or shadow.is_empty():
+		return
+	var outside := _far_part("Far", walls, far_wall_material())
+	outside.visibility_range_begin = far_distance()
+	outside.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not glass.is_empty():
+		var panes := _far_part("FarGlass", glass, far_glass_material())
+		panes.visibility_range_begin = far_distance()
+		panes.custom_aabb = outside.mesh.get_aabb()
+		panes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var caster := _far_part("Shadow", shadow, VoxGenerator.material())
+	caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	for part: MeshInstance3D in _parts.values() + _clear_parts.values():
+		_near_only(part)
+
+
+func _far_part(part_name: String, arrays: Array, material: Material) -> MeshInstance3D:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, material)
+	var part := MeshInstance3D.new()
+	part.name = part_name
+	part.mesh = mesh
+	add_child(part)
+	_far.append(part)
+	return part
+
+
+## Hides `part` while the stand-in is drawn, and leaves its shadow to the shadow mesh.
+func _near_only(part: MeshInstance3D) -> void:
+	part.visibility_parent = part.get_path_to(_far[0])
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _clear_far() -> void:
+	for part: MeshInstance3D in _parts.values() + _clear_parts.values():
+		part.visibility_parent = NodePath()
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for part in _far:
+		part.queue_free()
+	_far.clear()
+
+
+## Both sides, so nobody behind the house shows through its panes and its missing rooms.
+static func far_wall_material() -> StandardMaterial3D:
+	if _far_walls == null:
+		_far_walls = VoxGenerator.material().duplicate()
+		_far_walls.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _far_walls
+
+
+## Solid but for people: someone at a window can see out and shoot, so they must show. Reading
+## their mark takes a see-through material, drawn before every other one: lit windows stand in
+## front of it and leave no depth to keep it off them.
+static func far_glass_material() -> StandardMaterial3D:
+	if _far_glass == null:
+		_far_glass = glass_material().duplicate()
+		_far_glass.albedo_color = Color(FAR_GLASS, FAR_GLASS, FAR_GLASS)
+		_far_glass.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
+		_far_glass.render_priority = Material.RENDER_PRIORITY_MIN
+		_far_glass.stencil_mode = BaseMaterial3D.STENCIL_MODE_CUSTOM
+		_far_glass.stencil_flags = BaseMaterial3D.STENCIL_FLAG_READ
+		_far_glass.stencil_compare = BaseMaterial3D.STENCIL_COMPARE_NOT_EQUAL
+		_far_glass.stencil_reference = StencilMarks.PERSON
+	return _far_glass
 
 
 func _rebuild(remesh: Callable) -> int:
@@ -139,13 +287,23 @@ func _rebuild(remesh: Callable) -> int:
 
 ## Section side in chunks for models that get edited (voxkit.json `sections.editable_chunks`).
 static func editable_chunks() -> int:
-	if _editable_chunks < 0:
-		_editable_chunks = FALLBACK_EDITABLE_CHUNKS
+	return maxi(1, int(_sections()["editable_chunks"]))
+
+
+## Metres past which a model is drawn as its stand-in (voxkit.json `sections.far_distance`; 0
+## draws every model whole at any distance).
+static func far_distance() -> float:
+	return float(_sections()["far_distance"])
+
+
+static func _sections() -> Dictionary:
+	if _config.is_empty():
+		_config = {"editable_chunks": FALLBACK_EDITABLE_CHUNKS, "far_distance": 0.0}
 		var data: Variant = Data.load_json(CONFIG)
 		var sections: Variant = (data as Dictionary).get("sections") if data is Dictionary else null
-		if sections is Dictionary and Data.require(CONFIG + " sections", sections, {"editable_chunks": TYPE_FLOAT}):
-			_editable_chunks = maxi(1, int((sections as Dictionary)["editable_chunks"]))
-	return _editable_chunks
+		if sections is Dictionary and Data.require(CONFIG + " sections", sections, {"editable_chunks": TYPE_FLOAT, "far_distance": TYPE_FLOAT}):
+			_config = sections
+	return _config
 
 
 ## Puts `arrays` on section `id`'s instance in `parts` (making it), or frees it when empty.
@@ -163,6 +321,8 @@ func _show(parts: Dictionary[int, MeshInstance3D], id: int, arrays: Array, mater
 		part.name = part_name
 		add_child(part)
 		parts[id] = part
+		if not _far.is_empty():
+			_near_only(part)
 	parts[id].mesh = mesh
 
 
@@ -203,6 +363,8 @@ func part_count() -> int:
 
 
 func _clear() -> void:
+	_drop_far_jobs()
+	_clear_far()
 	for part: MeshInstance3D in _parts.values():
 		part.queue_free()
 	_parts.clear()

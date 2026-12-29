@@ -205,3 +205,17 @@ func test_a_city_that_goes_while_being_laid_leaves_no_job_behind() -> void:
 	await get_tree().process_frame
 	remove_child(site)
 	assert_int(VoxelGround.mesh_jobs()).is_equal(0)
+
+
+func test_a_street_far_off_takes_over_where_the_near_one_stops() -> void:
+	var site := _site()
+	site._road(Rect2(0, 0, 8, 40), false, true, 90)
+	var street := site.get_node("Street90")
+	var near := street.find_children("Near*", "MeshInstance3D", true, false)
+	var far := street.find_children("Far*", "MeshInstance3D", true, false)
+	assert_int(near.size()).is_equal(4)
+	assert_int(far.size()).is_equal(4)
+	for i in near.size():
+		assert_float((near[i] as MeshInstance3D).visibility_range_end).is_equal((far[i] as MeshInstance3D).visibility_range_begin)
+		assert_vector((near[i] as Node3D).position).is_equal((far[i] as Node3D).position)
+		assert_float((far[i] as MeshInstance3D).mesh.get_aabb().size.z).is_equal_approx(10.0, 0.2)

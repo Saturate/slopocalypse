@@ -27,6 +27,11 @@ const GRATE_SIZE := Vector2(1.2, 0.5)
 ## The share of paving slabs a shade off the rest.
 const RELAID := 0.18
 const TREE_VOXEL := 0.1
+## Streets are drawn in lengths of about this many metres, near ones whole.
+const STREET_PIECE := 10.0
+## Columns under one face of a street far off, across and along it.
+const STREET_FAR_ACROSS := 1
+const STREET_FAR_ALONG := 5
 const TREE_VARIANTS := 3
 ## How long `lay_ground` sleeps between looks at the mesher threads.
 const MESH_WAIT_USEC := 200
@@ -341,11 +346,40 @@ func _road(rect: Rect2, along_x: bool, marked: bool, piece: int) -> void:
 	for crossing: Rect2 in plan["crossings"]:
 		if rect.grow(0.01).encloses(crossing):
 			_zebra(model, where, crossing, asphalt)
-	var part := MeshInstance3D.new()
-	part.name = "Street%d" % piece
-	part.transform = where
-	add_child(part)
-	_mesh_later(model, func(made: ArrayMesh) -> void: part.mesh = WetGround.lay(made))
+	var street := Node3D.new()
+	street.name = "Street%d" % piece
+	street.transform = where
+	add_child(street)
+	var count := maxi(1, roundi(length / STREET_PIECE))
+	var deep := length / count
+	for i in count:
+		var from := i * deep - length / 2.0
+		_street_piece(street, model.copy_box(Vector3(-width, -1.0, from), Vector3(width, 1.0, from + deep)))
+
+
+## One length of a street (`VoxelModel.copy_box` of it): every cell of it close by, and past
+## `street_detail_distance` its surface alone, which is flat enough to cast no shadow.
+func _street_piece(street: Node3D, cut: Dictionary) -> void:
+	var model: VoxelModel = cut["model"]
+	var detail := float(config.get("street_detail_distance", 50.0))
+	var near := MeshInstance3D.new()
+	near.name = "Near"
+	near.position = cut["offset"]
+	near.visibility_range_end = detail
+	street.add_child(near, true)
+	var away := MeshInstance3D.new()
+	away.name = "Far"
+	away.position = cut["offset"]
+	away.visibility_range_begin = detail
+	away.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	street.add_child(away, true)
+	var top := ArrayMesh.new()
+	top.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, model.mesh_tops(STREET_FAR_ACROSS, STREET_FAR_ALONG))
+	away.mesh = WetGround.lay(top)
+	_mesh_later(model, func(made: ArrayMesh) -> void:
+		near.mesh = WetGround.lay(made)
+		# The change comes at the same distance for both, measured from the same middle.
+		away.custom_aabb = made.get_aabb())
 
 
 ## White bars along the traffic, across the street kerb to kerb, painted over the asphalt

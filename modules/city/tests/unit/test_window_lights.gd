@@ -96,4 +96,5 @@ func test_broken_data_is_refused_with_the_field_named() -> void:
 
 func test_the_glow_leaves_people_alone() -> void:
 	var code := WindowLights.material().shader.code
+	assert_int(WindowLights.material().render_priority).is_greater(VoxelChunkedMesh.far_glass_material().render_priority)
 	assert_str(code).contains("stencil_mode read, compare_not_equal, %d;" % StencilMarks.PERSON)

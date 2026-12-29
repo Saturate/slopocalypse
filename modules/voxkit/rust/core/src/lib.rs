@@ -1371,6 +1371,141 @@ impl Grid {
         out
     }
 
+    /// Which cells are air open to the outside: a flood from the grid's edges through empty
+    /// cells. Glass counts as a wall here, so rooms behind windows stay inside.
+    fn outside(&self) -> Vec<bool> {
+        let n = [self.nx, self.ny, self.nz];
+        let mut out = vec![false; n[0] * n[1] * n[2]];
+        let mut stack: Vec<[usize; 3]> = Vec::new();
+        for y in 0..n[1] {
+            for z in 0..n[2] {
+                for x in 0..n[0] {
+                    let edge = x == 0
+                        || y == 0
+                        || z == 0
+                        || x == n[0] - 1
+                        || y == n[1] - 1
+                        || z == n[2] - 1;
+                    if edge && self.cells[self.index(x, y, z)] == EMPTY {
+                        out[self.index(x, y, z)] = true;
+                        stack.push([x, y, z]);
+                    }
+                }
+            }
+        }
+        while let Some(p) = stack.pop() {
+            for a in 0..3 {
+                for step in [-1i64, 1] {
+                    let mut q = p.map(|v| v as i64);
+                    q[a] += step;
+                    if q[a] < 0 || q[a] >= n[a] as i64 {
+                        continue;
+                    }
+                    let q = q.map(|v| v as usize);
+                    let i = self.index(q[0], q[1], q[2]);
+                    if !out[i] && self.cells[i] == EMPTY {
+                        out[i] = true;
+                        stack.push(q);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The model from far off: `(walls, glass)`, only the faces open to the air outside, so
+    /// nothing of the rooms, and neighbours of about one colour as one face in their mean. The
+    /// glass is drawn a third of a cell back in its frame, which leaves room in front of it
+    /// for a light behind the pane. `levels`: how bright a face corner is at each corner level.
+    pub fn mesh_far(&self, levels: Option<[f32; 4]>) -> (Mesh, Mesh) {
+        let outside = self.outside();
+        let shown = |p: [usize; 3], q: [i64; 3], u: usize, v: usize, glass: bool| {
+            let i = self.index(p[0], p[1], p[2]);
+            let here = self.cells[i];
+            if here == EMPTY || self.clear[usize::from(self.materials[i])] != glass {
+                return None;
+            }
+            let n = [self.nx, self.ny, self.nz];
+            let inside = (0..3).all(|a| q[a] >= 0 && q[a] < n[a] as i64);
+            if inside && !outside[self.index(q[0] as usize, q[1] as usize, q[2] as usize)] {
+                return None;
+            }
+            let shade = levels.map_or(1.0, |l| {
+                let corners = self.corner_levels(q, u, v);
+                corners.iter().map(|&c| l[usize::from(c)]).sum::<f32>() / 4.0
+            });
+            let channel = |at: u32| (((here >> at) & 0xFF) as f32 * shade) as u32;
+            Some((channel(16) << 16) | (channel(8) << 8) | channel(0))
+        };
+        (
+            self.mesh_similar(0.0, |p, q, u, v| shown(p, q, u, v, false)),
+            self.mesh_similar(self.voxel / 3.0, |p, q, u, v| shown(p, q, u, v, true)),
+        )
+    }
+
+    /// The same solid faces as `mesh`, without their colours: what the model's shadow needs,
+    /// in far fewer faces. Glass is left out, so light still falls through a window.
+    pub fn mesh_shadow(&self) -> Mesh {
+        self.mesh_similar(0.0, |p, q, _, _| {
+            let p = p.map(|c| c as i64);
+            let shows = self.solid(p) && !self.clear_at(p) && (!self.solid(q) || self.clear_at(q));
+            shows.then_some(0)
+        })
+    }
+
+    /// Faces where `face(cell, the cell it looks at, u, v)` gives a colour, neighbours of
+    /// about the same one merged, each `back` metres into its cell.
+    fn mesh_similar(
+        &self,
+        back: f32,
+        face: impl Fn([usize; 3], [i64; 3], usize, usize) -> Option<Colour>,
+    ) -> Mesh {
+        let n = [self.nx, self.ny, self.nz];
+        let o = self.origin();
+        let mut out = Mesh::default();
+        for axis in 0..3 {
+            let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+            for down in [false, true] {
+                for slice in 0..n[axis] {
+                    let mut mask = vec![None; n[u] * n[v]];
+                    let mut any = false;
+                    for j in 0..n[v] {
+                        for i in 0..n[u] {
+                            let mut p = [0usize; 3];
+                            p[axis] = slice;
+                            p[u] = i;
+                            p[v] = j;
+                            if self.cells[self.index(p[0], p[1], p[2])] == EMPTY {
+                                continue;
+                            }
+                            let mut q = p.map(|c| c as i64);
+                            q[axis] += if down { -1 } else { 1 };
+                            mask[j * n[u] + i] = face(p, q, u, v);
+                            any |= mask[j * n[u] + i].is_some();
+                        }
+                    }
+                    if !any {
+                        continue;
+                    }
+                    let plane = if down { slice } else { slice + 1 } as f32 * self.voxel;
+                    let sign = if down { -1.0 } else { 1.0 };
+                    for (i, j, w, h, colour) in merge_similar(mask, n[u], n[v]) {
+                        let mut corner = [0f32; 3];
+                        corner[axis] = o[axis] + plane - sign * back;
+                        corner[u] = o[u] + i as f32 * self.voxel;
+                        corner[v] = o[v] + j as f32 * self.voxel;
+                        let (mut du, mut dv, mut normal) = ([0f32; 3], [0f32; 3], [0f32; 3]);
+                        du[u] = w as f32 * self.voxel;
+                        dv[v] = h as f32 * self.voxel;
+                        normal[axis] = sign;
+                        out.push_quad(corner, du, dv, normal, colour, [OPEN; 4], down);
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Greedy mesh of the cells in `lo..hi` (per axis). Neighbours outside the range still
     /// hide faces, but only cells inside it get faces, so meshes of adjacent ranges meet
     /// without gaps or doubles.
@@ -1473,6 +1608,63 @@ struct Slice {
 /// A face's merge key: its colour in the low bits and its four corner levels above, so only
 /// faces that match in both merge. `NONE` is no face.
 const NONE: u64 = u64::MAX;
+
+/// The furthest apart, per channel of 255, colours in one face of `merge_similar` may be: wider
+/// than the speckle fills put on a surface, narrower than from a wall to its window frames.
+const SIMILAR: u32 = 48;
+
+/// Greedy rectangles of colours no further than `SIMILAR` apart in a `nu` x `nv` mask, each in
+/// its cells' mean colour: `(i, j, width, height, colour)`.
+fn merge_similar(
+    mut mask: Vec<Option<Colour>>,
+    nu: usize,
+    nv: usize,
+) -> Vec<(usize, usize, usize, usize, Colour)> {
+    let channels = |c: Colour| [16, 8, 0].map(|at| (c >> at) & 0xFF);
+    let mut out = Vec::new();
+    for j in 0..nv {
+        for i in 0..nu {
+            let Some(first) = mask[j * nu + i] else {
+                continue;
+            };
+            let (mut lo, mut hi) = (channels(first), channels(first));
+            // Takes `cells` in if they all keep to the range, which then holds them too.
+            let mut take = |cells: &[Option<Colour>]| {
+                let (mut l, mut h) = (lo, hi);
+                for cell in cells {
+                    let Some(c) = cell.map(channels) else {
+                        return false;
+                    };
+                    for a in 0..3 {
+                        l[a] = l[a].min(c[a]);
+                        h[a] = h[a].max(c[a]);
+                        if h[a] - l[a] > SIMILAR {
+                            return false;
+                        }
+                    }
+                }
+                (lo, hi) = (l, h);
+                true
+            };
+            let mut w = 1;
+            while i + w < nu && take(&mask[j * nu + i + w..=j * nu + i + w]) {
+                w += 1;
+            }
+            let mut h = 1;
+            while j + h < nv && take(&mask[(j + h) * nu + i..(j + h) * nu + i + w]) {
+                h += 1;
+            }
+            let mut sums = [0u64; 3];
+            for cell in (j..j + h).flat_map(|row| row * nu + i..row * nu + i + w) {
+                let c = channels(mask[cell].take().unwrap_or(first));
+                (0..3).for_each(|a| sums[a] += u64::from(c[a]));
+            }
+            let mean = sums.map(|s| (s / (w * h) as u64) as u32);
+            out.push((i, j, w, h, (mean[0] << 16) | (mean[1] << 8) | mean[2]));
+        }
+    }
+    out
+}
 
 /// Greedy rectangles of equal keys in a `nu` x `nv` mask, at most `cap_u` by `cap_v` cells:
 /// `(i, j, width, height, key)` each.
@@ -1712,6 +1904,61 @@ mod tests {
 
     fn fill(c: Colour) -> Op {
         Op::Fill(Paint::solid(c))
+    }
+
+    /// A 3 m block with 0.3 m walls round a room, speckled, with a pane in its -z wall.
+    fn room_with_a_window() -> Grid {
+        let mut g = Grid::new([3.0, 3.0, 3.0], 0.1);
+        let speckled = Op::Fill(Paint {
+            colour: 0x00B4_5040,
+            jitter: 0.1,
+            seed: 3,
+        });
+        g.fill_box([-1.5, 0.0, -1.5], [1.5, 3.0, 1.5], speckled);
+        g.fill_box([-1.2, 0.3, -1.2], [1.2, 2.7, 1.2], Op::Carve);
+        g.brush = 7;
+        g.fill_box([-0.5, 1.0, -1.6], [0.5, 2.0, -1.1], fill(BLUE));
+        g.set_clear(7, true);
+        g
+    }
+
+    #[test]
+    fn far_off_a_room_is_its_outside_with_the_speckle_gone_and_the_pane_set_back() {
+        let (walls, glass) = room_with_a_window().mesh_far(None);
+        // Five whole sides, and four faces round the pane.
+        assert_eq!(walls.quad_count(), 9);
+        assert_eq!(glass.quad_count(), 1);
+        assert!(
+            glass
+                .positions
+                .iter()
+                .all(|p| (p[2] + 1.5 - 0.1 / 3.0).abs() < 1e-4)
+        );
+    }
+
+    #[test]
+    fn far_off_a_doorway_still_shows_the_room_behind_it() {
+        let mut g = room_with_a_window();
+        g.fill_box([-1.6, 0.3, -0.3], [-1.1, 2.0, 0.3], Op::Carve);
+        let floor = |m: &Mesh| {
+            m.positions
+                .iter()
+                .any(|p| p[0].abs() < 1.3 && (p[1] - 0.3).abs() < 1e-4)
+        };
+        assert!(floor(&g.mesh_far(None).0));
+    }
+
+    #[test]
+    fn a_shadow_mesh_covers_every_solid_face_and_leaves_the_window_open() {
+        let g = room_with_a_window();
+        let area = |m: &Mesh| -> i64 {
+            area_by_colour(std::slice::from_ref(m), g.voxel)
+                .values()
+                .sum()
+        };
+        let shadow = g.mesh_shadow();
+        assert_eq!(area(&shadow), area(&g.mesh()));
+        assert!(shadow.quad_count() * 10 < g.mesh().quad_count());
     }
 
     #[test]
