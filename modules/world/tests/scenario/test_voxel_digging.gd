@@ -248,3 +248,14 @@ func test_a_pad_levels_the_ground_under_it_and_eases_back_into_the_slope() -> vo
 	# Clearing the pads gives the slope back.
 	_voxels.set_pads([])
 	assert_float(_voxels.surface_height(centre.x, centre.z)).is_equal_approx(_voxels.ground_height(centre.x, centre.z), 0.001)
+
+
+func test_levelled_ground_keeps_its_grass_and_a_crater_in_it_is_bare() -> void:
+	var before := _voxels.ground_colour(_out.x, _out.z)
+	assert_that(before).is_not_equal(VoxelWorld.DIRT)
+	var level := _voxels.ground_height(_out.x, _out.z) - 2.0
+	_voxels.set_pads([{"at": Vector3(_out.x, level, _out.z), "half": Vector2(5, 5), "yaw": 0.0, "blend": 3.0}])
+	assert_float(_voxels.surface_height(_out.x, _out.z)).is_equal_approx(level, 0.05)
+	assert_that(_voxels.ground_colour(_out.x, _out.z)).is_equal(before)
+	_voxels.server_dig(Vector3(_out.x, level, _out.z), 2.5)
+	assert_that(_voxels.ground_colour(_out.x, _out.z)).is_equal(VoxelWorld.DIRT)
