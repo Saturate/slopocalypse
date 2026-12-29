@@ -2,5 +2,6 @@
   "id": "missions",
   "depends_on": ["world", "player", "voxkit"],
   "flag": "missions",
+  "debug_calls": ["server_choose", "server_ride_out", "type_changed"],
   "entry": "missions_module.gd"
 }
