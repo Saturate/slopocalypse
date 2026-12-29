@@ -77,7 +77,7 @@ func _ready() -> void:
 		mesh.layered = true
 		mesh.model = model
 		add_child(mesh)
-		mesh.refresh()
+		mesh.refresh_gradually()
 
 
 func _show_shared(gen: VoxGenerator) -> void:

@@ -31,6 +31,8 @@ var layered := false
 ## The look of see-through voxels (glass): their own colour, mostly transparent, a little shine.
 static var _glass: StandardMaterial3D
 
+## Still drawing, a section at a time (`refresh_gradually`).
+var _gradual := false
 ## Whether the section size has been set on the model yet.
 var _sized := false
 ## Section id -> its mesh instance (sections with nothing to draw have none).
@@ -41,6 +43,35 @@ var _clear_parts: Dictionary[int, MeshInstance3D] = {}
 
 ## Rebuilds the sections changed since the last refresh. Returns how many it rebuilt.
 func refresh() -> int:
+	_gradual = false
+	set_process(false)
+	return _rebuild(func() -> Dictionary: return model.remesh_dirty_sections())
+
+
+## Draws the model a section at a time as `FrameBudget` allows, for one nobody is waiting to
+## see change: a whole building at once took a quarter of a second. A `refresh()` meanwhile
+## draws the rest with it.
+func refresh_gradually() -> void:
+	if FrameBudget.limited:
+		_gradual = true
+		set_process(true)
+	else:
+		refresh()
+
+
+func _ready() -> void:
+	set_process(_gradual)
+
+
+func _process(_delta: float) -> void:
+	while FrameBudget.open(&"mesh_sections"):
+		if _rebuild(func() -> Dictionary: return model.remesh_next_section()) == 0:
+			_gradual = false
+			set_process(false)
+			return
+
+
+func _rebuild(remesh: Callable) -> int:
 	if model == null:
 		return 0
 	VoxShading.ensure()
@@ -48,7 +79,7 @@ func refresh() -> int:
 		model.set_section_chunks(editable_chunks())
 	_sized = true
 	var t := Prof.start()
-	var rebuilt: Dictionary = model.remesh_dirty_sections()
+	var rebuilt: Dictionary = remesh.call()
 	for key: Variant in rebuilt:
 		var id := int(key)
 		var pair: Array = rebuilt[key]
