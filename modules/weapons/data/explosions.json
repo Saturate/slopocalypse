@@ -13,6 +13,6 @@
   "dust": {"pieces": 110.0, "seconds": 4.0, "colour": [0.66, 0.57, 0.46, 0.38]},
   "debris": {"pieces": 40.0, "seconds": 2.0, "colour": [0.42, 0.35, 0.26, 1.0]},
   "wave": {"pieces": 170.0, "seconds": 0.8, "speed": 5.0, "colour": [0.7, 0.62, 0.5, 0.26]},
-  "shake": {"degrees": 2.2, "reach": 14.0, "seconds": 0.7},
+  "shake": {"degrees": 2.2, "reach": 14.0, "seconds": 0.7, "most_from_falls": 5.0},
   "scorch": {"size": 1.7, "darkness": 0.95, "seconds": 120.0, "fade_seconds": 20.0, "most": 24.0}
 }

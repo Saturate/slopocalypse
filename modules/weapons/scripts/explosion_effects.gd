@@ -6,7 +6,7 @@ extends Node
 const CONFIG := "res://modules/weapons/data/explosions.json"
 const FIRE_FIELDS := {"cubes": TYPE_FLOAT, "embers": TYPE_FLOAT, "fire_seconds": TYPE_FLOAT, "ember_seconds": TYPE_FLOAT, "brightness": TYPE_FLOAT, "light_seconds": TYPE_FLOAT, "light_energy": TYPE_FLOAT, "light_reach": TYPE_FLOAT}
 const PIECE_FIELDS := {"pieces": TYPE_FLOAT, "seconds": TYPE_FLOAT, "colour": TYPE_ARRAY}
-const SHAKE_FIELDS := {"degrees": TYPE_FLOAT, "reach": TYPE_FLOAT, "seconds": TYPE_FLOAT}
+const SHAKE_FIELDS := {"most_from_falls": TYPE_FLOAT, "degrees": TYPE_FLOAT, "reach": TYPE_FLOAT, "seconds": TYPE_FLOAT}
 const SCORCH_FIELDS := {"size": TYPE_FLOAT, "darkness": TYPE_FLOAT, "seconds": TYPE_FLOAT, "fade_seconds": TYPE_FLOAT, "most": TYPE_FLOAT}
 const SHAKE_SETTING := "shake_blasts"
 const SHAKE := &"blast"
@@ -14,8 +14,6 @@ const SHAKE := &"blast"
 const DUST_CUBE := 0.5
 const CLOD := Vector3(0.22, 0.16, 0.2)
 const MOST_PIECES := 5000.0
-## Metres: however wide what comes down is, it shakes the view as a blast this big at most.
-const MOST_SHAKING := 5.0
 ## How far over a blast the look for ground under it starts, and the ring of dust runs over it.
 const GROUND_ABOVE := 0.5
 const WAVE_LIFT := 0.25
@@ -114,7 +112,7 @@ func _add_fire(at: Vector3, radius: float) -> void:
 ## A part of a building coming down shakes the ground as a blast of its width would.
 func _on_part_landed(p: Dictionary) -> void:
 	var size: Vector3 = p.get("size", Vector3.ONE)
-	_shake(p["position"], minf(maxf(size.x, size.z) / 2.0, MOST_SHAKING))
+	_shake(p["position"], minf(maxf(size.x, size.z) / 2.0, float(config["shake"]["most_from_falls"])))
 
 
 func _on_explosion(p: Dictionary) -> void:

@@ -10,7 +10,7 @@ func _chunks(holder: Node3D) -> Array[FallingPart]:
 	model.fill_box(-Vector3(SIZE.x, 0.0, SIZE.z) / 2.0, Vector3(SIZE.x / 2.0, SIZE.y, SIZE.z / 2.0), Color.RED, 0.0, 0)
 	var rest := Vector3(1.0, 3.0, -4.0)
 	var box := AABB(rest - Vector3(SIZE.x, 0.0, SIZE.z) / 2.0, SIZE)
-	var out := FallingPart.chunks_of({"box": box, "drop": 3.0, "kilos": 5000.0}, {"model": model, "offset": rest}, null)
+	var out := FallingPart.chunks_of({"box": box, "drop": 3.0, "kilos": 5000.0}, {"model": model, "offset": rest}, null, (Data.load_json("res://modules/city/data/city.json") as Dictionary)["collapse"])
 	for chunk in out:
 		holder.add_child(chunk)
 	return out

@@ -22,6 +22,8 @@ const CRUMBLING := 0.3
 const LIES_DOWN := 0.12
 ## Fallen this far, metres, without landing: it left the world.
 const LOST_BELOW := 60.0
+## A piece this near something, metres, may lie on it.
+const ON_IT := 0.3
 
 ## One piece. `slot` is its place in its shape's MultiMesh and in that shape's `_drawn`.
 class Piece:
@@ -173,15 +175,30 @@ func throw(material: String, at: Vector3, out: Vector3, colour: Color, heavy := 
 func disturb(at: Vector3, radius: float) -> void:
 	for p in _pieces:
 		var away := p.at - at
-		if p.down < 0.0 or away.length() > radius:
-			continue
-		if p.down >= 1.0:
-			_moving.append(p)
-		p.down = -1.0
-		p.from_y = p.at.y
-		p.velocity = (away.normalized() + Vector3.UP) * randf_range(1.0, 4.0)
-		p.spin = Vector3(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0), randf_range(-6.0, 6.0))
+		if away.length() <= radius:
+			_up_again(p, away)
 	set_process(not _pieces.is_empty())
+
+
+## Whatever lies in or on `box` (in the space `where`) loses its hold.
+func disturb_box(where: Transform3D, box: AABB) -> void:
+	var into := where.affine_inverse()
+	var reach := box.grow(ON_IT)
+	for p in _pieces:
+		if reach.has_point(into * p.at):
+			_up_again(p, p.at - where * box.get_center())
+	set_process(not _pieces.is_empty())
+
+
+func _up_again(p: Piece, away: Vector3) -> void:
+	if p.down < 0.0:
+		return
+	if p.down >= 1.0:
+		_moving.append(p)
+	p.down = -1.0
+	p.from_y = p.at.y
+	p.velocity = (away.normalized() + Vector3.UP) * randf_range(1.0, 4.0)
+	p.spin = Vector3(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0), randf_range(-6.0, 6.0))
 
 
 func _process(delta: float) -> void:

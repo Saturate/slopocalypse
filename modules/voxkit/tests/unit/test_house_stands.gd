@@ -10,7 +10,9 @@ func _what_falls(model: VoxelModel) -> Dictionary:
 	assert_bool(model.support_start(STRENGTH, WARN)).is_true()
 	while not model.support_ready():
 		OS.delay_msec(1)
-	return model.support_take()
+	var found := model.support_take()
+	assert_bool(found["unfinished"]).is_false()
+	return found
 
 
 func _told(pieces: Array) -> String:

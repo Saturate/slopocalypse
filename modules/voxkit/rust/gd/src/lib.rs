@@ -418,18 +418,18 @@ impl VoxelModel {
         self.standing.ready()
     }
 
-    /// What `support_start` found, once: `falls` and `strained`, pieces heaviest first, each
-    /// `{edits, box, centre, kilos, drop}` in the model's space; `edits` take it out, `drop` is
-    /// how many metres it falls before it lands;
-    /// and `unfinished`, true when it was too much to work out and nothing falls. Empty while
-    /// it is still working.
+    /// What `support_start` found, once. `falls`: pieces, heaviest first, each `{edits, box,
+    /// centre, kilos, drop, footprint}` in the model's space; `edits` take it out, `drop` is how
+    /// many metres it falls before it lands, `footprint` the middles (x, z) of the 4 x 4 voxel
+    /// columns it is in. `strained`: the boxes of what would fall at the `warn` share.
+    /// `unfinished`: it was too much to work out, and nothing falls. Empty while still working.
     #[func]
     fn support_take(&mut self) -> VarDictionary {
         let mut out = VarDictionary::new();
         if let (Some(grid), Some(found)) = (self.grid.as_ref(), self.standing.take()) {
             out.set("unfinished", found.unfinished);
             out.set("falls", &standing::pieces(grid, &found.falls));
-            out.set("strained", &standing::pieces(grid, &found.strained));
+            out.set("strained", &standing::boxes(grid, &found.strained));
         }
         out
     }

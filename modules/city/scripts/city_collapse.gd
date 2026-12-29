@@ -6,10 +6,12 @@ extends Node
 ## everyone (`city.building_fell`) and whoever is under them is hurt. A fall may leave more
 ## hanging, so the house is asked again until it stands.
 
-const REQUIRED := {"strength": TYPE_FLOAT, "warns_at": TYPE_FLOAT, "warning_seconds": TYPE_FLOAT, "crush_damage": TYPE_FLOAT, "crush_weight": TYPE_FLOAT, "crush_drop": TYPE_FLOAT, "dust_weight": TYPE_FLOAT, "most_dust": TYPE_FLOAT}
+const REQUIRED := {"strength": TYPE_FLOAT, "warns_at": TYPE_FLOAT, "warning_seconds": TYPE_FLOAT, "crush_damage": TYPE_FLOAT, "crush_weight": TYPE_FLOAT, "crush_drop": TYPE_FLOAT, "dust_weight": TYPE_FLOAT, "most_dust": TYPE_FLOAT, "crumb_weight": TYPE_FLOAT, "chunk_area": TYPE_FLOAT, "pieces_per_m2": TYPE_FLOAT, "breaks_up_at": TYPE_FLOAT}
 ## People are looked for this far up from where a part lands, metres.
 const PEOPLE_HIGH := 2.0
 const MOST_CRUSHED := 32
+## Someone this far, metres, from the middle of a 0.6 m column of a part is under it.
+const UNDER := 0.6
 
 var site: CitySite
 ## city.json `collapse`.
@@ -22,7 +24,7 @@ var _shaken: Dictionary[String, bool] = {}
 var _asked: Dictionary[String, bool] = {}
 ## House id -> {at (when), parts}.
 var _coming: Dictionary[String, Dictionary] = {}
-## {at (when), house, part}, for who is under it then.
+## {at (when), house, part, footprint, hurt (by this fall so far)}, for who is under it then.
 var _landing: Array[Dictionary] = []
 
 
@@ -59,7 +61,7 @@ func _process(delta: float) -> void:
 	for entry in _landing.duplicate():
 		if _clock >= float(entry["at"]):
 			_landing.erase(entry)
-			_crush(entry["house"], entry["part"])
+			_crush(entry["house"], entry["part"], entry["footprint"], entry["hurt"])
 	Prof.stop(&"city/collapse", t)
 
 
@@ -68,27 +70,37 @@ func _answered(id: String, found: Dictionary) -> void:
 		Log.warn(&"city", "house %s: too much to work out what falls, left standing" % id)
 		return
 	var falls: Array = found.get("falls", [])
-	var groans: Array = falls if not falls.is_empty() else found.get("strained", [])
-	if groans.is_empty():
-		return
+	var worst := AABB()
 	for part: Dictionary in falls:
+		part["crumb"] = float(part["kilos"]) < float(config["crumb_weight"])
+		if not worst.has_volume() and not part["crumb"]:
+			worst = part["box"]
 		# The street, not the basement behind the wall: that is where people and rubble are.
 		part["drop"] = minf(float(part["drop"]), maxf((part["box"] as AABB).position.y, 0.0))
-	var worst: AABB = groans[0]["box"]
-	Net.server_broadcast(&"city.building_strains", {"house": id, "box": worst, "position": site.houses[id].global_transform * worst.get_center()})
+	if falls.is_empty() and not (found.get("strained", []) as Array).is_empty():
+		worst = found["strained"][0]
+	if worst.has_volume():
+		Net.server_broadcast(&"city.building_strains", {"house": id, "box": worst, "position": site.houses[id].global_transform * worst.get_center()})
 	if not falls.is_empty():
-		_coming[id] = {"at": _clock + float(config["warning_seconds"]), "parts": falls}
+		# Crumbs alone drop without a warning.
+		_coming[id] = {"at": _clock + (float(config["warning_seconds"]) if worst.has_volume() else 0.0), "parts": falls}
 
 
 func _let_go(id: String, parts: Array) -> void:
-	Net.server_broadcast(&"city.building_fell", {"house": id, "parts": parts})
+	var hurt: Array[HealthComponent] = []
 	for part: Dictionary in parts:
-		_landing.append({"at": _clock + sqrt(2.0 * float(part["drop"]) / _gravity), "house": id, "part": part})
+		var footprint: PackedVector2Array = part["footprint"]
+		# Only for here: nobody else asks who is under it.
+		part.erase("footprint")
+		if not part["crumb"]:
+			_landing.append({"at": _clock + sqrt(2.0 * float(part["drop"]) / _gravity), "house": id, "part": part, "footprint": footprint, "hurt": hurt})
+	Net.server_broadcast(&"city.building_fell", {"house": id, "parts": parts})
 	shaken(id)
 
 
-## Everyone where `part` lands is hurt by its weight and how far it fell, and it raises dust.
-func _crush(id: String, part: Dictionary) -> void:
+## Everyone `part` lands on is hurt by its weight and how far it fell, once a fall, and it
+## raises dust.
+func _crush(id: String, part: Dictionary, footprint: PackedVector2Array, hurt: Array[HealthComponent]) -> void:
 	var house := site.houses[id]
 	var box: AABB = part["box"]
 	var floor_y := box.position.y - float(part["drop"])
@@ -105,12 +117,20 @@ func _crush(id: String, part: Dictionary) -> void:
 	query.shape = shape
 	query.collision_mask = PhysicsLayers.BODIES
 	query.transform = house.global_transform * Transform3D(Basis.IDENTITY, Vector3(box.get_center().x, floor_y + PEOPLE_HIGH / 2.0, box.get_center().z))
-	var hurt: Array[HealthComponent] = []
+	var to_house := house.global_transform.affine_inverse()
 	for hit in house.get_world_3d().direct_space_state.intersect_shape(query, MOST_CRUSHED):
-		var health := HealthComponent.find_on(hit["collider"] as Node)
-		if health != null and not health in hurt:
+		var body := hit["collider"] as Node3D
+		var health := HealthComponent.find_on(body)
+		if health != null and not health in hurt and _is_under(to_house * body.global_position, footprint):
 			hurt.append(health)
 			health.server_apply_damage(damage, null, &"", &"crush")
+
+
+static func _is_under(at: Vector3, footprint: PackedVector2Array) -> bool:
+	for column in footprint:
+		if column.distance_to(Vector2(at.x, at.z)) < UNDER:
+			return true
+	return false
 
 
 ## `crush_damage` for a part of `crush_weight` a square metre fallen `crush_drop` metres, as

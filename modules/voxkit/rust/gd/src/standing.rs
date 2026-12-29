@@ -1,6 +1,7 @@
 //! A model's weights and what they rest on (`voxkit_core::support`), worked out on a thread.
 
 use godot::prelude::*;
+use std::collections::BTreeSet;
 use std::sync::RwLock;
 use std::thread::{self, JoinHandle};
 use voxkit_core::support::{MAX_CELL, Material, Outcome, Piece, Rules, Structure};
@@ -113,21 +114,47 @@ impl Drop for Standing {
     }
 }
 
+/// Where each coarse cell of `piece` is seen from above, its middle, once.
+fn footprint(grid: &Grid, piece: &Piece) -> PackedVector2Array {
+    let half = MAX_CELL as f32 / 2.0;
+    let low = grid.corner();
+    let cells: BTreeSet<[u32; 2]> = piece.blocks.iter().map(|b| [b.at[0], b.at[2]]).collect();
+    let middle = |v: u32, a: usize| low[a] + (v as f32 + half) * grid.voxel;
+    cells
+        .iter()
+        .map(|c| Vector2::new(middle(c[0], 0), middle(c[1], 2)))
+        .collect()
+}
+
+/// Where `piece` is, in the model's space.
+fn bounds(grid: &Grid, piece: &Piece) -> Aabb {
+    let low = grid.corner();
+    let at = |p: [u32; 3]| {
+        let [x, y, z] = [0, 1, 2].map(|a| low[a] + p[a] as f32 * grid.voxel);
+        Vector3::new(x, y, z)
+    };
+    let lo = at(piece.lo);
+    Aabb::new(lo, at(piece.hi) - lo)
+}
+
+pub fn boxes(grid: &Grid, found: &[Piece]) -> Array<Aabb> {
+    found.iter().map(|p| bounds(grid, p)).collect()
+}
+
 pub fn pieces(grid: &Grid, found: &[Piece]) -> Array<VarDictionary> {
     let low = grid.corner();
     let at = |p: [f32; 3]| Vector3::new(low[0] + p[0], low[1] + p[1], low[2] + p[2]);
-    let metres = |p: [u32; 3]| at(p.map(|v| v as f32 * grid.voxel));
     found
         .iter()
         .zip(falls::drops(grid, found))
         .map(|(p, drop)| {
             let mut out = VarDictionary::new();
-            let lo = metres(p.lo);
             out.set("edits", &encode_all(&falls::cut(grid, p)));
-            out.set("box", Aabb::new(lo, metres(p.hi) - lo));
+            out.set("box", bounds(grid, p));
             out.set("centre", at(p.centre_mm.map(|v| v as f32 / 1000.0)));
             out.set("kilos", (p.grams / 1000) as f32);
             out.set("drop", drop as f32 * grid.voxel);
+            out.set("footprint", &footprint(grid, p));
             out
         })
         .collect()

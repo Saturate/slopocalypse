@@ -105,18 +105,20 @@ pub fn lift(grid: &Grid, edits: &[Edit]) -> Option<(Grid, [f32; 3])> {
     for e in edits {
         match *e {
             Edit::CutBox { lo, hi } => {
-                for y in lo[1]..hi[1] {
-                    for z in lo[2]..hi[2] {
-                        for x in lo[0]..hi[0] {
-                            take([x, y, z].map(i64::from));
+                let size = [grid.nx, grid.ny, grid.nz];
+                let [xs, ys, zs] = [0, 1, 2]
+                    .map(|a| i64::from(lo[a]).max(0)..i64::from(hi[a]).min(size[a] as i64));
+                for y in ys {
+                    for z in zs.clone() {
+                        for x in xs.clone() {
+                            take([x, y, z]);
                         }
                     }
                 }
             }
             Edit::CutBlock { at, mask } => {
-                let at = at.map(|v| u32::try_from(v).unwrap_or(0));
                 for bit in (0..64).filter(|b| mask >> b & 1 == 1) {
-                    take(place(at, bit));
+                    take(place(at.map(i64::from), bit));
                 }
             }
             _ => {}
@@ -148,7 +150,7 @@ pub fn lift(grid: &Grid, edits: &[Edit]) -> Option<(Grid, [f32; 3])> {
 fn standing(grid: &Grid, at: [u32; 3]) -> u64 {
     let mut mask = 0;
     for bit in 0..64 {
-        let [x, y, z] = place(at, bit);
+        let [x, y, z] = place(at.map(i64::from), bit);
         if grid.get(x, y, z) != EMPTY {
             mask |= 1 << bit;
         }
@@ -157,11 +159,12 @@ fn standing(grid: &Grid, at: [u32; 3]) -> u64 {
 }
 
 /// Where bit `bit` of a block at `at` is.
-fn place(at: [u32; 3], bit: u32) -> [i64; 3] {
+fn place(at: [i64; 3], bit: u32) -> [i64; 3] {
+    let bit = i64::from(bit);
     [
-        i64::from(at[0] + (bit & 3)),
-        i64::from(at[1] + (bit >> 4)),
-        i64::from(at[2] + ((bit >> 2) & 3)),
+        at[0] + (bit & 3),
+        at[1] + (bit >> 4),
+        at[2] + ((bit >> 2) & 3),
     ]
 }
 
@@ -260,6 +263,22 @@ mod tests {
             assert!((low[a] + at[a] - was).abs() < 1e-3, "axis {a}");
         }
         assert!(lift(&g, &[]).is_none());
+    }
+
+    #[test]
+    fn lifting_stops_at_the_grid_however_far_a_cut_goes() {
+        let g = wall();
+        let all = Edit::CutBox {
+            lo: [i16::MIN; 3],
+            hi: [i16::MAX; 3],
+        };
+        let outside = Edit::CutBlock {
+            at: [-4, 0, 0],
+            mask: u64::MAX,
+        };
+        let (part, _) = lift(&g, &[all]).expect("it takes everything");
+        assert_eq!(part.filled(), g.filled());
+        assert!(lift(&g, &[outside]).is_none());
     }
 
     #[test]

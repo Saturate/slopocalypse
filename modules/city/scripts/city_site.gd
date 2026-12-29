@@ -206,6 +206,7 @@ func _put_up(b: Dictionary) -> void:
 func _stands(id: String, house: CityBuilding) -> void:
 	houses[id] = house
 	house.pieces = _pieces
+	house.collapse = config["collapse"]
 	if _early_cuts.has(id):
 		house.apply_edits(_early_cuts[id], house.bounds(), true)
 		_early_cuts.erase(id)

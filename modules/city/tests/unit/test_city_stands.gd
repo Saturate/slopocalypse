@@ -16,5 +16,7 @@ func test_every_house_of_the_city_stands() -> void:
 		var model := site.houses[id].model
 		while not model.support_ready():
 			OS.delay_msec(1)
-		for piece: Dictionary in model.support_take()["falls"]:
+		var found := model.support_take()
+		assert_bool(found["unfinished"]).is_false()
+		for piece: Dictionary in found["falls"]:
 			fail("%s drops %d kg at %s: %s" % [id, piece["kilos"], piece["centre"], site.houses[id].params])

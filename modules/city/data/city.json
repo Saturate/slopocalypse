@@ -52,7 +52,7 @@
     "soot_share": 1.5
   },
   "collapse": {
-    "_comment": "Server: what blasts leave hanging comes down (docs/decisions/0036). strength: percent of what the materials bear before something falls. warns_at: the house groans when it would fall at this many percent. warning_seconds: from the groan to the fall. crush_damage: to whoever is under a part of crush_weight kilos a square metre that fell crush_drop metres; lighter or shorter falls do less. dust_weight: one cloud of dust for every this many kilos landing, up to most_dust a part.",
+    "_comment": "Server: what blasts leave hanging comes down (docs/decisions/0036). strength: percent of what the materials bear before something falls. warns_at: the house groans when it would fall at this many percent. warning_seconds: from the groan to the fall. crush_damage: to whoever is under a part of crush_weight kilos a square metre that fell crush_drop metres; lighter or shorter falls do less. dust_weight: one cloud of dust for every this many kilos landing, up to most_dust a part. crumb_weight: parts lighter than this many kilos only drop as loose bits, with no warning, dust, noise or harm. Looks: a part cracks into a chunk for every chunk_area square metres, breaks up no faster than breaks_up_at metres a second where it lands, and throws pieces_per_m2 pieces for each square metre broken.",
     "strength": 100.0,
     "warns_at": 80.0,
     "warning_seconds": 1.4,
@@ -60,7 +60,11 @@
     "crush_weight": 300.0,
     "crush_drop": 2.5,
     "dust_weight": 6000.0,
-    "most_dust": 4.0
+    "most_dust": 4.0,
+    "crumb_weight": 250.0,
+    "chunk_area": 11.0,
+    "pieces_per_m2": 5.0,
+    "breaks_up_at": 7.0
   },
   "builds_per_frame": 2.0,
   "street_detail_distance": 50.0,
