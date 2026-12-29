@@ -93,6 +93,9 @@ static func roll(windows: Array[Dictionary], seed: int, config: Dictionary) -> A
 	var off: Array = config["off"]
 	var out: Array[Dictionary] = []
 	for window: Dictionary in windows:
+		# The panes of light only face the street and the courtyard.
+		if window.has("across"):
+			continue
 		# Every window takes its rolls, lit or not, so changing the share keeps the rest.
 		var chance := rng.randf()
 		var tone: Array = tones[rng.randi() % tones.size()]
@@ -115,10 +118,12 @@ static func _between(hours: Array, t: float) -> float:
 	return since_noon(float(hours[0])) + fposmod(float(hours[1]) - float(hours[0]), 24.0) * t
 
 
-## Where the glass of `window` (a `VoxApartment.windows` entry) is, in the building's space.
+## Where the glass of `window` (an entry of the generator's `windows`) is, in the building's space.
 static func box_of(window: Dictionary) -> AABB:
 	var at: Vector3 = window["at"]
 	var size: Vector2 = window["size"]
+	if window.has("across"):
+		return AABB(Vector3(at.x - GLASS_DEPTH, at.y, at.z - size.x / 2.0), Vector3(GLASS_DEPTH * 2.0, size.y, size.x))
 	return AABB(Vector3(at.x - size.x / 2.0, at.y, at.z - GLASS_DEPTH), Vector3(size.x, size.y, GLASS_DEPTH * 2.0))
 
 

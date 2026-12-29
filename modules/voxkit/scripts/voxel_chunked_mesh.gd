@@ -46,6 +46,9 @@ static var _far_glass: StandardMaterial3D
 
 ## Share of a pane's colour left in the stand-in, the rest being the dark behind it.
 const FAR_GLASS := 0.45
+## Drawn before lit panes (-1) and smoke (0): sorted by distance alone, whole sections of glass
+## behind a cloud showed through it.
+const BEHIND_SMOKE := -2
 ## Chunks meshed between looks at the clock while drawing gradually: a few ms at most.
 const CHUNKS_A_STEP := 4
 ## Everything still drawing a section at a time (`refresh_gradually`), all in the tree.
@@ -417,6 +420,7 @@ static func glass_material() -> ShaderMaterial:
 	if _glass == null:
 		_glass = ShaderMaterial.new()
 		_glass.shader = load("res://modules/voxkit/shaders/glass.gdshader")
+		_glass.render_priority = BEHIND_SMOKE
 	return _glass
 
 

@@ -67,7 +67,8 @@ const FLIGHT := 1.2
 const SHAFT := 2.0
 const DOOR := Vector2(1.2, 2.2)
 const ENTRANCE := Vector2(2.4, 2.4)
-const CANOPY := 1.6
+## Its posts stand this far out: close in, so people walking along the front pass outside them.
+const CANOPY := 1.0
 const WALKWAY := 1.8
 const PARAPET := 0.6
 const RAILING := 0.6
@@ -413,10 +414,10 @@ static func _steps(plan: Plan) -> Array[AABB]:
 	return out
 
 
-## The street and courtyard windows, for lighting them, as VoxApartment.windows gives its
-## own: `at` (bottom middle, just in front of the glass), `size`, `side` (-1 street, +1
-## courtyard) `stairs` (never: these stairs have no windows) and `plain` (a pane with no bars). One for each pane. The
-## ends' windows are left out, since `side` has no word for them.
+## Every pane, as VoxApartment.windows gives its windows: `at` (bottom middle, just in front of
+## the glass), `size`, `side` (-1 street, +1 courtyard, 0 the ends), `stairs` (never: these
+## stairs have no windows) and `plain` (no bars). Those in the ends also have `across`, the way
+## along x they look, and are as wide along z.
 func windows(values: Dictionary) -> Array[Dictionary]:
 	var p := with_defaults(values)
 	var plan := _plan(p)
@@ -434,6 +435,16 @@ func windows(values: Dictionary) -> Array[Dictionary]:
 					out.append({
 						"at": Vector3((pane.position.x + pane.size.x / 2.0) * v, pane.position.y * v, z),
 						"size": Vector2(pane.size) * v, "side": out_way, "stairs": false, "plain": true,
+					})
+		for side in [2, 3]:
+			var out_way := -1.0 if side == 2 else 1.0
+			var deep := _glass_depth(plan, k)
+			var x := (o.position.x + deep if side == 2 else o.end.x - deep) * v + out_way * LIT_GAP
+			for strip in _strips(plan, look, k, side):
+				for pane in strip.panes():
+					out.append({
+						"at": Vector3(x, pane.position.y * v, (pane.position.x + pane.size.x / 2.0) * v),
+						"size": Vector2(pane.size) * v, "side": 0.0, "stairs": false, "plain": true, "across": out_way,
 					})
 	return out
 

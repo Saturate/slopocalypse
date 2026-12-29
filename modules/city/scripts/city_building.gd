@@ -112,6 +112,24 @@ func _free_physics() -> void:
 	_shapes.clear()
 
 
+## Places, `step` metres apart, where something solid stands at the height `y`, inside `within`
+## (its own space) seen from above.
+func standing_at(y: float, within: AABB, step: float) -> PackedVector3Array:
+	var found: Dictionary[Vector2i, bool] = {}
+	var slice := AABB(Vector3(within.position.x, y - step / 2.0, within.position.z), Vector3(within.size.x, step, within.size.z))
+	for box in _boxes:
+		var here := box.intersection(slice)
+		if not here.has_volume():
+			continue
+		for x in range(floori(here.position.x / step), ceili(here.end.x / step)):
+			for z in range(floori(here.position.z / step), ceili(here.end.z / step)):
+				found[Vector2i(x, z)] = true
+	var out := PackedVector3Array()
+	for cell in found:
+		out.append(Vector3((cell.x + 0.5) * step, y, (cell.y + 0.5) * step))
+	return out
+
+
 func shape_count() -> int:
 	return _shapes.size()
 

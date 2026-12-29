@@ -23,6 +23,9 @@ const DEPTH_MIN := 8.0
 ## Metres between a tower and the row of houses behind it, at least.
 const TOWER_ALLEY := 4.0
 const TOWER_FACES := 3
+## The smallest tower (VoxOffice), along the square and away from it, and the steps its size goes in.
+const TOWER_LEAST := Vector2(18.0, 16.0)
+const TOWER_STEP := 0.4
 ## Per style, the apartment block's wall and roof choices to pick from (VoxApartment.WALLS,
 ## ROOFS): yellow and red brick, white, pale grey and ochre render.
 const STYLES := {
@@ -88,7 +91,7 @@ static func make(cfg: Dictionary, seed: int, handmade: Array = []) -> Dictionary
 			var is_square := n % 2 == 1 and bx == n / 2 and bz == n / 2
 			if is_square:
 				squares.append(block)
-			if towers.has(Vector2i(bx, bz)):
+			if towers.has(Vector2i(bx, bz)) and _holds_tower(block.grow(-pave), towers[Vector2i(bx, bz)]["facing"]):
 				_tower_block(block.grow(-pave), towers[Vector2i(bx, bz)], cfg, style, rng, {"buildings": buildings, "passages": passages, "yards": yards})
 				continue
 			if not handmade.is_empty():
@@ -191,6 +194,10 @@ static func _tower_blocks(cfg: Dictionary, n: int, seed: int) -> Dictionary[Vect
 	return out
 
 
+static func _holds_tower(inner: Rect2, facing: Vector2) -> bool:
+	return inner.size.dot(Vector2(absf(facing.y), absf(facing.x))) >= TOWER_LEAST.x and inner.size.dot(facing.abs()) >= TOWER_LEAST.y
+
+
 ## An office tower on the side of `inner` toward the square, and a row of houses behind it
 ## along the street on the far side. Adds to `into` (buildings, passages, yards).
 static func _tower_block(inner: Rect2, tower: Dictionary, cfg: Dictionary, style: Dictionary, rng: RandomNumberGenerator, into: Dictionary) -> void:
@@ -198,7 +205,10 @@ static func _tower_block(inner: Rect2, tower: Dictionary, cfg: Dictionary, style
 	var gen := VoxOffice.new()
 	var params: Dictionary = tower["params"]
 	var along := Vector2(absf(facing.y), absf(facing.x))
-	params["length"] = minf(float(params["length"]), inner.size.dot(along))
+	var across := inner.size.dot(facing.abs())
+	params["length"] = floorf(minf(float(params["length"]), inner.size.dot(along)) / TOWER_STEP) * TOWER_STEP
+	# Shallow enough to leave room for the row behind it.
+	params["depth"] = floorf(clampf(across - TOWER_ALLEY - DEPTH_MIN, TOWER_LEAST.y, float(params["depth"])) / TOWER_STEP) * TOWER_STEP
 	params = gen.with_defaults(params)
 	var layout := gen.layout(params)
 	var ground: Rect2 = (layout["outlines"] as Array)[0]

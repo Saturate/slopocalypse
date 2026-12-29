@@ -11,11 +11,13 @@ extends RefCounted
 const BEHIND_WINDOW := 1.0
 const CORNER_INSET := 1.4
 const ROUTE_INSET := 1.5
-## In a tower, this far behind the front of its roof, and on storeys up to this one: from higher
+## In a tower, this far behind the front of its roof (its fans stand further in), and on storeys up to this one: from higher
 ## up nobody in the street is in range.
-const ROOF_INSET := 1.5
+const ROOF_INSET := 1.2
 const HIGHEST_POST := 5
 const ROOM := 0.5
+## Nobody is posted on a roof over more storeys than this: they would see no street in range.
+const HIGHEST_ROOF := 10
 
 
 ## `counts`: window_posts, roof_posts, corner_posts, patrols. Returns {windows, roofs,
@@ -93,7 +95,7 @@ static func _in_tower(b: Dictionary, windows: Array[Dictionary], roofs: Array[Di
 		var storey := levels.size() - 1
 		while storey > 0 and float(levels[storey]) > at.y:
 			storey -= 1
-		if float(window["side"]) > 0.0 or storey < 2 or storey > HIGHEST_POST:
+		if float(window["side"]) >= 0.0 or storey < 2 or storey > HIGHEST_POST:
 			continue
 		if storey == int(last.x) and absf(at.x - last.y) < VoxOffice.BAY:
 			continue
@@ -102,6 +104,8 @@ static func _in_tower(b: Dictionary, windows: Array[Dictionary], roofs: Array[Di
 			continue
 		last = Vector2(storey, at.x)
 		windows.append({"at": where * Vector3(at.x, float(levels[storey]), at.z + BEHIND_WINDOW), "yaw": float(b["yaw"]), "building": b})
+	if levels.size() > HIGHEST_ROOF:
+		return
 	var top: Rect2 = (layout["outlines"] as Array).back()
 	roofs.append({"at": where * Vector3(top.get_center().x, float(layout["eaves"]), top.position.y + ROOF_INSET), "yaw": float(b["yaw"]), "building": b})
 

@@ -292,3 +292,21 @@ func test_heavier_and_further_hurts_more() -> void:
 	assert_float(CityCollapse.damage_of(part.call(60.0, 2.6), cfg)).is_less(slab / 5.0)
 	assert_float(CityCollapse.damage_of(part.call(2000.0, 0.3), cfg)).is_less(slab / 5.0)
 	assert_float(CityCollapse.damage_of(part.call(2000.0, 0.0), cfg)).is_equal(0.0)
+
+
+func test_a_tower_that_comes_down_takes_its_bare_stairs_with_it() -> void:
+	var site := _new_site(false)
+	var towers := (site.plan["buildings"] as Array).filter(func(b: Dictionary) -> bool: return b.get("generator", "") == "VoxOffice")
+	towers.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float((a["params"] as Dictionary)["floors"]) < float((b["params"] as Dictionary)["floors"]))
+	site.call(&"_put_up", towers[0])
+	_city.set(&"site", site)
+	_collapse().site = site
+	var tower := site.buildings[0]
+	var plan := tower.plan()
+	var top := float(plan["eaves"])
+	for column: AABB in plan["columns"]:
+		Net.server_broadcast(&"explosion", {"position": tower.global_transform * (column.get_center() * Vector3(1.0, 0.0, 1.0) + Vector3.UP * 1.4), "radius": 3.0})
+	await _until_quiet()
+	assert_int(_fell.size()).is_greater(1)
+	assert_int(tower.standing_at(top * 0.8, tower.bounds(), 1.0).size()).is_equal(0)
+	assert_int(tower.standing_at(1.0, tower.bounds(), 1.0).size()).is_greater(0)

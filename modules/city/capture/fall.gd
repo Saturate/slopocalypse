@@ -7,7 +7,7 @@ const FIRST_AT := 60
 const EVERY := 6
 const ENDS_AT := 470
 ## Down in the street, the dust gone.
-const CLOSE_AT := 1000
+var close_at := 1000
 
 var _city: Node = (load(CITY) as GDScript).new()
 var _smoke: Node = (load("res://modules/smoke/smoke_module.gd") as GDScript).new()
@@ -100,7 +100,7 @@ func _process(_delta: float) -> void:
 	var n := (_frame - FIRST_AT) / EVERY
 	if _frame >= FIRST_AT and (_frame - FIRST_AT) % EVERY == 0 and n < _charges.size():
 		Net.server_broadcast(&"explosion", {"position": house.global_transform * _charges[n], "radius": 3.0})
-	if _frame == CLOSE_AT:
+	if _frame == close_at:
 		_watch_close(house)
 	if _frame == ENDS_AT:
 		var lying: BrokenPieces = _site.get(&"_pieces")

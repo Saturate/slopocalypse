@@ -132,16 +132,24 @@ func test_every_window_it_lists_is_glass_that_eyes_and_rounds_pass() -> void:
 		var model := _gen.build(values)
 		var windows := _gen.windows(values)
 		assert_int(windows.size()).is_greater(100)
+		var ends := 0
 		for window in windows:
 			var at: Vector3 = window["at"]
 			var size: Vector2 = window["size"]
 			var side: float = window["side"]
+			if window.has("across"):
+				ends += 1
+				var way := float(window["across"])
+				var end := AABB(Vector3(at.x - (0.24 if way > 0.0 else 0.0), at.y, at.z - size.x / 2.0), Vector3(0.24, size.y, size.x)).grow(-0.02)
+				assert_int(model.count_material(end.position, end.end, glass)).override_failure_message("face %d: no glass at %s" % [face, at]).is_equal(roundi(size.x * size.y / 0.04))
+				continue
 			var pane := AABB(Vector3(at.x - size.x / 2.0, at.y, at.z - (0.24 if side > 0.0 else 0.0)), Vector3(size.x, size.y, 0.24)).grow(-0.02)
 			var cells := roundi(size.x * size.y / 0.04)
 			assert_int(model.count_material(pane.position, pane.end, glass)).override_failure_message("face %d: no glass at %s" % [face, at]).is_equal(cells)
 			# Nothing in front of it, or a lit pane would hang inside a wall.
 			var front := Vector3(at.x, at.y + size.y / 2.0, at.z + side * 0.1)
 			assert_float(model.colour_at(front).a).override_failure_message("face %d: %s is walled up" % [face, at]).is_equal(0.0)
+		assert_int(ends).is_greater(0)
 
 
 func test_the_plan_says_where_the_building_is() -> void:

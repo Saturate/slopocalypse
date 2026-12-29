@@ -398,16 +398,23 @@ func test_office_towers_stand_round_the_square_and_face_it() -> void:
 		assert_float(floors.min()).is_equal(9.0)
 
 
-func test_towers_keep_inside_their_block_and_off_other_buildings() -> void:
-	for seed in [1, 5, 9, 2601]:
+func test_towers_keep_inside_their_block_with_a_row_of_houses_behind() -> void:
+	for seed in 60:
 		var p := _with_towers(seed)
 		for t in _towers(p):
 			var foot: Rect2 = t["footprint"]
 			var blocks: Array = (p["blocks"] as Array).filter(func(b: Rect2) -> bool: return b.grow(0.01 - float(CFG["pavement"])).encloses(foot))
 			assert_int(blocks.size()).is_equal(1)
+			var behind := (p["buildings"] as Array).filter(func(b: Dictionary) -> bool: return b != t and (blocks[0] as Rect2).encloses(b["footprint"]))
+			assert_int(behind.size()).is_equal(1)
 			for b: Dictionary in p["buildings"]:
 				if b != t:
 					assert_bool(foot.grow(CityLayout.TOWER_ALLEY - 0.05).intersects(b["footprint"])).is_false()
+
+
+func test_blocks_too_small_for_a_tower_get_none() -> void:
+	var p := CityLayout.make(CFG.merged({"blocks": 5, "towers": {"count": 4.0, "floors": [9.0, 18.0]}}, true), 5)
+	assert_int(_towers(p).size()).is_equal(0)
 
 
 func test_a_city_without_towers_has_none() -> void:

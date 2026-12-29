@@ -25,6 +25,20 @@ const MOST_KINDS := 24
 const ON_TOP := 0.1
 ## How far out into the street its dust starts, metres.
 const DUST_OUT := 5.0
+## A great fall's dust starts this high at most, and a moment later rolls out this far past
+## where it came down, metres, in so many clouds.
+const GREAT_DUST_HIGH := 14.0
+const ROLLS_AFTER := 1.3
+const ROLLS_OUT := Vector2(4.0, 13.0)
+const ROLLING_CLOUDS := 7
+## A great fall strikes what is left standing in it (a tower's stairs) this long after it let
+## go, somewhere in this part of its height, and tears through it there: holes of STRIKE_RADIUS
+## metres, STRIKE_STEP apart. More than SLENDER of its ground plan is too much to break.
+const STRIKES_AFTER := 1.4
+const STRIKES_AT := Vector2(0.2, 0.45)
+const STRIKE_RADIUS := 1.9
+const STRIKE_STEP := 1.6
+const SLENDER := 0.35
 ## How far round someone, and round the middle of a car, the heap must be under them.
 const BODY_REACH := 0.35
 const CAR_REACH := 2.4
@@ -37,11 +51,13 @@ var _clock := 0.0
 var _gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
 ## Houses cut since they were last asked, and those working it out now.
 var _shaken: Dictionary[String, bool] = {}
+var _rng := RandomNumberGenerator.new()
 var _asked: Dictionary[String, bool] = {}
 ## House id -> {at (when), parts}.
 var _coming: Dictionary[String, Dictionary] = {}
 ## {at (when), house, part, footprint, hurt (by this fall so far)}, for who is under it then;
-## and {at, house, tips, materials, colours} once all of a fall is down, for its rubble.
+## {at, house, tips, materials, colours} once all of a fall is down, for its rubble; {at, house,
+## strikes (the box of a great part)}; and {at, dust (where, in the world)}.
 var _landing: Array[Dictionary] = []
 
 
@@ -80,6 +96,10 @@ func _process(delta: float) -> void:
 			_landing.erase(entry)
 			if entry.has("tips"):
 				_pile_up(entry)
+			elif entry.has("strikes"):
+				_strike(entry["house"], entry["strikes"])
+			elif entry.has("dust"):
+				EventBus.publish(&"smoke.wanted", {"position": entry["dust"], "kind": "rolling_dust"})
 			else:
 				_crush(entry["house"], entry["part"], entry["footprint"], entry["hurt"])
 	Prof.stop(&"city/collapse", t)
@@ -116,9 +136,32 @@ func _let_go(id: String, parts: Array) -> void:
 		if not part["crumb"]:
 			_landing.append({"at": _clock + sqrt(2.0 * float(part["drop"]) / _gravity), "house": id, "part": part, "footprint": footprint, "hurt": hurt})
 			_add_rubble(rubble, part, footprint)
+			if _is_great(part):
+				_landing.append({"at": _clock + STRIKES_AFTER, "house": id, "strikes": part["box"]})
 	if not (rubble["tips"] as PackedVector4Array).is_empty() and not (rubble["colours"] as PackedColorArray).is_empty():
 		_landing.append(rubble)
 	Net.server_broadcast(&"city.building_fell", {"house": id, "parts": parts})
+	shaken(id)
+
+
+func _is_great(part: Dictionary) -> bool:
+	return float(part["kilos"]) > float(config["great_weight"])
+
+
+## Tears through whatever slender still stands where the great part that filled `box` came down.
+func _strike(id: String, box: AABB) -> void:
+	var house := site.houses[id]
+	var y := box.position.y + box.size.y * _rng.randf_range(STRIKES_AT.x, STRIKES_AT.y)
+	var spots := house.standing_at(y, box, STRIKE_STEP)
+	if spots.is_empty() or spots.size() * STRIKE_STEP * STRIKE_STEP > SLENDER * box.size.x * box.size.z:
+		return
+	var edits := PackedByteArray()
+	var around := AABB(spots[0], Vector3.ZERO)
+	for spot in spots:
+		var at := spot + Vector3.UP * _rng.randf_range(-1.0, 1.0)
+		edits.append_array(BuildingBlast.tear(house, at, STRIKE_RADIUS, _rng))
+		around = around.expand(at)
+	Net.server_broadcast(&"city.building_cut", {"house": id, "edits": edits, "around": around.grow(STRIKE_RADIUS * BuildingBlast.TEAR_OVER + house.model.voxel_size())})
 	shaken(id)
 
 
@@ -222,14 +265,21 @@ func _crush(id: String, part: Dictionary, footprint: PackedVector2Array, hurt: A
 	var box: AABB = part["box"]
 	var floor_y := box.position.y - float(part["drop"])
 	var middle := house.global_transform * Vector3(box.get_center().x, floor_y, box.get_center().z)
-	var great := float(part["kilos"]) > float(config["great_weight"])
+	var great := _is_great(part)
 	for i in clampi(ceili(float(part["kilos"]) / float(config["dust_weight"])), 0, int(config["most_dust"])):
 		# Rolling out into the street and up the front, not a bank along its foot.
 		var out := signf(box.get_center().z) * randf_range(0.0, DUST_OUT)
+		var high := box.size.y * 0.6
 		if great:
 			out = randf_range(-0.6, 0.6) * box.size.z
-		var along := Vector3(randf_range(-0.45, 0.45) * box.size.x, 0.5 + randf() * randf() * box.size.y * 0.6, out)
+			high = minf(high, GREAT_DUST_HIGH)
+		var along := Vector3(randf_range(-0.45, 0.45) * box.size.x, 0.5 + randf() * randf() * high, out)
 		EventBus.publish(&"smoke.wanted", {"position": middle + house.global_basis * along, "kind": "great_collapse" if great else "collapse"})
+	if great:
+		for i in ROLLING_CLOUDS:
+			var way := Vector3.RIGHT.rotated(Vector3.UP, (i + randf()) * TAU / ROLLING_CLOUDS)
+			var from := Vector3(way.x * box.size.x, 0.0, way.z * box.size.z) / 2.0 + way * randf_range(ROLLS_OUT.x, ROLLS_OUT.y)
+			_landing.append({"at": _clock + ROLLS_AFTER * randf_range(0.6, 1.4), "dust": middle + house.global_basis * from + Vector3.UP})
 	var damage := damage_of(part, config)
 	if damage <= 0.0:
 		return

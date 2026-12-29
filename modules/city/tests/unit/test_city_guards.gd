@@ -57,11 +57,14 @@ func test_corner_posts_and_patrols_are_on_pavements() -> void:
 			assert_bool(on_pavement.call(p)).is_true()
 
 
-func test_roof_posts_only_on_flat_roofs() -> void:
-	var s := _spots()
+func test_roof_posts_only_on_flat_roofs_with_the_street_in_range() -> void:
+	var s := CityGuards.spots(_plan(), {"roof_posts": 50}, 3)
+	assert_int((s["roofs"] as Array).size()).is_greater(0)
 	for r: Dictionary in s["roofs"]:
 		var b: Dictionary = r["building"]
-		if b.get("generator", "") != "VoxOffice":
+		if b.get("generator", "") == "VoxOffice":
+			assert_float(float((b["params"] as Dictionary)["floors"])).is_less_equal(CityGuards.HIGHEST_ROOF)
+		else:
 			assert_float(float((b["params"] as Dictionary)["roof"])).is_equal(2.0)
 
 
