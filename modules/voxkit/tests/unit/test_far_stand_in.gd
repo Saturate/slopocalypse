@@ -44,6 +44,27 @@ func test_every_section_changes_over_with_the_whole_house() -> void:
 		assert_int(part.cast_shadow).is_equal(GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 
 
+func test_one_mesh_casts_the_shadow_near_and_far() -> void:
+	var mesh := _drawn(_house())
+	await _stand_in(mesh)
+	var casting := mesh.get_children().filter(func(part: MeshInstance3D) -> bool: return part.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	assert_array(casting).contains_exactly([mesh.get_node("Shadow")])
+	assert_str(str((casting[0] as MeshInstance3D).visibility_parent)).is_empty()
+	assert_float((casting[0] as MeshInstance3D).visibility_range_begin).is_equal(0.0)
+
+
+func test_people_show_through_a_far_window() -> void:
+	var glass := VoxelChunkedMesh.far_glass_material()
+	assert_int(glass.stencil_reference).is_equal(StencilMarks.PERSON)
+	assert_int(glass.stencil_compare).is_equal(BaseMaterial3D.STENCIL_COMPARE_NOT_EQUAL)
+
+
+func test_nothing_to_take_ends_quietly() -> void:
+	var mesh := _drawn(_house())
+	mesh._step_far()
+	assert_bool(mesh.is_processing()).is_false()
+
+
 func test_the_house_drawn_again_keeps_one_stand_in() -> void:
 	var mesh := _drawn(_house())
 	await _stand_in(mesh)

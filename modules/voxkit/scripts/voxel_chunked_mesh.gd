@@ -8,13 +8,13 @@ extends Node3D
 ## per bullet hole as meshing one chunk), because an edit re-joins its whole section. Once a section is edited the model keeps its
 ## chunks' meshes, so later edits mesh only the chunks they touch; sections never edited keep
 ## nothing. Call `refresh()` after editing; it replaces just the changed sections. One mesh
-## Models that are not `editable` get a stand-in once drawn, made on voxkit's mesher threads:
-## past `sections.far_distance` metres only their outside is drawn, neighbours of about one
-## colour as one face, and at any distance their shadow comes from a mesh of the same walls
-## without their colours. A city's rooms and speckle were most of what the GPU drew.
-## One mesh
 ## instance per section rather than one surface per section, because an `ArrayMesh` surface
 ## cannot be replaced on its own.
+##
+## Models that are not `editable` get a stand-in once drawn, made on voxkit's mesher threads
+## (docs/decisions/0033): past `sections.far_distance` metres only their outside is drawn,
+## neighbours of about one colour as one face, and their shadow comes at any distance from a
+## mesh of the same walls and rooms without their colours.
 
 ## A model drawn with `refresh_gradually` is all there.
 signal drawn
@@ -39,7 +39,8 @@ var layered := false
 ## The look of see-through voxels (glass): their own colour, mostly transparent, a little shine.
 static var _glass: StandardMaterial3D
 
-## The stand-in's look for glass: a pane against a dark room, no longer see-through.
+## The stand-in's looks: walls, and glass as a pane against a dark room.
+static var _far_walls: StandardMaterial3D
 static var _far_glass: StandardMaterial3D
 
 ## Share of a pane's colour left in the stand-in, the rest being the dark behind it.
@@ -49,6 +50,8 @@ const CHUNKS_A_STEP := 4
 ## Everything still drawing a section at a time (`refresh_gradually`), all in the tree.
 static var _drawing: Array[VoxelChunkedMesh] = []
 static var _drawn_frame := -1
+## Whether a stand-in is wanted that no job has been started for yet.
+var _far_wanted := false
 ## Mesher jobs for the stand-in: walls, glass, shadow. Empty when none are out.
 var _far_jobs := PackedInt64Array()
 ## What is drawn past the far distance; its walls decide for the rest whether that is now.
@@ -93,7 +96,12 @@ static func finish_all() -> void:
 
 
 func _ready() -> void:
-	set_process(is_drawing())
+	set_process(is_drawing() or _far_wanted)
+
+
+func _enter_tree() -> void:
+	if model != null and model.is_drawn() and _far.is_empty() and part_count() > 0:
+		_want_far()
 
 
 func _exit_tree() -> void:
@@ -104,7 +112,7 @@ func _exit_tree() -> void:
 ## The first of them to run in a frame draws for all.
 func _process(_delta: float) -> void:
 	if not is_drawing():
-		_take_far()
+		_step_far()
 		return
 	var frame := Engine.get_process_frames()
 	if frame == _drawn_frame:
@@ -131,21 +139,38 @@ static func _nearest(to: Vector3) -> VoxelChunkedMesh:
 
 func _finish() -> void:
 	set_process(false)
-	_start_far()
+	_want_far()
 	if is_drawing():
 		_drawing.erase(self)
 		drawn.emit()
 
 
-func _start_far() -> void:
+## Asks for a stand-in of the model as it is now. Only in the tree: a mesh made elsewhere (a
+## lamp's look) is never seen from far off.
+func _want_far() -> void:
 	_drop_far_jobs()
-	if editable or model == null or far_distance() <= 0.0 or DisplayServer.get_name() == "headless":
+	if editable or model == null or not is_inside_tree() or far_distance() <= 0.0 or DisplayServer.get_name() == "headless":
 		return
-	_far_jobs = model.mesh_far_start()
+	_far_wanted = true
 	set_process(true)
 
 
+func _step_far() -> void:
+	if _far_wanted:
+		# Starting copies the model's cells.
+		if FrameBudget.open(&"mesh_far"):
+			_far_wanted = false
+			var t := Prof.start()
+			_far_jobs = model.mesh_far_start()
+			Prof.stop(&"voxkit/far_start", t)
+	elif _far_jobs.is_empty():
+		set_process(false)
+	else:
+		_take_far()
+
+
 func _drop_far_jobs() -> void:
+	_far_wanted = false
 	for job in _far_jobs:
 		VoxelModel.mesh_drop(job)
 	_far_jobs.clear()
@@ -168,26 +193,24 @@ func _take_far() -> void:
 	Prof.stop(&"voxkit/far", t)
 
 
-## Draws `walls` and `glass` past the far distance in place of the sections, and `shadow` for
-## the shadow nearer than that. Everything hangs on the walls' own distance
+## Draws `walls` and `glass` past the far distance in place of the sections, and has `shadow`
+## cast the shadow of both. Lamps draw the shadow of everything near them whatever its
+## distance from the camera, so only one mesh may cast. All of it hangs on the walls' own distance
 ## (`visibility_parent`): sections measuring for themselves would leave gaps at the change.
 func show_far(walls: Array, glass: Array, shadow: Array) -> void:
 	_clear_far()
 	if walls.is_empty() or shadow.is_empty():
 		return
-	# Panes and walls block the sun from both sides: with no rooms in between it would shine in
-	# at one side of the house and out at the other.
-	var outside := _far_part("Far", walls, VoxGenerator.material())
+	var outside := _far_part("Far", walls, far_wall_material())
 	outside.visibility_range_begin = far_distance()
-	outside.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	outside.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if not glass.is_empty():
 		var panes := _far_part("FarGlass", glass, far_glass_material())
 		panes.visibility_range_begin = far_distance()
 		panes.custom_aabb = outside.mesh.get_aabb()
-		panes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+		panes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var caster := _far_part("Shadow", shadow, VoxGenerator.material())
 	caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	caster.visibility_parent = caster.get_path_to(outside)
 	for part: MeshInstance3D in _parts.values() + _clear_parts.values():
 		_near_only(part)
 
@@ -219,11 +242,27 @@ func _clear_far() -> void:
 	_far.clear()
 
 
+## Both sides, so nobody behind the house shows through its panes and its missing rooms.
+static func far_wall_material() -> StandardMaterial3D:
+	if _far_walls == null:
+		_far_walls = VoxGenerator.material().duplicate()
+		_far_walls.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _far_walls
+
+
+## Solid but for people: someone at a window can see out and shoot, so they must show. Reading
+## their mark takes a see-through material, drawn before every other one: lit windows stand in
+## front of it and leave no depth to keep it off them.
 static func far_glass_material() -> StandardMaterial3D:
 	if _far_glass == null:
 		_far_glass = glass_material().duplicate()
-		_far_glass.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 		_far_glass.albedo_color = Color(FAR_GLASS, FAR_GLASS, FAR_GLASS)
+		_far_glass.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
+		_far_glass.render_priority = Material.RENDER_PRIORITY_MIN
+		_far_glass.stencil_mode = BaseMaterial3D.STENCIL_MODE_CUSTOM
+		_far_glass.stencil_flags = BaseMaterial3D.STENCIL_FLAG_READ
+		_far_glass.stencil_compare = BaseMaterial3D.STENCIL_COMPARE_NOT_EQUAL
+		_far_glass.stencil_reference = StencilMarks.PERSON
 	return _far_glass
 
 
