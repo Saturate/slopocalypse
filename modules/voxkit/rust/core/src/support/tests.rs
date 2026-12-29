@@ -20,10 +20,14 @@ const STEEL: Material = Material {
     shear: 100_000,
 };
 
+/// More than any building here needs; `support_times` prints what they do need.
+const PASSES: u32 = 400;
+
 fn rules(cell: usize) -> Rules {
     Rules {
         cell,
         materials: vec![CHALK, STEEL],
+        passes: PASSES,
     }
 }
 
@@ -187,6 +191,16 @@ fn a_gap_inside_a_coarse_cell_is_a_gap() {
 }
 
 #[test]
+fn voxels_that_touch_only_by_an_edge_or_a_corner_do_not_hold_each_other() {
+    for other in [[2, 1, 1], [1, 1, 2], [2, 1, 2]] {
+        let mut g = empty([4, 4, 4], TENTH);
+        fill(&mut g, 1, [1, 0, 1], [2, 1, 2]);
+        fill(&mut g, 1, other, other.map(|v| v + 1));
+        assert_eq!(falls(&g, 4), vec![vec![other.map(index)]]);
+    }
+}
+
+#[test]
 fn a_piece_knows_its_weight_middle_and_bounds() {
     let mut g = empty([9, 9, 9], TENTH);
     fill(&mut g, 1, [2, 3, 1], [6, 5, 7]);
@@ -232,6 +246,7 @@ fn empty_and_odd_grids_and_rules_are_answered() {
     let none = Rules {
         cell: 4,
         materials: Vec::new(),
+        passes: 0,
     };
     let out = Structure::build(&g, &none).solve(100, 80);
     assert_eq!(out.falls.iter().map(|p| p.voxels).sum::<usize>(), 125);
@@ -244,6 +259,7 @@ fn empty_and_odd_grids_and_rules_are_answered() {
     let most = Rules {
         cell: 4,
         materials: vec![huge],
+        passes: PASSES,
     };
     assert!(
         Structure::build(&g, &most)
@@ -251,6 +267,407 @@ fn empty_and_odd_grids_and_rules_are_answered() {
             .falls
             .is_empty()
     );
+}
+
+#[test]
+fn an_earlier_node_on_top_of_a_later_one_presses_down_and_the_later_one_hangs() {
+    // One coarse cell. Steel stands at x = 0 and reaches over to x = 2, so it is found first;
+    // the chalk under its arm is found second and touches it by one face, from below.
+    let hook = |chalk_long: usize| {
+        let mut g = empty([4, 4, 4], TENTH);
+        fill(&mut g, 1, [0, 0, 0], [1, 3, 1]);
+        fill(&mut g, 1, [1, 2, 0], [3, 3, 1]);
+        fill(&mut g, 0, [2, 1, 0], [3, 2, chalk_long]);
+        g
+    };
+    // Hanging, a face of chalk carries two voxels. Pressing down it would carry ten.
+    assert_eq!(falls(&hook(2), 4), Vec::<Vec<[u32; 3]>>::new());
+    assert_eq!(
+        falls(&hook(3), 4),
+        vec![vec![[2, 1, 0], [2, 1, 1], [2, 1, 2]]]
+    );
+    // The other way round, one coarse cell up: five voxels of steel, whose lowest is beside
+    // the chalk post, lie on top of the post by one face.
+    let mut g = empty([4, 8, 4], TENTH);
+    fill(&mut g, 1, [2, 0, 0], [3, 4, 1]);
+    fill(&mut g, 0, [2, 4, 0], [3, 6, 1]);
+    fill(&mut g, 1, [0, 4, 0], [1, 7, 1]);
+    fill(&mut g, 1, [1, 6, 0], [3, 7, 1]);
+    // Pressing down, the face carries ten; hanging it would carry two.
+    assert_eq!(falls(&g, 4), Vec::<Vec<[u32; 3]>>::new());
+}
+
+/// The node holding a voxel, in cells of one.
+fn node_at(s: &Structure, [x, y, z]: [usize; 3]) -> usize {
+    let c = (y * s.cells[2] + z) * s.cells[0] + x;
+    assert_eq!(s.first[c] + 1, s.first[c + 1], "one node at {x},{y},{z}");
+    s.first[c] as usize
+}
+
+#[test]
+fn flow_running_in_a_ring_is_started_over_when_unwinding_it_takes_too_long() {
+    // Four steel voxels in a ring, hung by the third from a gallows, with a load on the first.
+    let ring = [[1, 1, 0], [1, 1, 1], [0, 1, 1], [0, 1, 0]];
+    let gallows = [[0, 2, 1], [0, 2, 2], [0, 2, 3], [0, 1, 3], [0, 0, 3]];
+    let load = [1, 2, 0];
+    let mut g = empty([2, 3, 4], TENTH);
+    g.brush = 1;
+    for [x, y, z] in ring.into_iter().chain(gallows).chain([load]) {
+        g.set(x, y, z, 1);
+    }
+    let old = Structure::build(&g, &rules(1));
+    let mut flow = Flow::new(&old, 10_000);
+    let mut send = |a, b, amount| {
+        let (a, b) = (node_at(&old, a), node_at(&old, b));
+        let k = flow.links(a).find(|&k| flow.to[k] as usize == b).unwrap();
+        flow.push(a, k, amount);
+    };
+    // A voxel weighs 1000. A hundred of them go round and round on top of the real weight.
+    let round = 100_000;
+    send(load, ring[0], 1_000);
+    send(ring[0], ring[1], round + 3_000);
+    send(ring[1], ring[2], round + 4_000);
+    send(ring[2], ring[3], round);
+    send(ring[3], ring[0], round + 1_000);
+    send(ring[2], gallows[0], 5_000);
+    for (i, w) in gallows.windows(2).enumerate() {
+        send(w[0], w[1], 6_000 + 1_000 * i as i64);
+    }
+    let foot = node_at(&old, gallows[4]);
+    flow.ground_room[foot] -= 10_000;
+    flow.waiting[foot] -= 10_000;
+    assert!(flow.waiting.iter().all(|&w| w == 0), "{:?}", flow.waiting);
+
+    // Without the load the first is a voxel short, and so in turn is each one after it.
+    cut(&mut g, load, load.map(|v| v + 1));
+    let new = Structure::build(&g, &rules(1));
+    let moved: Vec<u32> = (0..index(old.nodes.len()))
+        .map(|i| match i.cmp(&index(node_at(&old, load))) {
+            std::cmp::Ordering::Less => i,
+            std::cmp::Ordering::Equal => GONE,
+            std::cmp::Ordering::Greater => i - 1,
+        })
+        .collect();
+    let mut again = Flow::new(&new, 10_000);
+    again.carry(&flow, &moved);
+    assert_eq!(
+        again.waiting,
+        vec![1_000; 9],
+        "every voxel has its own weight back"
+    );
+    assert_eq!(again.room, again.limit);
+    assert_eq!(again.ground_room, again.ground_limit);
+    assert_eq!(again.run(&mut 100), Some(vec![false; 9]));
+}
+
+/// Steel rails joined by chalk rungs, the lower one on the ground, and a load on one end of the
+/// upper one. A rung takes little, so the load has to go on to rungs farther and farther off.
+fn rails(rungs: usize, load: usize) -> Grid {
+    let mut g = empty([rungs * 2, 3 + load.div_ceil(4), 1], TENTH);
+    fill(&mut g, 1, [0, 0, 0], [rungs * 2, 1, 1]);
+    fill(&mut g, 1, [0, 2, 0], [rungs * 2, 3, 1]);
+    for i in 0..rungs {
+        fill(&mut g, 0, [i * 2, 1, 0], [i * 2 + 1, 2, 1]);
+    }
+    for i in 0..load {
+        fill(&mut g, 1, [i % 4, 3 + i / 4, 0], [i % 4 + 1, 4 + i / 4, 1]);
+    }
+    g
+}
+
+fn rules_with(cell: usize, passes: u32) -> Rules {
+    Rules {
+        passes,
+        ..rules(cell)
+    }
+}
+
+#[test]
+fn a_solve_that_takes_too_many_passes_says_so_and_a_later_one_ends_right() {
+    // A rung passes on nine voxels besides itself, two of them rail: seven each for the load.
+    // One over and it all comes down; at 80 % it does either way.
+    let rungs = 60;
+    for (load, falling) in [(rungs * 7, false), (rungs * 7 + 1, true)] {
+        let g = rails(rungs, load);
+        let mut free = Structure::build(&g, &rules(1));
+        let whole = free.solve(100, 100);
+        assert!(!whole.unfinished);
+        assert_eq!(!whole.falls.is_empty(), falling);
+        // Two rungs or so are as near as each other; the rest are a pass each.
+        assert!(
+            free.passes() as usize >= rungs - 5,
+            "{} passes",
+            free.passes()
+        );
+
+        for warn in [100, 80] {
+            let whole = Structure::build(&g, &rules(1)).solve(100, warn);
+            let mut s = Structure::build(&g, &rules_with(1, 7));
+            let mut calls = 1;
+            let mut out = s.solve(100, warn);
+            assert!(out.unfinished, "seven passes are not enough");
+            while out.unfinished {
+                assert_eq!((out.falls.len(), out.strained.len()), (0, 0));
+                assert_eq!(s.passes(), 7);
+                out = s.solve(100, warn);
+                calls += 1;
+                assert!(calls < 100, "it never ends");
+            }
+            assert_eq!(out, whole, "load {load} warn {warn}");
+        }
+
+        // Cut while it is unfinished: what comes after is as from scratch.
+        let mut s = Structure::build(&g, &rules_with(1, 7));
+        let mut g = g;
+        s.solve(100, 80);
+        let (lo, hi) = ([rungs, 1, 0], [rungs + 1, 2, 1]);
+        cut(&mut g, lo, hi);
+        s.update(&g, lo, hi);
+        let mut out = s.solve(100, 80);
+        while out.unfinished {
+            out = s.solve(100, 80);
+        }
+        assert_eq!(out, Structure::build(&g, &rules(1)).solve(100, 80));
+    }
+}
+
+/// The nodes of a small grid and what each contact carries, worked out voxel by voxel from the
+/// materials alone, with nothing taken from the solver.
+struct Plain {
+    /// By node, its voxels.
+    members: Vec<Vec<[usize; 3]>>,
+    weight: Vec<i64>,
+    /// What node `a` can hand to node `b`, and to the ground.
+    carries: Vec<Vec<i64>>,
+    ground: Vec<i64>,
+}
+
+impl Plain {
+    /// In thousandths of a voxel of a thousand kilograms a cubic metre, voxels a tenth of a
+    /// metre: a face of limit L carries L / 100 of them, so 10 L.
+    fn new(g: &Grid, r: &Rules, percent: i64) -> Plain {
+        let limits = |m: Material| (m.compress, m.hang, m.shear);
+        let of = |p: [usize; 3]| r.materials[usize::from(g.material(p[0], p[1], p[2]))];
+        let filled = |p: [usize; 3]| g.get(p[0] as i64, p[1] as i64, p[2] as i64) != EMPTY;
+        let mut all = Vec::new();
+        for x in 0..g.nx {
+            for y in 0..g.ny {
+                for z in 0..g.nz {
+                    if filled([x, y, z]) {
+                        all.push([x, y, z]);
+                    }
+                }
+            }
+        }
+        // Which axis two voxels are next to each other along.
+        let beside = |p: [usize; 3], q: [usize; 3]| {
+            let apart: Vec<usize> = (0..3).filter(|&a| p[a] != q[a]).collect();
+            (apart.len() == 1 && p[apart[0]].abs_diff(q[apart[0]]) == 1).then(|| apart[0])
+        };
+        let mut members: Vec<Vec<[usize; 3]>> = Vec::new();
+        for &p in &all {
+            if members.iter().flatten().any(|&q| q == p) {
+                continue;
+            }
+            let mut group = vec![p];
+            while let Some(&more) = all.iter().find(|&&q| {
+                !group.contains(&q)
+                    && group.iter().any(|&o| {
+                        beside(o, q).is_some()
+                            && o.map(|v| v / r.cell) == q.map(|v| v / r.cell)
+                            && limits(of(o)) == limits(of(q))
+                    })
+            }) {
+                group.push(more);
+            }
+            members.push(group);
+        }
+        let n = members.len();
+        let face = |limit: u32| i64::from(limit) * 10 * percent / 100;
+        let mut carries = vec![vec![0; n]; n];
+        let mut ground = vec![0; n];
+        for a in 0..n {
+            for &p in &members[a] {
+                if p[1] == 0 {
+                    ground[a] += face(of(p).compress);
+                }
+                for (b, others) in members.iter().enumerate().filter(|&(b, _)| b != a) {
+                    for &q in others {
+                        let (from, to) = (of(p), of(q));
+                        carries[a][b] += match beside(p, q) {
+                            None => 0,
+                            Some(1) if q[1] < p[1] => face(from.compress.min(to.compress)),
+                            Some(1) => face(from.hang.min(to.hang)),
+                            Some(_) => face(from.shear.min(to.compress)),
+                        };
+                    }
+                }
+            }
+        }
+        let weight = members
+            .iter()
+            .map(|m| m.iter().map(|&p| i64::from(of(p).density)).sum())
+            .collect();
+        Plain {
+            members,
+            weight,
+            carries,
+            ground,
+        }
+    }
+
+    /// Tries every set of nodes. The one that falls weighs most over what its contacts with the
+    /// rest and the ground carry, and is the smallest that does. The voxels in it, sorted.
+    fn falls(&self) -> Vec<[u32; 3]> {
+        let n = self.members.len();
+        let (mut best, mut chosen) = (0, 0u32);
+        for set in 1u32..1 << n {
+            let has = |i: usize| set >> i & 1 == 1;
+            let mut over = 0;
+            for a in (0..n).filter(|&a| has(a)) {
+                over += self.weight[a] - self.ground[a];
+                over -= (0..n)
+                    .filter(|&b| !has(b))
+                    .map(|b| self.carries[a][b])
+                    .sum::<i64>();
+            }
+            if over > best || (over == best && set.count_ones() < chosen.count_ones()) {
+                (best, chosen) = (over, set);
+            }
+        }
+        let mut out: Vec<[u32; 3]> = (0..n)
+            .filter(|&i| chosen >> i & 1 == 1)
+            .flat_map(|i| self.members[i].iter().map(|p| p.map(index)))
+            .collect();
+        out.sort_unstable();
+        out
+    }
+}
+
+/// All voxels of the pieces, sorted, after checking what must hold for any list of pieces.
+fn together(pieces: &[Piece]) -> Vec<[u32; 3]> {
+    let mut owner = std::collections::BTreeMap::new();
+    for (i, p) in pieces.iter().enumerate() {
+        assert_eq!(p.cells().count(), p.voxels);
+        for v in p.cells() {
+            assert_eq!(
+                owner.insert(v, i),
+                None,
+                "{v:?} is in two pieces or twice in one"
+            );
+        }
+    }
+    for (&v, &i) in &owner {
+        for a in 0..3 {
+            let mut next = v;
+            next[a] += 1;
+            if let Some(&j) = owner.get(&next) {
+                assert_eq!(i, j, "pieces {i} and {j} touch at {v:?}");
+            }
+        }
+    }
+    owner.into_keys().collect()
+}
+
+#[test]
+fn what_falls_is_what_trying_every_set_of_nodes_finds() {
+    let mut random = Random(2026);
+    let (mut tried, mut partly, mut creaked, mut several) = (0, 0, 0, 0);
+    while tried < 1_000 {
+        let size = [
+            1 + random.below(4),
+            2 + random.below(5),
+            1 + random.below(4),
+        ];
+        let mut g = empty(size, TENTH);
+        let full = 30 + random.below(50);
+        for y in 0..size[1] {
+            for z in 0..size[2] {
+                for x in 0..size[0] {
+                    if random.below(100) < full {
+                        g.brush = u8::try_from(random.below(3)).unwrap();
+                        g.set(x, y, z, 1);
+                    }
+                }
+            }
+        }
+        // Limits in tens keep 80 % of a face a whole number, for both ways of working it out.
+        let mut some = |most: usize| 10 * u32::try_from(random.below(most)).unwrap();
+        let r = Rules {
+            cell: 0,
+            passes: PASSES,
+            materials: (0..3)
+                .map(|_| Material {
+                    density: 100 + some(200),
+                    compress: some(80),
+                    hang: some(30),
+                    shear: some(40),
+                })
+                .collect(),
+        };
+        let r = Rules {
+            cell: 1 + random.below(4),
+            ..r
+        };
+        let plain = Plain::new(&g, &r, 100);
+        if plain.members.is_empty() || plain.members.len() > 13 {
+            continue;
+        }
+        tried += 1;
+        let out = Structure::build(&g, &r).solve(100, 80);
+        let falls = plain.falls();
+        assert_eq!(together(&out.falls), falls, "{r:?}");
+        let mut both = together(&out.strained);
+        assert!(both.iter().all(|v| falls.binary_search(v).is_err()));
+        both.extend(&falls);
+        both.sort_unstable();
+        assert_eq!(both, Plain::new(&g, &r, 80).falls(), "at 80 % {r:?}");
+        for p in out.falls.iter().chain(&out.strained) {
+            weigh(&g, &r, p);
+        }
+        partly += usize::from(!falls.is_empty() && falls.len() < g.filled());
+        creaked += usize::from(!out.strained.is_empty());
+        several += usize::from(out.falls.len() > 1);
+    }
+    // Grids where all or nothing falls would prove little.
+    println!("{partly} fell in part, {creaked} creaked, {several} in several pieces");
+    assert!(partly > 200 && creaked > 50 && several > 50);
+}
+
+/// Adds a piece up again voxel by voxel, for voxels a tenth of a metre wide.
+fn weigh(g: &Grid, r: &Rules, p: &Piece) {
+    let (mut grams, mut moment) = (0, [0; 3]);
+    for v in p.cells() {
+        let at = v.map(|v| v as usize);
+        let weight = u64::from(r.materials[usize::from(g.material(at[0], at[1], at[2]))].density);
+        grams += weight;
+        for a in 0..3 {
+            // A voxel's middle is 50 mm in from its low side.
+            moment[a] += weight * (u64::from(v[a]) * 100 + 50);
+        }
+    }
+    assert_eq!(p.grams, grams);
+    assert_eq!(p.centre_mm, moment.map(|m| m / grams));
+}
+
+#[test]
+fn the_middle_of_a_piece_leans_to_its_heavy_end() {
+    let mut r = rules(4);
+    r.materials[1].density = 3000;
+    // One voxel of 1 kg with its middle at 150 mm, one of 3 kg at 250: three quarters over.
+    let mut g = empty([6, 4, 4], TENTH);
+    fill(&mut g, 0, [1, 2, 1], [2, 3, 2]);
+    fill(&mut g, 1, [2, 2, 1], [3, 3, 2]);
+    let out = Structure::build(&g, &r).solve(100, 80);
+    assert_eq!(out.falls.len(), 1);
+    assert_eq!(out.falls[0].grams, 4_000);
+    assert_eq!(out.falls[0].centre_mm, [225, 250, 150]);
+    // The same across a coarse cell's edge, 1 kg at 350 and 3 kg at 450.
+    let mut g = empty([6, 4, 4], TENTH);
+    fill(&mut g, 0, [3, 2, 1], [4, 3, 2]);
+    fill(&mut g, 1, [4, 2, 1], [5, 3, 2]);
+    let out = Structure::build(&g, &r).solve(100, 80);
+    assert_eq!(out.falls[0].centre_mm, [425, 250, 150]);
 }
 
 /// The materials of `data/materials.json`, in its order, with the limits docs/decisions/0036
@@ -262,24 +679,24 @@ fn city() -> Vec<Material> {
         hang,
         shear,
     };
-    let glass = m(120, 1_000, 500, 500);
-    let masonry = |density| m(density, 160_000, 500, 1_000);
+    let glass = m(120, 1_000, 500, 100);
+    let brick = |density| m(density, 160_000, 500, 1_250);
     vec![
         m(1000, 60_000, 4_000, 4_000),
-        m(350, 40_000, 10_000, 7_000),
+        m(350, 40_000, 10_000, 1_400),
         glass,
         glass,
         glass,
-        m(150, 1_000, 500, 500),
-        m(250, 60_000, 20_000, 10_000),
-        masonry(1900),
+        m(150, 1_000, 500, 120),
+        m(250, 60_000, 20_000, 750),
+        brick(1900),
         m(2400, 400_000, 20_000, 7_000),
-        masonry(1800),
+        brick(1800),
         glass,
         m(500, 4_000, 1_000, 1_500),
-        masonry(2400),
+        m(2400, 160_000, 500, 1_600),
         m(2400, 160_000, 5_000, 9_000),
-        m(350, 20_000, 2_000, 2_000),
+        m(350, 20_000, 2_000, 525),
     ]
 }
 
@@ -304,11 +721,15 @@ const CLEAR: usize = 14;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
-    /// Brick walls and concrete floors.
+    /// Bare brick walls and concrete floors. The generator makes none: it plasters every room.
     Brick,
-    /// Closer to the apartment generator: brick with a plaster skin inside, floors a voxel of
-    /// wood on a voxel of plaster.
+    /// Closer to what the apartment generator marks today: brick with a plaster skin inside,
+    /// the flats' floors a voxel of wood on one of plaster, the stairwells' brick on plaster.
     AsMade,
+    /// The same with concrete stairwell floors, and concrete under the flats' wooden ones.
+    Mended,
+    /// Mended, with render in place of the brick: heavier walls.
+    Rendered,
     /// Concrete all through.
     Panel,
 }
@@ -316,13 +737,14 @@ enum Kind {
 /// Five floors, two stairwells with a flat either side, 0.3 m walls, windows and stairs.
 fn building(kind: Kind, partitions: bool) -> Grid {
     let mut g = empty([217, 89, 144], 0.15);
-    let wall = if kind == Kind::Panel { CONCRETE } else { BRICK };
-    let floor = if kind == Kind::AsMade { WOOD } else { CONCRETE };
-    let skin = if kind == Kind::AsMade { PLASTER } else { wall };
-    let ceiling = if kind == Kind::AsMade {
-        PLASTER
-    } else {
-        CONCRETE
+    let wall = match kind {
+        Kind::Panel => CONCRETE,
+        Kind::Rendered => PLASTER,
+        _ => BRICK,
+    };
+    let skin = match kind {
+        Kind::AsMade | Kind::Mended | Kind::Rendered => PLASTER,
+        Kind::Brick | Kind::Panel => wall,
     };
     let top = PLINTH + STOREY * FLOORS;
     fill(&mut g, wall, [X[0], 0, Z[0]], [X[1], top, Z[1]]);
@@ -331,6 +753,13 @@ fn building(kind: Kind, partitions: bool) -> Grid {
     for storey in 0..FLOORS {
         let y = PLINTH + storey * STOREY;
         for (room, w) in lines.windows(2).enumerate() {
+            let stairwell = room % 3 == 1;
+            let (ceiling, floor) = match kind {
+                Kind::AsMade if stairwell => (PLASTER, BRICK),
+                Kind::AsMade => (PLASTER, WOOD),
+                Kind::Mended | Kind::Rendered if !stairwell => (CONCRETE, WOOD),
+                _ => (CONCRETE, CONCRETE),
+            };
             let lo = [if room == 0 { w[0] + 2 } else { w[0] + 1 }, y, Z[0] + 2];
             let hi = [
                 if room == 5 { w[1] - 2 } else { w[1] - 1 },
@@ -356,7 +785,7 @@ fn building(kind: Kind, partitions: bool) -> Grid {
                 [hi[0], hi[1] + 2, hi[2]],
             );
             cut(&mut g, lo, hi);
-            if room % 3 == 1 {
+            if stairwell {
                 stairs(&mut g, storey, lo, hi);
             } else if partitions {
                 let part = if kind == Kind::Panel {
@@ -375,7 +804,7 @@ fn building(kind: Kind, partitions: bool) -> Grid {
                     cut(&mut g, [at, y, z + 8], [at + 6, y + 13, z + 9]);
                 }
             }
-            if room % 3 != 1 {
+            if !stairwell {
                 for x in [w[0] + 6, w[0] + 26] {
                     for z in [Z[0], Z[1] - 2] {
                         window(&mut g, [x, y + 5, z]);
@@ -480,6 +909,7 @@ fn city_rules() -> Rules {
     Rules {
         cell: 4,
         materials: city(),
+        passes: PASSES,
     }
 }
 
@@ -500,7 +930,7 @@ fn voxels(pieces: &[Piece]) -> usize {
     pieces.iter().map(|p| p.voxels).sum()
 }
 
-const KINDS: [Kind; 3] = [Kind::Brick, Kind::AsMade, Kind::Panel];
+const KINDS: [Kind; 4] = [Kind::Brick, Kind::Mended, Kind::Rendered, Kind::Panel];
 /// The clear height of the ground floor.
 const GROUND: [usize; 2] = [PLINTH, PLINTH + CLEAR];
 
@@ -522,7 +952,20 @@ fn a_loft_filled_with_solid_brick_is_too_heavy_for_the_floors() {
 }
 
 #[test]
-fn one_missing_window_pier_brings_nothing_down() {
+fn floors_as_the_generator_marks_them_today_are_too_weak() {
+    let mut s = Structure::build(&building(Kind::AsMade, true), &city_rules());
+    let out = s.solve(100, 80);
+    let mut weak = together(&out.falls);
+    weak.extend(together(&out.strained));
+    let floor = index(PLINTH + STOREY - 1);
+    for (what, x, z) in [("a flat's floor", 72, 15), ("a landing", 52, 50)] {
+        let at = [index(X[0] + x), floor, index(Z[0] + z)];
+        assert!(weak.contains(&at), "{what} neither falls nor creaks");
+    }
+}
+
+#[test]
+fn one_missing_window_pier_brings_no_building_down() {
     for kind in KINDS {
         let (mut g, mut s) = standing(kind);
         let at = X[0] + 14;
@@ -532,14 +975,22 @@ fn one_missing_window_pier_brings_nothing_down() {
             [at, GROUND[0], Z[0]],
             [at + 12, GROUND[1], Z[0] + 2],
         );
-        assert_eq!(voxels(&s.solve(100, 80).falls), 0, "{kind:?}");
+        let falls = s.solve(100, 80).falls;
+        if kind == Kind::Brick {
+            // Bare brick loses the strip of wall over the pier, window to window, no more.
+            assert!(falls.iter().all(|p| {
+                p.lo[0] >= index(at - 8) && p.hi[0] <= index(at + 20) && p.hi[2] <= index(Z[0] + 8)
+            }));
+        } else {
+            assert_eq!(voxels(&falls), 0, "{kind:?}");
+        }
     }
 }
 
 #[test]
 fn a_front_with_most_of_its_ground_floor_gone_comes_down_and_the_back_stays() {
     // Not the concrete one: its front is a beam that holds itself up between the cross walls.
-    for kind in [Kind::Brick, Kind::AsMade] {
+    for kind in [Kind::Brick, Kind::Mended, Kind::Rendered] {
         let (mut g, mut s) = standing(kind);
         change(
             &mut g,
@@ -608,29 +1059,33 @@ fn a_building_with_no_ground_floor_falls_whole() {
 
 #[test]
 fn what_is_left_after_a_fall_stands_and_has_no_spikes() {
-    let (mut g, mut s) = standing(Kind::Brick);
-    let mut random = Random(77);
-    let mut fell = 0;
-    for _ in 0..40 {
-        let at = [
-            X[0] + random.below(208),
-            GROUND[0] + 2 + random.below(12),
-            Z[0] + random.below(20),
-        ];
-        blast(&mut g, &mut s, at, 7);
-        let thin = spikes(&s);
-        let out = s.solve(100, 80);
-        fell += voxels(&out.falls);
-        for p in &out.falls {
-            for [x, y, z] in p.cells() {
-                g.set(x as usize, y as usize, z as usize, EMPTY);
+    for kind in KINDS {
+        let (mut g, mut s) = standing(kind);
+        let mut random = Random(77);
+        let mut fell = 0;
+        for _ in 0..40 {
+            let at = [
+                X[0] + random.below(208),
+                GROUND[0] + 2 + random.below(12),
+                Z[0] + random.below(20),
+            ];
+            blast(&mut g, &mut s, at, 7);
+            let thin = spikes(&s);
+            let out = s.solve(100, 80);
+            assert_eq!(together(&out.falls).len(), voxels(&out.falls));
+            fell += voxels(&out.falls);
+            for p in &out.falls {
+                for [x, y, z] in p.cells() {
+                    g.set(x as usize, y as usize, z as usize, EMPTY);
+                }
+                s.update(&g, p.lo.map(|v| v as usize), p.hi.map(|v| v as usize));
             }
-            s.update(&g, p.lo.map(|v| v as usize), p.hi.map(|v| v as usize));
+            assert_eq!(voxels(&s.solve(100, 80).falls), 0, "{kind:?}");
+            assert!(spikes(&s) <= thin, "{kind:?}: the tear left a spike");
         }
-        assert_eq!(voxels(&s.solve(100, 80).falls), 0);
-        assert!(spikes(&s) <= thin, "the tear left a spike");
+        // Concrete all through may well shrug forty blasts off.
+        assert!(kind == Kind::Panel || fell > 1_000, "{kind:?}: {fell} fell");
     }
-    assert!(fell > 1000, "the blasts brought down {fell}");
 }
 
 /// How many coarse cells stand in chains one cell thick with a free end, three or longer.
@@ -736,6 +1191,7 @@ fn updating_noise_gives_what_building_from_scratch_gives() {
         let r = Rules {
             cell: 1 + random.below(4),
             materials: city(),
+            passes: PASSES,
         };
         let mut s = Structure::build(&g, &r);
         for _ in 0..8 {
@@ -781,19 +1237,27 @@ fn every_machine_finds_the_same_fall() {
 }
 
 /// Fixed, so platforms can't drift apart unnoticed.
-const FALL_HASH: u64 = 0x686d_174c_e6e2_90c4;
+const FALL_HASH: u64 = 0x92df_c311_c184_95ad;
 
 #[test]
-fn a_grid_of_another_size_or_voxel_is_read_whole() {
+fn updating_with_a_grid_of_another_size_or_voxel_reads_it_whole() {
     let mut s = Structure::build(&empty([4, 4, 4], TENTH), &rules(4));
     let mut g = empty([9, 9, 9], TENTH);
     fill(&mut g, 0, [2, 3, 1], [6, 5, 7]);
     s.update(&g, [0; 3], [1; 3]);
-    assert_eq!(s.solve(100, 80).falls[0].voxels, 48);
+    let p = &s.solve(100, 80).falls[0];
+    assert_eq!((p.voxels, p.grams), (48, 48_000));
+    // The same cells, twice as big: eight times the weight, twice as far along.
+    g.voxel = 0.2;
+    s.update(&g, [0; 3], [1; 3]);
+    let p = &s.solve(100, 80).falls[0];
+    assert_eq!((p.voxels, p.grams), (48, 384_000));
+    assert_eq!(p.centre_mm, [800, 800, 800]);
     for voxel in [f32::NAN, f32::INFINITY, 0.0, -1.0] {
         g.voxel = voxel;
-        let out = Structure::build(&g, &rules(4)).solve(100, 80);
-        assert_eq!(out.falls[0].voxels, 48);
+        s.update(&g, [0; 3], [1; 3]);
+        assert_eq!(s.voxel_um, micrometres(voxel));
+        assert_eq!(s.solve(100, 80).falls[0].voxels, 48);
     }
 }
 
@@ -818,6 +1282,7 @@ fn support_times() {
         let built = t.elapsed();
         s.solve(100, 80);
         let first = t.elapsed();
+        let mut most = s.passes();
         println!(
             "{kind:?}: {} voxels, {} nodes, built {built:?}, with first solve {first:?}",
             g.filled(),
@@ -836,12 +1301,14 @@ fn support_times() {
             blast(&mut g, &mut s, at, 7);
             s.solve(100, 80);
             one.push(t.elapsed());
+            most = most.max(s.passes());
         }
         one.sort_unstable();
         println!(
-            "  one hole: middle {:?}, worst of 200 {:?}",
+            "  one hole: middle {:?}, worst of 200 {:?}, most passes {most}",
             one[100], one[199]
         );
+        most = 0;
         let (mut g, mut s) = (g.clone(), s.clone());
         let mut many = Vec::new();
         for _ in 0..60 {
@@ -854,21 +1321,52 @@ fn support_times() {
             blast(&mut g, &mut s, at, 7);
             s.solve(100, 80);
             many.push(t.elapsed());
+            most = most.max(s.passes());
         }
         many.sort_unstable();
         println!(
-            "  60 holes along one front, a hole: middle {:?}, worst {:?}",
+            "  60 holes along one front, a hole: middle {:?}, worst {:?}, most passes {most}",
             many[30], many[59]
         );
-        let (mut g, mut s) = standing(kind);
+        let (x, z, [y0, y1]) = (X, Z, GROUND);
+        for (name, lo, hi) in [
+            ("a pier", [x[0] + 14, y0, z[0]], [x[0] + 26, y1, z[0] + 2]),
+            (
+                "three quarters of a front",
+                [x[0], y0, z[0]],
+                [x[0] + 156, y1, z[0] + 2],
+            ),
+            ("a whole side", [x[0], y0, z[0]], [x[1], y1, z[0] + 40]),
+            ("half the length", [x[0], y0, z[0]], [x[0] + 104, y1, z[1]]),
+            ("all but a corner", [x[0] + 20, y0, z[0]], [x[1], y1, z[1]]),
+            ("the whole ground floor", [x[0], y0, z[0]], [x[1], y1, z[1]]),
+        ] {
+            let (mut g, mut s) = standing(kind);
+            let t = Instant::now();
+            change(&mut g, &mut s, lo, hi);
+            let out = s.solve(100, 80);
+            println!(
+                "  {name} gone: {:?}, {} passes, {} voxels fall",
+                t.elapsed(),
+                s.passes(),
+                voxels(&out.falls)
+            );
+        }
+    }
+    // Past anything a building asks for: a loft of solid brick, and long rails.
+    let g = with_roof(&building(Kind::Mended, true), false);
+    let mut s = Structure::build(&g, &city_rules());
+    let t = Instant::now();
+    s.solve(100, 80);
+    println!("solid loft: {:?}, {} passes", t.elapsed(), s.passes());
+    for rungs in [125, 250, 500] {
+        let mut r = rules_with(1, u32::MAX);
+        // The upper rail itself must not be what gives way.
+        r.materials[1].compress = MAX_LIMIT;
+        r.materials[1].shear = MAX_LIMIT;
+        let mut s = Structure::build(&rails(rungs, rungs * 7), &r);
         let t = Instant::now();
-        change(
-            &mut g,
-            &mut s,
-            [X[0], GROUND[0], Z[0]],
-            [X[1], GROUND[1], Z[1]],
-        );
-        s.solve(100, 80);
-        println!("  whole ground floor {:?}", t.elapsed());
+        s.solve(100, 100);
+        println!("{rungs} rungs: {:?}, {} passes", t.elapsed(), s.passes());
     }
 }
