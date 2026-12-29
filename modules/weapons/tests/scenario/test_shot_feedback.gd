@@ -21,7 +21,7 @@ func before_test() -> void:
 
 func test_a_shot_from_the_left_draws_an_arc_on_the_left() -> void:
 	var left := _player.global_position - _player.global_basis.x * 10.0
-	EventBus.publish(&"weapon.fired", {"weapon": null, "holder": null, "from": left, "to": _player.global_position, "target": _player, "damage": 10.0})
+	EventBus.publish(&"weapon.landed", {"weapon": null, "holder": null, "from": left, "to": _player.global_position, "target": _player, "damage": 10.0})
 	assert_int(_feedback.arcs().size()).is_equal(1)
 	assert_float(float(_feedback.arcs()[0]["angle"])).is_equal_approx(-PI / 2.0, 0.01)
 	_feedback._process_tick(ShotFeedback.DAMAGE_ARC_SECONDS + 0.1)
@@ -34,7 +34,7 @@ func test_a_shot_from_ahead_is_angle_zero() -> void:
 
 
 func test_misses_and_other_targets_draw_nothing() -> void:
-	EventBus.publish(&"weapon.fired", {"weapon": null, "holder": null, "from": Vector3.ZERO, "to": Vector3.ONE, "target": null, "damage": 10.0})
+	EventBus.publish(&"weapon.landed", {"weapon": null, "holder": null, "from": Vector3.ZERO, "to": Vector3.ONE, "target": null, "damage": 10.0})
 	assert_int(_feedback.arcs().size()).is_equal(0)
 
 

@@ -52,7 +52,7 @@ func _shoot_up(b: MissionBuilding) -> void:
 	var inward := -b.global_transform.basis.x
 	for i in 50:
 		var to := b.global_transform * Vector3(w / 2.0, 0.4 + fmod(i * 0.137, 1.0) * 1.8, -1.2 + fmod(i * 0.291, 1.0) * 2.4)
-		EventBus.publish(&"weapon.fired", {"holder": null, "from": to - inward * 8.0, "to": to, "collider": b, "damage": 25.0})
+		EventBus.publish(&"weapon.landed", {"holder": null, "from": to - inward * 8.0, "to": to, "collider": b, "damage": 25.0})
 	for z: float in [-0.8, 0.9]:
 		Net.server_broadcast(&"explosion", {"position": b.global_transform * Vector3(w / 2.0 + 0.4, 1.0, z), "radius": 2.5})
 	await get_tree().process_frame

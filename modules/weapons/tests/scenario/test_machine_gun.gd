@@ -81,12 +81,14 @@ func _shot_angles(gun: HitscanWeapon, roll_seed: int, crouched: bool, count: int
 	_player.intent().crouch = crouched
 	_shots.clear()
 	var aim := -gun.global_transform.basis.z
+	# Sights set to right here, so the round leaves along the aim and only the spread turns it.
+	gun.zeroed_at = 0.01
 	var out: Array[float] = []
 	for i in count:
 		gun.server_fire(gun.global_transform.origin, aim)
 		gun.rules.tick(1.0)
 		var shot: Dictionary = _shots[_shots.size() - 1]
-		out.append(rad_to_deg(aim.angle_to((shot["to"] as Vector3) - (shot["from"] as Vector3))))
+		out.append(rad_to_deg(aim.angle_to(shot["velocity"] as Vector3)))
 	return out
 
 

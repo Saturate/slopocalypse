@@ -48,7 +48,7 @@ func test_shooting_nearby_sends_them_to_a_refuge_away_from_it() -> void:
 	var brain := c.get_node("Brain") as CivilianBrain
 	brain.config["freeze_share"] = 0.0
 	# Shots from the far side of the first refuge.
-	EventBus.publish(&"weapon.fired", {"from": Vector3(0, 0, -30), "to": Vector3(0, 0, -25), "damage": 0.0})
+	EventBus.publish(&"weapon.landed", {"from": Vector3(0, 0, -30), "to": Vector3(0, 0, -25), "damage": 0.0})
 	assert_int(brain.state).is_equal(CivilianBrain.State.FLEE)
 	for i in 600:
 		await get_tree().physics_frame
@@ -61,7 +61,7 @@ func test_shooting_nearby_sends_them_to_a_refuge_away_from_it() -> void:
 func test_shooting_far_away_does_not_alarm_them() -> void:
 	var c := await _civilian()
 	var brain := c.get_node("Brain") as CivilianBrain
-	EventBus.publish(&"weapon.fired", {"from": Vector3(0, 0, -500), "to": Vector3(0, 0, -490), "damage": 0.0})
+	EventBus.publish(&"weapon.landed", {"from": Vector3(0, 0, -500), "to": Vector3(0, 0, -490), "damage": 0.0})
 	assert_int(brain.state).is_equal(CivilianBrain.State.CALM)
 
 

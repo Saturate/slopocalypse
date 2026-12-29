@@ -2,7 +2,7 @@ class_name ImpactLadder
 extends RefCounted
 ## A fixed set of things the game can break (the range's wall samples and a house in each
 ## wall material) and a ladder of hits from one rifle round to a blast bigger than any weapon
-## has, sent the way real ones arrive (`weapon.fired`, the `explosion` broadcast). The
+## has, sent the way real ones arrive (`weapon.landed`, the `explosion` broadcast). The
 ## destruction table test and the `ladder` capture share it, so what the test measures is
 ## what the sheet shows.
 ##
@@ -126,7 +126,7 @@ static func apply(b: MissionBuilding, hit: Dictionary) -> void:
 		var found := space.intersect_ray(query)
 		if found.is_empty() or found["collider"] != b:
 			continue
-		EventBus.publish(&"weapon.fired", {"holder": null, "from": from, "to": found["position"], "collider": b, "damage": float(hit["damage"])})
+		EventBus.publish(&"weapon.landed", {"holder": null, "from": from, "to": found["position"], "collider": b, "damage": float(hit["damage"])})
 
 
 ## Share (0..1) of the patch round the aim point you can see straight through the front

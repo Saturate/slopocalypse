@@ -1,12 +1,12 @@
 class_name HitscanWeapon
 extends Node3D
-## A carried hitscan gun's logic, at the holder's camera so shots follow the aim. It has
+## A carried gun's logic (its rounds fly in RoundFlights), at the holder's camera so shots follow the aim. It has
 ## no mesh: the one visible rifle is in the body's hands. Reads the holder's PlayerIntent;
 ## the server decides every hit.
 ## Fire rules (rate, magazine, reload, the bolt after each shot, spread) run in Rust
 ## (`WeaponRules`).
 
-## What armour made of a hit, as `weapon.hit_body` answers and `weapon.fired` tells.
+## What armour made of a hit, as `weapon.hit_body` answers and `weapon.landed` tells.
 const ARMOUR_STOPPED := 1
 const ARMOUR_THROUGH := 2
 const CONFIG := "res://modules/weapons/data/weapons.json"
@@ -68,6 +68,12 @@ var on_loaded: Callable
 ## empty when the gun's rounds are counted on its item or it fires nothing (the launcher).
 var round_mix: Array = []
 
+## In the secondary slot: zeroed closer.
+var sidearm := false
+## What its scope is set to, metres; 0 for the gun's own zero.
+var zeroed_at := 0.0
+
+var _cycles := false
 var _recoil_rng := RandomNumberGenerator.new()
 var _mix_i := -1
 ## On a client, the server's word on this gun's magazine; the rules only run on the server.
@@ -212,13 +218,7 @@ func request_reload() -> void:
 	rules.start_reload_to(rounds)
 
 
-## Server only: applies fire rules, traces the shot and damages what it hits. A round can go
-## on through what it hit: anything with `bullet_exit(point, direction, damage,
-## penetration)` (a building's plank wall) answers `{exit, scale}` to let it carry on from
-## `exit` with its damage times `scale`, or `{}` to stop it; it goes on while its
-## penetration beats each layer it meets, and stops at the first it cannot beat, at a target,
-## or out of range. Each stretch of the round's path is replayed as its own `weapon.fired`,
-## the ones after the first marked `through`.
+## Server only: applies the fire rules and sends the round on its way (RoundFlights).
 func server_fire(origin: Vector3, direction: Vector3) -> void:
 	# Swimming keeps the weapon out of the water (and out of use); climbing a ladder takes both hands.
 	if holder != null and (holder.get_meta(&"dead", false) or holder.get_meta(&"swimming", false) or holder.climbing):
@@ -245,82 +245,52 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 	var spread := rules.last_spread() * spread_scale(holder != null and holder.intent().aim, is_braced(), is_moving())
 	# Clients don't run the rules, so the effects learn from here whether a bolt follows.
 	var cycles := rules.is_cycling()
+	var speed := float(round.get("speed_mps", RoundFlights.config()["default_speed_mps"]))
 	var basis := Basis.looking_at(direction)
-	var dir := (basis * Vector3(tan(spread.x), tan(spread.y), -1.0)).normalized()
-	var to := origin + dir * float(stats["range"])
-	var exclude: Array[RID] = []
-	if holder != null:
-		exclude.append(holder.get_rid())
-	var from := origin
-	var damage_scale := 1.0
-	# Marks the stretches after the first as `through` in the replay; not a cap (the round
-	# goes on while its penetration beats each layer).
-	var passes := 0
+	var up := RoundFlights.elevation(speed, float(round.get("drag", 0.0)), zero_metres())
+	var dir := (basis * Vector3(tan(spread.x), tan(spread.y + up), -1.0)).normalized()
 	# What the round deals before the pass-through decay: its own damage times the gun's
-	# barrel-length factor, or the gun's own number when it fires no round (the launcher).
-	var base_damage := float(stats["damage"])
-	var penetration := 0.0
-	var tracer := false
-	if not round.is_empty():
-		base_damage = float(round["damage"]) * float(stats["damage"])
-		penetration = float(round.get("penetration", 0.0))
-		tracer = bool(round.get("tracer", false))
-	while true:
-		# Bullets go through leaves (they only block sight) and stop at anything solid.
-		var query := PhysicsRayQueryParameters3D.create(from, to, PhysicsLayers.BULLETS, exclude)
-		var space := get_world_3d().direct_space_state
-		var hit := _through_a_head(space, from, to, space.intersect_ray(query))
-		var hit_point := to
-		var damage := 0.0
-		var headshot := false
-		var armour := 0
-		var target: Node = null
-		var collider: Object = null
-		var carried := base_damage
-		if not hit.is_empty():
-			hit_point = hit["position"]
-			collider = hit["collider"]
-			var health := HealthComponent.find_on(collider as Node) if collider is Node else null
-			# Co-op: players do not hurt each other unless the data says so.
-			if health != null and _is_teammate(health.get_parent()):
-				health = null
-			if health != null:
-				target = health.get_parent()
-				headshot = is_headshot(target, hit_point)
-				var part := BodyZones.part_of(target as Node3D, from, hit_point, headshot) if target is Node3D else &""
-				if not round.is_empty() and not health.is_dead():
-					# Armour answers with what reaches the body and what became of the round.
-					var ask := {"target": target, "point": hit_point, "headshot": headshot, "part": part, "round": round, "damage": carried * damage_scale, "armour": 0}
-					EventBus.publish(&"weapon.hit_body", ask)
-					carried = float(ask["damage"]) / maxf(damage_scale, 0.0001)
-					armour = int(ask["armour"])
-				var stopped := armour == ARMOUR_STOPPED
-				if not stopped and not round.is_empty() and _recoil_rng.randf() < float(round.get("fragment_chance", 0.0)):
-					# A fragmenting round on flesh: the data's multiplier on top.
-					carried *= fragment_multiplier()
-				damage = health.server_apply_damage(_damage_for(target, headshot and not stopped, health, carried) * damage_scale, holder, part, &"round")
-				if damage > 0.0 and health.is_dead() and headshot and not stopped:
-					# Server-local: a kill through the head, for kill stats.
-					EventBus.publish(&"weapon.headshot_kill", {"holder": holder, "target": target})
-		var target_path := String(target.get_path()) if target != null else ""
-		var collider_path := String((collider as Node).get_path()) if collider is Node else ""
-		# Decided here; replayed here and on every client that has the shooter, for effects and
-		# craters. A client the shooter isn't sent to (too far away) hasn't got this node.
-		# What the round carried here, before what was left of the target's health cut it short.
-		var round_damage := carried * damage_scale
-		_replay_shot(from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot, tracer, armour)
-		var peers := replay_peers(holder)
-		for peer in peers:
-			_replay_shot.rpc_id(peer, from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot, tracer, armour)
-		NetStats.add(&"rpc/shot", NetStats.size_of([from, hit_point, damage, target_path, collider_path, passes > 0, round_damage, cycles, headshot, tracer, armour]) * peers.size())
-		if target != null or collider == null or not collider.has_method(&"bullet_exit"):
-			return
-		var exit: Variant = collider.call(&"bullet_exit", hit_point, dir, carried * damage_scale, penetration)
-		if not exit is Dictionary or (exit as Dictionary).is_empty():
-			return
-		from = exit["exit"]
-		damage_scale *= float(exit.get("scale", 1.0))
-		passes += 1
+	# barrel-length factor, or the gun's own number when it fires no round.
+	var damage := float(stats["damage"]) * (float(round["damage"]) if not round.is_empty() else 1.0)
+	_cycles = cycles
+	RoundFlights.of(self).server_launch(self, origin, dir * speed, {"round": round, "damage": damage, "penetration": float(round.get("penetration", 0.0)), "tracer": bool(round.get("tracer", false))})
+
+
+## Server: a round of `flight` (RoundFlights) hits someone at `point`, travelling `way`. Returns
+## `{damage, carried, headshot, armour}`: what it dealt, and what it carried there.
+static func server_hurt(health: HealthComponent, shooter: PlayerController, flight: Dictionary, point: Vector3, way: Vector3, head: bool) -> Dictionary:
+	var target := health.get_parent()
+	var round: Dictionary = flight["round"]
+	var scale := float(flight["scale"]) * float(flight["share"])
+	var carried := float(flight["damage"])
+	var headshot := head or is_headshot(target, point)
+	var part := BodyZones.part_of(target as Node3D, point - way, point, headshot) if target is Node3D else &""
+	var armour := 0
+	if not round.is_empty() and not health.is_dead():
+		# Armour answers with what reaches the body and what became of the round. Its penetration
+		# is what walls on the way have left of it.
+		var worn := round.merged({"penetration": flight["penetration"]}, true)
+		var ask := {"target": target, "point": point, "headshot": headshot, "part": part, "round": worn, "damage": carried * scale, "armour": 0}
+		EventBus.publish(&"weapon.hit_body", ask)
+		carried = float(ask["damage"]) / maxf(scale, 0.0001)
+		armour = int(ask["armour"])
+	var stopped := armour == ARMOUR_STOPPED
+	if not stopped and randf() < float(round.get("fragment_chance", 0.0)):
+		# A fragmenting round on flesh: the data's multiplier on top.
+		carried *= fragment_multiplier()
+	var damage := health.server_apply_damage(_damage_for(target, headshot and not stopped, health, carried) * scale, shooter, part, &"round")
+	if damage > 0.0 and health.is_dead() and headshot and not stopped:
+		# Server-local: a kill through the head, for kill stats.
+		EventBus.publish(&"weapon.headshot_kill", {"holder": shooter, "target": target})
+	return {"damage": damage, "carried": carried * scale, "headshot": headshot, "armour": armour}
+
+
+## Where this gun hits level with its sights, metres: what its scope is set to, or the zero
+## guns without one come with. A soldier sets its own to how far its target is.
+func zero_metres() -> float:
+	if zeroed_at > 0.0:
+		return zeroed_at
+	return float(RoundFlights.config()["zero_sidearm_metres" if sidearm else "zero_metres"])
 
 
 ## How much of the gun's spread a shot gets: all of it from the hip, `ads_spread_multiplier`
@@ -385,31 +355,30 @@ static func fragment_multiplier() -> float:
 	return float((data as Dictionary).get("fragment_multiplier", 1.5)) if data is Dictionary else 1.5
 
 
-## Runs on the server and every client: publishes `weapon.fired` locally (tracers, hit
-## markers, craters) and kicks the aim on the instance that owns this player.
-## `through`: this stretch is the same round carrying on after going through something, so
-## there's no new shot to hear, flash or kick. `cycles`: the bolt is worked after this shot
-## (a manual action with rounds left). `headshot`: the server judged it a hit on the head, so
-## clients show it as one without judging it again from their own copy of the body.
-## `tracer`: the round is a tracer, so the stretch draws its streak.
-## `armour`: what armour made of the hit: 0 none in the way, ARMOUR_STOPPED, ARMOUR_THROUGH.
-@rpc("authority", "call_local", "reliable")
-func _replay_shot(origin: Vector3, hit_point: Vector3, damage: float, target_path: String, collider_path: String, through: bool = false, round_damage: float = -1.0, cycles: bool = false, headshot: bool = false, tracer: bool = false, armour: int = 0) -> void:
-	var target: Node = get_node_or_null(target_path) if not target_path.is_empty() else null
-	var collider: Node = get_node_or_null(collider_path) if not collider_path.is_empty() else null
-	if not through:
-		_play_shot_effects()
-	# `collider` lets other modules react to what was hit (the world digs into terrain).
-	# `damage` is what the hit dealt; `round_damage` what the round carried (gore judges a
-	# killing shot by it, not by the health that happened to be left), -1 when not sent.
-	EventBus.publish(&"weapon.fired", {"weapon": self, "holder": holder, "from": origin, "to": hit_point, "target": target, "collider": collider, "damage": damage, "through": through, "round_damage": round_damage, "cycles": cycles, "headshot": headshot, "tracer": tracer, "armour": armour})
+## Server: round `id` left this gun, for everyone who has its holder.
+func replay_fired(id: int, from: Vector3, velocity: Vector3, drag: float, tracer: bool) -> void:
+	_replay_fired(id, from, velocity, drag, _cycles, tracer)
+	var peers := replay_peers(holder)
+	for peer in peers:
+		_replay_fired.rpc_id(peer, id, from, velocity, drag, _cycles, tracer)
+	NetStats.add(&"rpc/shot", NetStats.size_of([id, from, velocity, drag, _cycles, tracer]) * peers.size())
+
+
+## Everywhere: publishes `weapon.fired` (sound, flash, the round's flight drawn) and kicks the
+## aim on the instance that owns this player. `cycles`: the bolt is worked after this shot (a
+## manual action with rounds left). What the round hits comes later, as `weapon.landed`.
+@rpc("authority", "call_remote", "reliable")
+func _replay_fired(id: int, from: Vector3, velocity: Vector3, drag: float, cycles: bool, tracer: bool) -> void:
+	RoundFlights.of(self).remember(id, self, tracer)
+	_play_shot_effects()
+	EventBus.publish(&"weapon.fired", {"round": id, "weapon": self, "holder": holder, "from": from, "velocity": velocity, "drag": drag, "cycles": cycles, "tracer": tracer})
 
 
 ## A shot's damage: `base` (the round's damage times the gun's factor, the fragmenting roll
 ## already in), unless it hit the head. Headshots kill the teams listed in weapons.json
 ## `headshot.kills` outright (soldiers, unless a helmet stops the round) and multiply the damage for
 ## everyone else.
-func _damage_for(target: Node, headshot: bool, health: HealthComponent, base: float) -> float:
+static func _damage_for(target: Node, headshot: bool, health: HealthComponent, base: float) -> float:
 	if not headshot:
 		return base
 	var data: Variant = Data.load_json(CONFIG)
@@ -427,40 +396,21 @@ static func is_headshot(target: Node, point: Vector3) -> bool:
 	return target is Node3D and target.is_in_group(HeadHitbox.GROUP) and HeadHitbox.contains(target as Node3D, point)
 
 
-## The shot's hit, or a head it passes through first (#596). Bodies collide as capsules,
-## which the drawn head pokes out of when leaning or crouched, and whose front lies ahead of
-## the head: so heads are checked along the way to the physics hit, and when that hit is a
-## person's capsule level with their head, on through the capsule to the head inside it.
-## Returns the hit as `intersect_ray` does.
-func _through_a_head(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, hit: Dictionary) -> Dictionary:
-	var prof := Prof.start()
-	var end := to if hit.is_empty() else Vector3(hit["position"])
-	var skip: Array[Node] = []
-	if holder != null:
-		skip.append(holder)
-	# A teammate's head the round can't hurt doesn't stop it either: it passed beside their
-	# capsule, as it always did.
-	var head := HeadHitbox.first_on(space, from, end, skip, _is_teammate)
-	var point := from.lerp(end, float(head.get("share", 0.0)))
-	var struck := hit.get("collider") as Node3D
-	if head.is_empty() and struck != null and struck != holder and HeadHitbox.hittable(struck) and HeadHitbox.at_head_level(struck, end):
-		var beyond := end + (to - from).normalized() * HeadHitbox.capsule_depth(struck)
-		var share := HeadHitbox.entry(struck, from, beyond)
-		if share >= 0.0:
-			head = {"body": struck}
-			point = from.lerp(beyond, share)
-	Prof.stop(&"weapons/hitscan_weapon:heads", prof)
-	if head.is_empty():
-		return hit
-	return {"position": point, "collider": head["body"]}
+## The gun `body` has drawn, or null.
+static func drawn_by(body: Node) -> HitscanWeapon:
+	var camera := body.get_node_or_null(^"Head/Camera")
+	if camera != null:
+		for child in camera.get_children():
+			var gun := child as HitscanWeapon
+			if gun != null and gun.active and not gun.is_queued_for_deletion():
+				return gun
+	return null
 
 
-## Same side (players with players, enemies with enemies) and friendly fire off.
-func _is_teammate(target: Node) -> bool:
-	if holder == null or target == holder:
-		return false
-	var mine := team_of(holder)
-	if mine.is_empty() or mine != team_of(target):
+## Whether a round from `team` leaves `target` be: the same side (players with players,
+## enemies with enemies), and friendly fire off.
+static func spares(team: String, target: Node) -> bool:
+	if team.is_empty() or team != team_of(target):
 		return false
 	var data: Variant = Data.load_json(CONFIG)
 	return not (data is Dictionary and bool((data as Dictionary).get("friendly_fire", false)))

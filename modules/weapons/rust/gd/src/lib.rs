@@ -4,6 +4,8 @@
 // binding crates allow unsafe at crate level. Pure crates keep it denied; keep logic there.
 #![allow(unsafe_code)]
 
+mod flights;
+
 use godot::prelude::*;
 use std::collections::BTreeMap;
 use weapons_core::parts::{self, BuildStats, PartDef, PartStats};

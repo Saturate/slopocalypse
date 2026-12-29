@@ -46,11 +46,10 @@ func _level() -> float:
 	return float(_module.call(&"level_of", 1))
 
 
-## A round from `shooter` that passes `offset` metres to the side of the player's chest and
-## carries on 40 m past them.
+## A round from `shooter` that passes `offset` metres to the side of the player's chest.
 func _shot_past(shooter: Node, offset: float) -> void:
 	var chest := _player.global_position + Vector3.UP * 1.3
-	EventBus.publish(&"weapon.fired", {"weapon": null, "holder": shooter, "from": Vector3(chest.x, chest.y, -40.0), "to": Vector3(chest.x + offset, chest.y, 40.0), "target": null, "collider": null, "damage": 0.0})
+	EventBus.publish(&"weapon.near_miss", {"round": 1, "holder": shooter, "body": _player, "point": chest + Vector3(offset, 0.0, 0.0), "distance": offset, "from": Vector3(chest.x, chest.y, -40.0)})
 
 
 func test_near_misses_build_suppression_that_wears_off() -> void:
@@ -115,16 +114,6 @@ func test_spread_widens_with_suppression() -> void:
 	assert_float(gun.spread_scale(true)).is_equal_approx(float(gun.stats["ads_spread_multiplier"]) * expected, 0.02)
 
 
-func test_a_round_through_a_wall_counts_once() -> void:
-	var chest := _player.global_position + Vector3.UP * 1.3
-	var wall := Vector3(chest.x + 0.5, chest.y, chest.z - 1.0)
-	EventBus.publish(&"weapon.fired", {"weapon": null, "holder": _foe, "from": Vector3(chest.x, chest.y, -40.0), "to": wall, "target": null, "damage": 0.0})
-	EventBus.publish(&"weapon.fired", {"weapon": null, "holder": _foe, "from": wall, "to": Vector3(chest.x + 1.0, chest.y, 40.0), "target": null, "damage": 0.0, "through": true})
-	var per := float((_module.get(&"config") as Dictionary)["per_near_miss"])
-	assert_float(_level()).is_equal_approx(per, 0.0001)
-	assert_int(_near.size()).is_equal(1)
-
-
 func test_a_player_parked_in_a_car_is_not_suppressed_where_they_got_in() -> void:
 	_player.process_mode = Node.PROCESS_MODE_DISABLED
 	_shot_past(_foe, 0.5)
@@ -133,11 +122,10 @@ func test_a_player_parked_in_a_car_is_not_suppressed_where_they_got_in() -> void
 
 func test_a_player_who_leaves_is_forgotten_without_errors() -> void:
 	Log.begin_capture()
+	_shot_past(_foe, 0.5)
 	remove_child(_player)
 	_player.free()
 	_module._physics_process(0.1)
-	_module.level_of(1)
-	EventBus.publish(&"weapon.fired", {"holder": _foe, "from": Vector3(0, 1.5, -40), "to": Vector3(0, 1.5, 40)})
 	var entries := Log.end_capture()
 	assert_str(LogCapture.text(entries)).is_empty()
 	assert_float(_module.level_of(1)).is_equal(0.0)

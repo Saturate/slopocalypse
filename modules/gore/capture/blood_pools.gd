@@ -53,7 +53,7 @@ func _physics_process(_delta: float) -> void:
 		var soldier := _soldiers[i]
 		var way := (v[2] as Vector3).normalized()
 		var to := soldier.global_position + Vector3(0.0, 1.2, 0.0) - way * 0.3
-		EventBus.publish(&"weapon.fired", {"from": to - way * 8.0, "to": to, "target": soldier, "collider": soldier, "damage": 100.0})
+		EventBus.publish(&"weapon.landed", {"from": to - way * 8.0, "to": to, "target": soldier, "collider": soldier, "damage": 100.0})
 		var push := way * float(Corpse.config()["push"]) + Vector3.UP * float(Corpse.config()["push_up"])
 		Corpse.from_body(soldier, push)
 		(soldier.get_node("Body") as Node3D).visible = false

@@ -31,12 +31,3 @@ func test_values_come_from_the_data() -> void:
 	assert_float(level.value).is_equal_approx(0.4, 0.0001)
 	level.tick(1.0)
 	assert_float(level.value).is_equal_approx(0.3, 0.0001)
-
-
-func test_distance_to_a_round_path() -> void:
-	var a := Vector3(0, 1, -50)
-	var b := Vector3(0, 1, 50)
-	assert_float(SuppressionLevel.distance_to_segment(Vector3(1.5, 1, 0), a, b)).is_equal_approx(1.5, 0.0001)
-	# Past the end of the path (the round stopped in a wall short of you) counts from the end.
-	assert_float(SuppressionLevel.distance_to_segment(Vector3(0, 1, 53), a, b)).is_equal_approx(3.0, 0.0001)
-	assert_vector(SuppressionLevel.closest_on_segment(Vector3(1.5, 1, 4), a, b)).is_equal_approx(Vector3(0, 1, 4), Vector3.ONE * 0.0001)

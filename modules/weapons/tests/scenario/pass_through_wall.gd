@@ -12,4 +12,4 @@ func bullet_exit(point: Vector3, direction: Vector3, _damage: float, penetration
 	asked += 1
 	if penetration <= resistance:
 		return {}
-	return {"exit": point + direction.normalized() * 0.5, "scale": scale_left}
+	return {"exit": point + direction.normalized() * 0.5, "scale": scale_left, "resistance": resistance}

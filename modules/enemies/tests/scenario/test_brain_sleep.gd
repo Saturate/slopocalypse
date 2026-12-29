@@ -88,7 +88,7 @@ func test_a_sleeping_soldier_shot_at_wakes_at_once_and_stays_awake_in_the_fight(
 	_sleep.update()
 	assert_bool(BrainSleep.is_asleep(enemy)).is_true()
 	var chest := enemy.global_position + Vector3.UP * EnemyBrain.CHEST
-	EventBus.publish(&"weapon.fired", {"holder": shooter, "from": shooter.global_position, "to": chest, "damage": 10.0})
+	EventBus.publish(&"weapon.near_miss", {"round": 1, "holder": shooter, "body": enemy, "point": chest, "distance": 0.0, "from": shooter.global_position})
 	var brain := enemy.get_node("Brain") as EnemyBrain
 	assert_bool(BrainSleep.is_asleep(enemy)).is_false()
 	assert_object(brain.target).is_same(shooter)

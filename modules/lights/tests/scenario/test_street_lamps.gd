@@ -58,10 +58,10 @@ func test_a_round_on_the_bulb_puts_the_lamp_out_and_only_the_bulb_does() -> void
 	var first: StreetLamp = lamps[0]
 	var second: StreetLamp = lamps[1]
 	# Into the post: nothing.
-	EventBus.publish(&"weapon.fired", {"from": Vector3(0, 1, 0), "to": first.global_position + Vector3(0, 2, 0.075), "collider": first})
+	EventBus.publish(&"weapon.landed", {"from": Vector3(0, 1, 0), "to": first.global_position + Vector3(0, 2, 0.075), "collider": first})
 	assert_array(_events).is_empty()
 	assert_bool(first.broken).is_false()
-	EventBus.publish(&"weapon.fired", {"from": Vector3(0, 1, 0), "to": _bulb_point(second), "collider": second})
+	EventBus.publish(&"weapon.landed", {"from": Vector3(0, 1, 0), "to": _bulb_point(second), "collider": second})
 	assert_array(_events).is_equal([{"id": 1}])
 	assert_bool(second.broken).is_true()
 	assert_bool(second.hits_bulb(_bulb_point(second))).is_false()

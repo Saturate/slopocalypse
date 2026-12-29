@@ -32,3 +32,10 @@ opt-level = 3
 
 [profile.dev.package.voxkit_gd]
 opt-level = 3
+
+# Every round in the air is stepped every tick.
+[profile.dev.package.weapons_core]
+opt-level = 3
+
+[profile.dev.package.weapons_gd]
+opt-level = 3

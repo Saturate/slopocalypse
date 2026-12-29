@@ -30,11 +30,13 @@ func _ready() -> void:
 	_yaw = body.rotation.y
 	_goal = _stroll_spot()
 	EventBus.subscribe(&"weapon.fired", _on_shot)
+	EventBus.subscribe(&"weapon.landed", _on_landed)
 	EventBus.subscribe(&"explosion", _on_explosion)
 
 
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"weapon.fired", _on_shot)
+	EventBus.unsubscribe(&"weapon.landed", _on_landed)
 	EventBus.unsubscribe(&"explosion", _on_explosion)
 
 
@@ -141,6 +143,9 @@ func refuge_from(noise: Vector3) -> Vector3:
 func _on_shot(p: Dictionary) -> void:
 	if p.has("from"):
 		alarm(p["from"] as Vector3)
+
+
+func _on_landed(p: Dictionary) -> void:
 	if p.has("to"):
 		alarm(p["to"] as Vector3)
 

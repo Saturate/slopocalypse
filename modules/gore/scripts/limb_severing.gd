@@ -2,7 +2,7 @@ class_name LimbSevering
 extends Node
 ## Limbs come off (#387), on each client from what it saw; nothing is synced. A blast
 ## (`explosion`) within `blast_sever_radius` of a death takes the limbs nearest it, and a
-## killing shot (`weapon.fired`) whose round carried at least `shot_sever_damage` into a leg,
+## killing shot (`weapon.landed`) whose round carried at least `shot_sever_damage` into a leg,
 ## or into an arm from the side, cuts at the joint above the hit, `shot_sever_chance` of the
 ## time (LimbRules). The ragdoll loses the limb (`Corpse.remove_limb`), a red cap shows at the
 ## stump, and the piece, cut from the body's own mesh (LimbPieces), flies off as a small rigid
@@ -99,14 +99,14 @@ func _ready() -> void:
 	_rng.randomize()
 	_prepare()
 	EventBus.subscribe(&"player.corpse_fell", _on_corpse_fell)
-	EventBus.subscribe(&"weapon.fired", _on_fired)
+	EventBus.subscribe(&"weapon.landed", _on_fired)
 	EventBus.subscribe(&"explosion", _on_explosion)
 	EventBus.subscribe(&"settings.changed", _on_settings_changed)
 
 
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"player.corpse_fell", _on_corpse_fell)
-	EventBus.unsubscribe(&"weapon.fired", _on_fired)
+	EventBus.unsubscribe(&"weapon.landed", _on_fired)
 	EventBus.unsubscribe(&"explosion", _on_explosion)
 	EventBus.unsubscribe(&"settings.changed", _on_settings_changed)
 

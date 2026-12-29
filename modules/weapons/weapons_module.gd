@@ -60,6 +60,9 @@ func _ready() -> void:
 	_rocket_spawner.spawn_path = NodePath("..")
 	_rocket_spawner.spawn_function = _make_rocket
 	add_child(_rocket_spawner)
+	var flights := RoundFlights.new()
+	flights.name = "RoundFlights"
+	add_child(flights)
 	EventBus.subscribe(&"player.spawned", _on_player_spawned)
 	EventBus.subscribe(&"weapons.build_changed", _on_build_changed)
 	EventBus.subscribe(&"inventory.loot_spawned", _on_loot_spawned)
@@ -67,7 +70,7 @@ func _ready() -> void:
 	EventBus.subscribe(&"inventory.item_stats", _on_item_stats)
 	EventBus.subscribe(&"weapons.no_magazine", _on_no_magazine)
 	EventBus.subscribe(&"inventory.slot_changed", _on_slot_changed)
-	EventBus.subscribe(&"weapon.fired", _on_shot_near_charge)
+	EventBus.subscribe(&"weapon.landed", _on_shot_near_charge)
 	Net.peer_joined.connect(_on_peer_joined)
 	if DisplayServer.get_name() != "headless":
 		var data: Variant = Data.load_json(HitscanWeapon.CONFIG)
@@ -89,7 +92,7 @@ func _exit_tree() -> void:
 	EventBus.unsubscribe(&"inventory.item_stats", _on_item_stats)
 	EventBus.unsubscribe(&"weapons.no_magazine", _on_no_magazine)
 	EventBus.unsubscribe(&"inventory.slot_changed", _on_slot_changed)
-	EventBus.unsubscribe(&"weapon.fired", _on_shot_near_charge)
+	EventBus.unsubscribe(&"weapon.landed", _on_shot_near_charge)
 	if Net.peer_joined.is_connected(_on_peer_joined):
 		Net.peer_joined.disconnect(_on_peer_joined)
 
@@ -678,6 +681,7 @@ func _equip(player: PlayerController, slots: Dictionary) -> void:
 		weapon.set(&"rockets_parent", self)
 	weapon.name = node_name
 	weapon.holder = player
+	weapon.sidearm = slot == "secondary"
 	weapon.stats = assembled["stats"]
 	# Soldiers' guns hit softer than a player's (their module says how much).
 	if player.has_meta(&"damage_scale"):
@@ -691,6 +695,10 @@ func _equip(player: PlayerController, slots: Dictionary) -> void:
 			weapon.stats[key] = float(receiver[key])
 	weapon.set_meta(&"build", slots)
 	weapon.calibre = str(receiver.get("calibre", ""))
+	# The same scope back on (another magazine, say) stays as it was set.
+	var was := old as HitscanWeapon
+	if was != null and _scoped(was) and _scoped(weapon):
+		weapon.zeroed_at = was.zeroed_at
 	camera.add_child(weapon)
 	if _is_copy(player):
 		_stop_ticking(weapon)
@@ -797,6 +805,58 @@ func _physics_tick(_delta: float) -> void:
 			_draw(player, slot)
 
 
+## Rounds this instance still knows of: flying on the server, not yet told to have ended on a client.
+func rounds_in_flight() -> Array[int]:
+	return (get_node(^"RoundFlights") as RoundFlights).in_flight()
+
+
+## Client: sets the drawn gun's scope to hit level at `metres`.
+func request_zero(metres: float) -> void:
+	if multiplayer.is_server():
+		server_set_zero(multiplayer.get_unique_id(), metres)
+	else:
+		_request_zero.rpc_id(1, metres)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_zero(metres: float) -> void:
+	if multiplayer.is_server():
+		var peer := multiplayer.get_remote_sender_id()
+		server_set_zero(peer, metres)
+		var gun := _drawn_gun(peer)
+		if gun != null:
+			_show_zero.rpc_id(peer, gun.zero_metres())
+
+
+## The owning client: what the server has its drawn gun's scope at, whatever it asked for.
+@rpc("authority", "call_remote", "reliable")
+func _show_zero(metres: float) -> void:
+	var gun := _drawn_gun(multiplayer.get_unique_id())
+	if gun != null:
+		gun.zeroed_at = metres
+
+
+func _drawn_gun(peer: int) -> HitscanWeapon:
+	for node in get_tree().get_nodes_in_group(&"players"):
+		var player := node as PlayerController
+		if player != null and int(player.get_meta(&"peer_id", 0)) == peer and player.multiplayer == multiplayer:
+			return HitscanWeapon.drawn_by(player)
+	return null
+
+
+## Server: only a gun with a scope, and only the distances a scope has marks for.
+func server_set_zero(peer: int, metres: float) -> bool:
+	var gun := _drawn_gun(peer)
+	if gun == null or not _scoped(gun) or not metres in (RoundFlights.config()["scope_zeros_metres"] as Array):
+		return false
+	gun.zeroed_at = metres
+	return true
+
+
+static func _scoped(gun: HitscanWeapon) -> bool:
+	return float(gun.stats.get("magnification", 1.0)) > 1.0
+
+
 func _update_scope(player: PlayerController) -> void:
 	var old := player.get_node_or_null("ScopeView")
 	if old != null:
@@ -810,6 +870,8 @@ func _update_scope(player: PlayerController) -> void:
 		scope.player = player
 		scope.gun = held
 		scope.thermal = sight.get_meta(&"thermal", {})
+		scope.weapon = player.get_node("Head/Camera").get_node_or_null("Weapon_" + drawn_slot(player)) as HitscanWeapon
+		scope.zero_asked.connect(func(metres: float) -> void: request_zero(metres))
 		player.add_child(scope)
 
 

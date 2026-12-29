@@ -61,9 +61,13 @@ export default playtest({ title: "Armour: a vest stops rounds, wears down, shows
 
 	if (!t.headless) {
 		await t.step("the soldier falls in its armour", async () => {
-			await s.server.node(`${guard}/Health`).set("health", float(1));
-			const h = await head();
-			await s.fire("Ana", [h[0], h[1] - 1.1, h[2]], { shots: 3 });
+			// To the head, past the helmet's worth of it: its health is the sum of its body parts,
+			// so it can't be set to a sliver and finished with one round.
+			for (let tries = 0; tries < 8 && (await health()) > 0; tries++) {
+				await s.fire("Ana", await head(), { shots: 5 });
+				await sleep(400);
+			}
+			t.expect(await health(), "the soldier's health after at most forty rounds at the head").toBe(0);
 			const corpse = await t.expect.poll(async () => (await bo.find("*Corpse*", "Node3D", 1))[0]?.path ?? "", { what: "Bo's game: the soldier's body", timeout: 10_000 }).toSatisfy((v) => v !== "", "to be there");
 			t.expect(await worn(bo, corpse), "Bo's game: armour on the body").toEqual(["Worn_armour", "Worn_helmet"]);
 			await t.expect.poll(() => bo.node(corpse).get("_settled"), { what: "Bo's game: the body at rest", timeout: 10_000 }).toBe(true);

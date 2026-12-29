@@ -54,12 +54,12 @@ func _person(peer: int, group: StringName) -> PlayerController:
 func _shoot(at: Vector3) -> Dictionary:
 	var seen: Array[Dictionary] = []
 	var listen := func(p: Dictionary) -> void: seen.append(p)
-	EventBus.subscribe(&"weapon.fired", listen)
+	EventBus.subscribe(&"weapon.landed", listen)
 	for i in 3:
 		await get_tree().physics_frame
 	var origin := (_shooter.get_node("Head") as Node3D).global_position
 	_rifle.server_fire(origin, (at - origin).normalized())
-	EventBus.unsubscribe(&"weapon.fired", listen)
+	EventBus.unsubscribe(&"weapon.landed", listen)
 	return seen[0]
 
 
@@ -129,6 +129,12 @@ func test_wear_and_repairs_survive_a_save() -> void:
 	var worn: Dictionary = _inventory.call(&"slot_item", 92, "armour")
 	assert_str(worn["item"]).is_equal("armour_3")
 	assert_dict(_armour.call(&"condition", "armour_3", worn["data"])).is_equal({"left": 21.0, "most": 52.0})
+
+
+func test_dressing_someone_replaces_what_they_wore() -> void:
+	_wear("armour", "armour_1")
+	assert_bool(_armour.call(&"server_dress", _guard, "armour_6")).is_true()
+	assert_str(str((_armour.call(&"server_condition", _guard, "armour") as Dictionary)["item"])).is_equal("armour_6")
 
 
 func test_heavy_armour_slows_whoever_wears_it_until_it_comes_off() -> void:

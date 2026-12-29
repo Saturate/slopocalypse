@@ -23,7 +23,6 @@ const REQUIRED := {
 	"pitch_share": TYPE_FLOAT,
 	"margin": TYPE_FLOAT,
 	"near": TYPE_FLOAT,
-	"max_bodies": TYPE_FLOAT,
 }
 
 static var _cfg: Dictionary = {}
@@ -31,8 +30,6 @@ static var _size := Vector3.ZERO
 static var _bone_centre := Vector3.ZERO
 static var _lean_degrees := 0.0
 ## Made once and reused: a shot only sets the lane's length and where it lies.
-static var _lane := CapsuleShape3D.new()
-static var _query := PhysicsShapeQueryParameters3D.new()
 
 
 ## The head box's middle and turn in the world, for `body` (a PlayerController). Crouching
@@ -128,52 +125,12 @@ static func at_head_level(body: Node3D, point: Vector3) -> bool:
 	return local.y >= -_size.y / 2.0 - float(_cfg["margin"])
 
 
-## The first head the segment `from`-`to` passes through, skipping `skip`: {"body", "share"}
-## (share of the way along), or {} for none; bodies `ignore` (optional) answers true for are
-## passed by. The physics engine picks the people within
-## `head_hit.near` of the segment (PhysicsLayers.BODIES), so a shot costs the same however
-## many people the world holds.
-static func first_on(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, skip: Array[Node], ignore := Callable()) -> Dictionary:
-	if not _load() or from.is_equal_approx(to):
-		return {}
-	var reach := float(_cfg["near"])
-	_lane.radius = reach
-	_lane.height = from.distance_to(to) + reach * 2.0
-	_query.shape = _lane
-	# A capsule runs along its Y axis.
-	_query.transform = Transform3D(_basis_along(to - from), from.lerp(to, 0.5))
-	_query.collision_mask = PhysicsLayers.BODIES
-	var exclude: Array[RID] = []
-	for node in skip:
-		if node is CollisionObject3D:
-			exclude.append((node as CollisionObject3D).get_rid())
-	_query.exclude = exclude
-	var query := _query
-	var best := {}
-	var best_share := INF
-	for found: Dictionary in space.intersect_shape(query, int(_cfg["max_bodies"])):
-		var body := found.get("collider") as Node3D
-		if body == null or body in skip or not hittable(body) or (ignore.is_valid() and bool(ignore.call(body))):
-			continue
-		var share := entry(body, from, to)
-		if share >= 0.0 and share < best_share:
-			best_share = share
-			best = {"body": body, "share": share}
-	return best
-
-
 ## How far a round may go on through `body`'s capsule to reach its head: the capsule's width.
 static func capsule_depth(body: Node3D) -> float:
 	var controller := body as PlayerController
 	if controller == null or not controller.config.has("radius"):
 		return 0.0
 	return float(controller.config["radius"]) * 2.0
-
-
-static func _basis_along(way: Vector3) -> Basis:
-	var y := way.normalized()
-	var x := y.cross(Vector3.UP if absf(y.y) < 0.99 else Vector3.RIGHT).normalized()
-	return Basis(x, y, x.cross(y))
 
 
 static func _load() -> bool:

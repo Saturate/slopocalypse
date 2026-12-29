@@ -168,7 +168,7 @@ func test_a_shot_into_something_with_its_own_surface_sounds_makes_no_plain_impac
 	var module := _surface_module()
 	var wall: Node = auto_free(Node.new())
 	wall.set_meta(&"surface_sounds", true)
-	EventBus.publish(&"weapon.fired", {"from": Vector3(0, 1, 0), "to": Vector3(0, 1, -10), "damage": 0.0, "collider": wall})
+	EventBus.publish(&"weapon.landed", {"from": Vector3(0, 1, 0), "to": Vector3(0, 1, -10), "damage": 0.0, "collider": wall})
 	assert_bool(_sounds_of(module).has("impact")).is_false()
 
 

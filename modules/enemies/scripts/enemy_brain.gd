@@ -43,6 +43,8 @@ enum State { PATROL, FIGHT, CHASE }
 
 ## How high on a player to aim and to check sight against: the chest.
 const CHEST := 1.3
+## Soldiers set their sights in steps of this many metres.
+const LEAD_STEP := 10.0
 ## Close enough to a patrol point to count as there.
 const ARRIVED := 1.5
 ## Between thinks a walk stops this close to its goal at the latest, so it never overshoots
@@ -150,11 +152,13 @@ func _ready() -> void:
 	_want_yaw = _yaw
 	_goal = route[0] if not route.is_empty() else home
 	EventBus.subscribe(&"weapon.fired", _on_shot_heard)
+	EventBus.subscribe(&"weapon.near_miss", _on_near_miss)
 	EventBus.subscribe(&"explosion", _on_explosion)
 
 
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"weapon.fired", _on_shot_heard)
+	EventBus.unsubscribe(&"weapon.near_miss", _on_near_miss)
 	EventBus.unsubscribe(&"explosion", _on_explosion)
 
 
@@ -437,6 +441,21 @@ func _walk_toward(at: Vector3, delta: float, intent: PlayerIntent, speed: float,
 	intent.move = Vector2(dir.dot(right), dir.dot(forward)) * speed
 
 
+## Where to aim for a round to meet the target, who keeps moving while it flies, with the
+## sights set to how far off that is.
+func _lead(eye: Vector3, chest: Vector3) -> Vector3:
+	var gun := HitscanWeapon.drawn_by(body)
+	if gun == null:
+		return chest
+	var flight := RoundFlights.plain_flight(gun.calibre)
+	var runner := target as PlayerController
+	var pace := runner.velocity if runner != null and runner.can_process() else Vector3.ZERO
+	var at := chest + pace * RoundFlights.time_to(flight["speed"], flight["drag"], eye.distance_to(chest))
+	# Whole steps, so the angle for each is worked out once.
+	gun.zeroed_at = maxf(LEAD_STEP, snappedf(eye.distance_to(at), LEAD_STEP))
+	return at
+
+
 func _fight(delta: float, intent: PlayerIntent) -> void:
 	if body.climbing:
 		# No shooting with both hands on a ladder: down it first, away from the rungs.
@@ -448,7 +467,7 @@ func _fight(delta: float, intent: PlayerIntent) -> void:
 	intent.move = Vector2.ZERO
 	intent.aim = true
 	var eye := _eye()
-	var want := look_angles(eye, target.global_position + Vector3.UP * CHEST)
+	var want := look_angles(eye, _lead(eye, target.global_position + Vector3.UP * CHEST))
 	var errors: Array = config["aim_error_degrees"]
 	var spread := deg_to_rad(aim_error(_seen_for, float(errors[0]), float(errors[1]), float(config["aim_settle_seconds"])))
 	if is_pinned():
@@ -643,19 +662,6 @@ func _on_shot_heard(p: Dictionary) -> void:
 	var shooter := p.get("holder") as Node3D
 	if shooter == null or shooter == body or not is_hostile(shooter) or body.get_meta(&"dead", false):
 		return
-	var sup := _suppression_cfg()
-	var chest := body.global_position + Vector3.UP * CHEST
-	if p.has("from") and p.has("to") and distance_to_segment(chest, p["from"], p["to"]) < float(sup.get("near_miss", 2.0)):
-		suppression += float(sup.get("per_shot", 0.25))
-		_since_shot_at = 0.0
-		var new_foe := target == null
-		if new_foe:
-			target = shooter
-			state = State.CHASE
-		if new_foe or (target == shooter and state != State.FIGHT):
-			# Out of sight, the round says where they are now.
-			last_seen = shooter.global_position
-		_stir(new_foe)
 	if body.global_position.distance_to(shooter.global_position) > float(config["hearing_range"]):
 		return
 	if target == null or state == State.PATROL:
@@ -664,6 +670,28 @@ func _on_shot_heard(p: Dictionary) -> void:
 		_lost_for = 0.0
 		state = State.CHASE
 		_stir()
+
+
+## A round passed close by: it pins, and says where its shooter is.
+func _on_near_miss(p: Dictionary) -> void:
+	if p["body"] != body:
+		return
+	var shooter := p.get("holder") as Node3D
+	if shooter == null or shooter == body or not is_hostile(shooter) or body.get_meta(&"dead", false):
+		return
+	var sup := _suppression_cfg()
+	if float(p["distance"]) >= float(sup.get("near_miss", 2.0)):
+		return
+	suppression += float(sup.get("per_shot", 0.25))
+	_since_shot_at = 0.0
+	var new_foe := target == null
+	if new_foe:
+		target = shooter
+		state = State.CHASE
+	if new_foe or (target == shooter and state != State.FIGHT):
+		# Out of sight, the round says where they are now.
+		last_seen = shooter.global_position
+	_stir(new_foe)
 
 
 ## Blasts nearby build suppression: a lot close in, less further out.

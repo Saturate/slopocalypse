@@ -50,7 +50,7 @@ func _process(_delta: float) -> void:
 	_ticks += 1
 	if _ticks % 9 == 0 and _ticks < BLAST_AT + 100:
 		var at := _water + Vector3(_rng.randf_range(-6.0, 6.0), -1.5, _rng.randf_range(-5.0, 5.0))
-		EventBus.publish(&"weapon.fired", {"from": _camera.global_position, "to": at})
+		EventBus.publish(&"weapon.landed", {"from": _camera.global_position, "to": at})
 	if _ticks == BLAST_AT:
 		_terrain.server_dig(_bank, BLAST_RADIUS)
 		EventBus.publish(&"explosion", {"position": _bank, "radius": BLAST_RADIUS})

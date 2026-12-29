@@ -31,7 +31,7 @@ func _ready() -> void:
 		add_child(budget)
 	EventBus.subscribe(&"world.ready", _on_world_ready)
 	EventBus.subscribe(&"city.lamp_spots", _on_lamp_spots)
-	EventBus.subscribe(&"weapon.fired", _on_weapon_fired)
+	EventBus.subscribe(&"weapon.landed", _on_weapon_fired)
 	EventBus.subscribe(&"lights.lamp_broken", _on_lamp_broken)
 	Net.peer_joined.connect(_on_peer_joined)
 	add_to_group(&"world_state")
@@ -40,7 +40,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"world.ready", _on_world_ready)
 	EventBus.unsubscribe(&"city.lamp_spots", _on_lamp_spots)
-	EventBus.unsubscribe(&"weapon.fired", _on_weapon_fired)
+	EventBus.unsubscribe(&"weapon.landed", _on_weapon_fired)
 	EventBus.unsubscribe(&"lights.lamp_broken", _on_lamp_broken)
 	if Net.peer_joined.is_connected(_on_peer_joined):
 		Net.peer_joined.disconnect(_on_peer_joined)

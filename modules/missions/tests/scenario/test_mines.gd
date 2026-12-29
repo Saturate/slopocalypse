@@ -78,7 +78,7 @@ func test_a_crouching_player_disarms_it() -> void:
 func test_a_bullet_sets_it_off() -> void:
 	_missions.call(&"server_spawn_hazard", "mine", Vector3(0, 0, 0), Vector3.ZERO)
 	await get_tree().process_frame
-	EventBus.publish(&"weapon.fired", {"holder": _player, "from": Vector3(10, 1, 0), "to": Vector3(0.1, 0.02, 0)})
+	EventBus.publish(&"weapon.landed", {"holder": _player, "from": Vector3(10, 1, 0), "to": Vector3(0.1, 0.02, 0)})
 	assert_int(_explosions.size()).is_equal(1)
 
 

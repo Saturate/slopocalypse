@@ -73,7 +73,7 @@ func _brain(enemy: PlayerController) -> EnemyBrain:
 func _near_miss(enemy: PlayerController) -> void:
 	var over := enemy.global_position + Vector3.UP * 2.3
 	var from := _player.global_position + Vector3.UP * 1.5
-	EventBus.publish(&"weapon.fired", {"holder": _player, "from": from, "to": over})
+	EventBus.publish(&"weapon.near_miss", {"round": 1, "holder": _player, "body": enemy, "point": over, "distance": 1.0, "from": from})
 
 
 ## A wall a few metres to the soldier's right, hiding a spot behind it from the player (-Z).

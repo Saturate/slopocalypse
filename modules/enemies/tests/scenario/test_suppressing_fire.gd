@@ -17,6 +17,8 @@ var _enemies: Node
 var _player: PlayerController
 ## Shots fired by soldiers: the `weapon.fired` payload plus `at`, physics seconds.
 var _shots: Array[Dictionary] = []
+## Where their rounds ended up: `weapon.landed` plus `at`.
+var _hits: Array[Dictionary] = []
 
 
 func before_test() -> void:
@@ -42,20 +44,31 @@ func before_test() -> void:
 	EventBus.publish(&"player.spawned", {"player": _player, "local": false})
 	(_player.get_node("Health") as HealthComponent).invulnerable = true
 	_shots.clear()
+	_hits.clear()
 	EventBus.subscribe(&"weapon.fired", _on_fired)
+	EventBus.subscribe(&"weapon.landed", _on_landed)
 
 
 func after_test() -> void:
 	EventBus.unsubscribe(&"weapon.fired", _on_fired)
+	EventBus.unsubscribe(&"weapon.landed", _on_landed)
 
 
 func _on_fired(p: Dictionary) -> void:
+	_note(p, _shots)
+
+
+func _on_landed(p: Dictionary) -> void:
+	_note(p, _hits)
+
+
+func _note(p: Dictionary, into: Array[Dictionary]) -> void:
 	var holder: Variant = p.get("holder")
 	if bool(p.get("through", false)) or not holder is Node or not (holder as Node).is_in_group(&"enemies"):
 		return
 	var shot := p.duplicate()
 	shot["at"] = _now()
-	_shots.append(shot)
+	into.append(shot)
 
 
 ## Physics time: what the brain counts in, whatever the machine's load.
@@ -137,6 +150,10 @@ func _after(t: float) -> Array[Dictionary]:
 	return _shots.filter(func(s: Dictionary) -> bool: return float(s["at"]) > t)
 
 
+func _landed_after(t: float) -> Array[Dictionary]:
+	return _hits.filter(func(s: Dictionary) -> bool: return float(s["at"]) > t)
+
+
 ## The player 20 m ahead in the open is fought, then a wall goes up in front of them: they
 ## ducked behind it. Returns the physics time it went up.
 func _duck_behind_wall(enemy: PlayerController) -> float:
@@ -152,7 +169,7 @@ func test_a_gunner_keeps_firing_at_the_wall_they_ducked_behind_then_stops() -> v
 	var ducked := await _duck_behind_wall(gunner)
 	await _wait(_seconds() + 2.0)
 	var later := _after(ducked + 0.3)
-	var into_wall := later.filter(func(s: Dictionary) -> bool:
+	var into_wall := _landed_after(ducked + 0.3).filter(func(s: Dictionary) -> bool:
 		var to: Vector3 = s["to"]
 		return absf(to.z + 18.0) < 0.5 and absf(to.x) < 5.0)
 	assert_int(into_wall.size()).override_failure_message("%d rounds into the wall" % into_wall.size()).is_greater_equal(10)
@@ -182,7 +199,7 @@ func test_suppressing_rounds_land_within_the_spread() -> void:
 	var rounds := _after(ducked + 0.3)
 	for s in rounds:
 		var from: Vector3 = s["from"]
-		var to: Vector3 = s["to"]
+		var to: Vector3 = (s["from"] as Vector3) + (s["velocity"] as Vector3)
 		var off := rad_to_deg((to - from).angle_to(aim_at - from))
 		widest = maxf(widest, off)
 		# The gun's own spread from the shoulder comes on top of the aim point's.
@@ -218,7 +235,7 @@ func test_a_player_who_stays_in_the_open_can_be_hit() -> void:
 	smoke.thick = true
 	var hidden := _now()
 	await _wait(_seconds())
-	var hits := _after(hidden + 0.3).filter(func(s: Dictionary) -> bool: return s.get("target") == _player)
+	var hits := _landed_after(hidden + 0.3).filter(func(s: Dictionary) -> bool: return s.get("target") == _player)
 	assert_int(hits.size()).is_greater(0)
 	assert_float(health.health).is_less(health.max_health)
 

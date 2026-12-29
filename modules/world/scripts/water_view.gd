@@ -234,14 +234,14 @@ func _ready() -> void:
 			_add_surface(surface_mesh(body["outline"], water.level_of(i)), "Body%d" % i)
 	for puddle in water.puddles:
 		add_puddle(puddle)
-	EventBus.subscribe(&"weapon.fired", _on_fired)
+	EventBus.subscribe(&"weapon.landed", _on_fired)
 	EventBus.subscribe(&"explosion", _on_explosion)
 	# Other modules find it here to pour puddles (`drape`) and ripple them.
 	add_to_group(&"water_view")
 
 
 func _exit_tree() -> void:
-	EventBus.unsubscribe(&"weapon.fired", _on_fired)
+	EventBus.unsubscribe(&"weapon.landed", _on_fired)
 	EventBus.unsubscribe(&"explosion", _on_explosion)
 
 

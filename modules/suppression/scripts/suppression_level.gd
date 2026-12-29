@@ -26,15 +26,3 @@ func tick(delta: float) -> void:
 
 func reset() -> void:
 	value = 0.0
-
-
-## Closest distance from `point` to the segment `a`..`b`: how close a round's path came.
-## The same test soldiers use for their own near misses.
-static func distance_to_segment(point: Vector3, a: Vector3, b: Vector3) -> float:
-	return point.distance_to(closest_on_segment(point, a, b))
-
-
-static func closest_on_segment(point: Vector3, a: Vector3, b: Vector3) -> Vector3:
-	var ab := b - a
-	var t := clampf((point - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
-	return a + ab * t

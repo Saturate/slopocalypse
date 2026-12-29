@@ -84,7 +84,7 @@ func _ready() -> void:
 	if not Data.require(CONFIG + " map", data["map"], MAP_REQUIRED):
 		return
 	_data = data
-	EventBus.subscribe(&"weapon.fired", _on_weapon_fired)
+	EventBus.subscribe(&"weapon.landed", _on_weapon_fired)
 	EventBus.subscribe(&"explosion", _on_explosion)
 	EventBus.subscribe(&"world.tree_felled", _on_tree_felled)
 	Net.peer_joined.connect(_on_peer_joined)
@@ -277,7 +277,7 @@ func _exit_tree() -> void:
 	for monitor: StringName in MONITORS:
 		if Performance.has_custom_monitor(monitor):
 			Performance.remove_custom_monitor(monitor)
-	EventBus.unsubscribe(&"weapon.fired", _on_weapon_fired)
+	EventBus.unsubscribe(&"weapon.landed", _on_weapon_fired)
 	EventBus.unsubscribe(&"explosion", _on_explosion)
 	EventBus.unsubscribe(&"world.tree_felled", _on_tree_felled)
 	if Net.peer_joined.is_connected(_on_peer_joined):

@@ -18,7 +18,7 @@ func _ready() -> void:
 		return
 	config = data
 	EventBus.subscribe(&"world.ready", _on_world_ready)
-	EventBus.subscribe(&"weapon.fired", _on_weapon_fired)
+	EventBus.subscribe(&"weapon.landed", _on_weapon_fired)
 	EventBus.subscribe(&"towers.holed", _on_holed)
 	Net.peer_joined.connect(_on_peer_joined)
 	add_to_group(&"world_state")
@@ -26,7 +26,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"world.ready", _on_world_ready)
-	EventBus.unsubscribe(&"weapon.fired", _on_weapon_fired)
+	EventBus.unsubscribe(&"weapon.landed", _on_weapon_fired)
 	EventBus.unsubscribe(&"towers.holed", _on_holed)
 	if Net.peer_joined.is_connected(_on_peer_joined):
 		Net.peer_joined.disconnect(_on_peer_joined)
