@@ -11,11 +11,12 @@ const PROBE_ABOVE_GROUND := 3.0
 const PROBE_ABOVE_SELF := 1.5
 const SCENE := "res://modules/player/scenes/player.tscn"
 const CONFIG := "res://modules/enemies/data/enemies.json"
+const GRASS_REQUIRED := {"share_from": TYPE_FLOAT, "share_hidden": TYPE_FLOAT, "hidden_range": TYPE_FLOAT, "tracked_range": TYPE_FLOAT, "look_down_degrees": TYPE_ARRAY, "fired_seconds": TYPE_FLOAT}
 const REQUIRED := {
 	"first_spawn_seconds": TYPE_FLOAT, "max_alive": TYPE_FLOAT, "squad_size": TYPE_ARRAY,
 	"squad_respawn_seconds": TYPE_FLOAT, "spawn_area": TYPE_ARRAY, "spawn_clear": TYPE_FLOAT, "corpse_seconds": TYPE_FLOAT,
 	"max_health": TYPE_FLOAT, "patrol_radius": TYPE_FLOAT, "patrol_pause_seconds": TYPE_ARRAY,
-	"walk_speed_share": TYPE_FLOAT, "sight_range": TYPE_FLOAT, "sight_cone_degrees": TYPE_FLOAT,
+	"walk_speed_share": TYPE_FLOAT, "sight_range": TYPE_FLOAT, "sight_cone_degrees": TYPE_FLOAT, "grass": TYPE_DICTIONARY,
 	"hearing_range": TYPE_FLOAT, "reaction_seconds": TYPE_FLOAT, "aim_error_degrees": TYPE_ARRAY,
 	"aim_settle_seconds": TYPE_FLOAT, "turn_speed": TYPE_FLOAT, "burst_shots": TYPE_ARRAY,
 	"burst_pause_seconds": TYPE_ARRAY, "chase_seconds": TYPE_FLOAT, "forget_seconds": TYPE_FLOAT,
@@ -62,7 +63,7 @@ func _ready() -> void:
 	_spawner.spawn_function = _make_enemy
 	add_child(_spawner)
 	var data: Variant = Data.load_json(CONFIG)
-	if not data is Dictionary or not Data.require(CONFIG, data, REQUIRED):
+	if not data is Dictionary or not Data.require(CONFIG, data, REQUIRED) or not Data.require(CONFIG + " grass", data["grass"], GRASS_REQUIRED):
 		return
 	config = data
 	add_to_group(&"enemies_api")

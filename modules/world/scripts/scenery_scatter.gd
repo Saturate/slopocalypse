@@ -67,6 +67,8 @@ var _leafs: Array[Dictionary] = []
 var _rocks: Array[Dictionary] = []
 ## Null where nobody looks.
 var _grass: GrassField
+## What grows where, on every machine: the server hides people in it (`grass_cover`).
+var _grass_maps: GrassMap
 ## Every dig so far, so roads built later have the old craters too.
 var _digs: Array[Vector4] = []
 ## Per loaded road piece (chunk * ROADS_PER_CHUNK + piece): {model: VoxelModel, mid: float, cx: float, mesh: MeshInstance3D}.
@@ -141,6 +143,14 @@ func _ready() -> void:
 		_grass = GrassField.create(world.get("grass", {}), map, _biomes, _seed, config_path + " grass")
 		if _grass != null:
 			add_child(_grass)
+	var grass: Dictionary = world.get("grass", {})
+	if _grass != null:
+		_grass_maps = _grass.maps
+	elif Data.require(config_path + " grass", grass, GrassMap.REQUIRED):
+		_grass_maps = GrassMap.new(map, _biomes, grass, _seed)
+	if _grass_maps != null:
+		# Soldiers ask how much grass someone is down in through this group (`grass_cover`).
+		add_to_group(&"sight_cover")
 	# Other modules ask for clearings through this group (`set_clearings`).
 	add_to_group(&"scenery")
 	if streamed:
@@ -992,12 +1002,26 @@ func blast_grass(at: Vector3, radius: float) -> void:
 		_grass.press.blast(at, radius, at.y - float(_grass.surface().call(at.x, at.z)))
 
 
-## The grass at (x, z) as {height (metres, before craters and yards), pressed (0 upright to 1
-## flat)}: zeros where this machine draws none.
+## Metres of grass standing above `feet`, for whoever is down in it: none on a road, in a
+## crater or up on something.
+func grass_cover(feet: Vector3) -> float:
+	var ground := _ground()
+	if _grass_maps == null or ground == null or not ground.has_method(&"ground_now"):
+		return 0.0
+	var now: Dictionary = ground.call(&"ground_now", Vector2(feet.x, feet.z))
+	var level: Callable = now["level"]
+	var raised := maxf(feet.y - float(level.call(feet.x, feet.z)), 0.0)
+	return maxf(_grass_maps.cover_at(feet.x, feet.z, level, now["digs"], _clearings, _yard_rects) - raised, 0.0)
+
+
+## The grass at (x, z) as {height (metres, before woods, sand, sites, craters and yards), cover
+## (metres someone standing there can hide in, after all of those), pressed (0 upright to 1
+## flat)}: height and pressed are zero where this machine draws none.
 func grass_at(x: float, z: float) -> Dictionary:
+	var cover := grass_cover(Vector3(x, -INF, z))
 	if _grass == null:
-		return {"height": 0.0, "pressed": 0.0}
-	return {"height": _grass.maps.open_height(x, z), "pressed": _grass.press.pressed(x, z) if _grass.press != null else 0.0}
+		return {"height": 0.0, "cover": cover, "pressed": 0.0}
+	return {"height": _grass.maps.open_height(x, z), "cover": cover, "pressed": _grass.press.pressed(x, z) if _grass.press != null else 0.0}
 
 
 ## Grows the grass round `eye`, all of it right here with `all`.
