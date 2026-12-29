@@ -165,3 +165,43 @@ func test_a_blast_throws_paving_on_a_block_and_asphalt_in_the_street() -> void:
 	assert_that(site.debris_colour_at(in_street, Vector3.UP)).is_equal(site.call(&"_asphalt"))
 	assert_float(site.debris_colour_at(site.global_transform * Vector3(5000, 0, 0), Vector3.UP).a).is_equal(0.0)
 	assert_bool(site.is_in_group(&"paved")).is_true()
+
+
+func _undrawn(site: CitySite) -> Array[String]:
+	var out: Array[String] = []
+	for node: Node in site.get_children():
+		var part := node as MeshInstance3D
+		if part != null and (part.mesh == null or part.mesh.get_surface_count() == 0):
+			out.append(str(part.name))
+	return out
+
+
+func _drawn_site() -> CitySite:
+	var site: CitySite = auto_free(CitySite.new())
+	site.config = _cfg
+	site.set(&"_visual", true)
+	add_child(site)
+	return site
+
+
+func test_the_ground_is_all_drawn_once_nothing_is_pending() -> void:
+	var site := _drawn_site()
+	var until := Time.get_ticks_msec() + 20_000
+	while site.pending() > 0 and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	assert_int(site.pending()).is_equal(0)
+	assert_array(_undrawn(site)).is_empty()
+	assert_int(site.find_children("Tree*", "MeshInstance3D", false, false).size()).is_equal((site.plan["trees"] as Array).size())
+
+
+func test_laying_the_ground_at_once_leaves_none_of_it_undrawn() -> void:
+	var site := _drawn_site()
+	site.lay_ground()
+	assert_array(_undrawn(site)).is_empty()
+
+
+func test_a_city_that_goes_while_being_laid_leaves_no_job_behind() -> void:
+	var site := _drawn_site()
+	await get_tree().process_frame
+	remove_child(site)
+	assert_int(VoxelGround.mesh_jobs()).is_equal(0)
