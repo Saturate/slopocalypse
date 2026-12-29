@@ -11,6 +11,13 @@
     1200.0
   ],
   "spawn_clear": 150.0,
+  "spots": {
+    "_comment": "Server: where a new squad may appear (#676). Not where a player would see it: within unseen_range metres, inside the view_degrees they look across, and with no ground in between. Not within quiet_metres of where a soldier died in the last quiet_seconds. When no try is free of all that, the least bad one is used.",
+    "unseen_range": 400.0,
+    "view_degrees": 120.0,
+    "quiet_metres": 120.0,
+    "quiet_seconds": 180.0
+  },
   "camp_margin": 120.0,
   "corpse_seconds": 12.0,
   "max_health": 100.0,
