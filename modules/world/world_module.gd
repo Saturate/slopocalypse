@@ -11,8 +11,9 @@ extends Node
 const SCENE := "res://modules/world/scenes/world.tscn"
 const FLAT_SCENE := "res://modules/world/scenes/flat_world.tscn"
 const CONFIG := "res://modules/world/data/world.json"
-## Give up waiting for the spawn area after this long rather than hang a headless server.
+## Frames drawn after the screen says the world is loading, before the long frame that does it.
 const FRAMES_BEFORE_LOAD := 3
+## Give up waiting for the spawn area after this long rather than hang a headless server.
 const READY_TIMEOUT_SECONDS := 30.0
 const BULLET_CRATER_RADIUS := 0.35
 const SPAWN_AREA_RADIUS := 16.0

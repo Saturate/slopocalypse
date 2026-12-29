@@ -25,6 +25,7 @@ var _leave: Button
 func _ready() -> void:
 	layer = UiLayers.SESSION
 	add_to_group(&"session_overlay")
+	add_to_group(&"hidden_from_reports")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_connecting = _card()
 	var waiting: VBoxContainer = _connecting.get_meta(&"col")

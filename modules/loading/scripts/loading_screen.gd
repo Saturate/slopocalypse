@@ -30,6 +30,8 @@ var _since_loaded := 0.0
 var _frames_left := 0
 var _leaving := false
 var _failed := false
+## What the menu underneath had focused, to give back.
+var _focus_before: Control
 var _root: Control
 var _where: Label
 var _place: Label
@@ -48,6 +50,7 @@ func _ready() -> void:
 	_build()
 	_mark()
 	UiStack.push(self)
+	add_to_group(&"hidden_from_reports")
 	EventBus.subscribe(&"session.loading", _on_loading)
 	EventBus.subscribe(&"player.spawned", _on_player_spawned)
 	Net.left.connect(_on_left)
@@ -85,8 +88,12 @@ func is_going() -> bool:
 
 func _process(delta: float) -> void:
 	if _failed:
+		# Moving out of the session's scene took it off the stack, and the next scene empties it.
+		if not UiStack.is_open(self):
+			UiStack.push(self)
 		# The menu loading underneath takes the focus.
-		if not _button.has_focus():
+		if not _button.has_focus() and UiStack.is_top(self):
+			_focus_before = get_viewport().gui_get_focus_owner()
 			_button.grab_focus()
 		return
 	if _leaving or not _loaded:
@@ -100,9 +107,16 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not _leaving and UiStack.is_cancel(event):
+	if not _leaving and UiStack.is_top(self) and UiStack.is_cancel(event):
 		get_viewport().set_input_as_handled()
 		_on_button()
+
+
+## A body can arrive before the world does: no key may open a screen nobody can see behind this
+## one. The button has had its keys by now.
+func _shortcut_input(event: InputEvent) -> void:
+	if not _leaving and UiStack.is_top(self) and (event is InputEventKey or event is InputEventJoypadButton):
+		get_viewport().set_input_as_handled()
 
 
 func _on_loading(p: Dictionary) -> void:
@@ -182,6 +196,8 @@ func _on_left(reason: String) -> void:
 
 func _on_button() -> void:
 	if _failed:
+		if is_instance_valid(_focus_before) and _focus_before.is_inside_tree():
+			_focus_before.grab_focus()
 		queue_free()
 	else:
 		Net.leave()

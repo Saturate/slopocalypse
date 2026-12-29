@@ -55,26 +55,32 @@ func open() -> void:
 	_screen.open(_screenshot())
 
 
-## F8 and the Esc menu: the session overlay (Esc menu, connecting card) is hidden for a frame
-## so the screenshot shows the game, not a host's or server's address on those cards.
+## F8 and the Esc menu: whatever may show a host's or server's address (the canvas layers in
+## the group `hidden_from_reports`: the Esc menu, the loading screen) is hidden for a frame, so
+## the screenshot leaves it out.
 func open_clean() -> void:
 	if _opening:
 		return
-	var overlay := get_tree().get_first_node_in_group(&"session_overlay") as CanvasLayer
-	if overlay == null:
+	var hidden: Array[CanvasLayer] = []
+	for node in get_tree().get_nodes_in_group(&"hidden_from_reports"):
+		var layer := node as CanvasLayer
+		if layer != null and layer.visible:
+			layer.visible = false
+			hidden.append(layer)
+	if hidden.is_empty():
 		open()
 		return
 	_opening = true
-	overlay.visible = false
-	# By the second frame's start, one frame has been drawn with the overlay hidden.
+	# By the second frame's start, one frame has been drawn without them.
 	await get_tree().process_frame
 	await get_tree().process_frame
-	# Leaving the session in between frees both.
+	# Leaving the session in between frees them and this.
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	var shot := _screenshot()
-	if is_instance_valid(overlay):
-		overlay.visible = true
+	for layer: Variant in hidden:
+		if is_instance_valid(layer):
+			(layer as CanvasLayer).visible = true
 	_opening = false
 	_screen.open(shot)
 

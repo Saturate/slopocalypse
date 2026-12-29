@@ -74,6 +74,11 @@ func test_a_failed_join_says_why_and_outlives_the_session() -> void:
 	assert_str(_screen.failure()).contains("10.0.0.1:7777")
 	assert_object(_screen.get_parent()).is_same(get_tree().root)
 	assert_str(Net.menu_message).is_empty()
+	# The next scene empties the stack as it starts.
+	UiStack.clear()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(UiStack.is_top(_screen)).is_true()
 	var back := _screen.find_children("*", "Button", true, false)[0] as Button
 	assert_str(back.text).contains("Back")
 	back.pressed.emit()
@@ -90,3 +95,19 @@ func test_the_heading_says_whose_world_it_is() -> void:
 	assert_str(LoadingScreen.where(Net.Mode.SOLO, "127.0.0.1", 50000, 0)).is_equal("Solo")
 	assert_str(LoadingScreen.where(Net.Mode.CLIENT, "10.0.0.1", 7777, 0)).is_equal("10.0.0.1:7777")
 	assert_str(LoadingScreen.where(Net.Mode.SOLO, "127.0.0.1", 7777, 7777)).is_equal("Hosting on port 7777")
+
+
+func test_a_bug_report_leaves_the_address_out_of_its_picture() -> void:
+	assert_bool(_screen.is_in_group(&"hidden_from_reports")).is_true()
+
+
+func test_going_back_gives_the_menu_its_focus_again() -> void:
+	var menu: Button = auto_free(Button.new())
+	get_tree().root.add_child(menu)
+	menu.grab_focus()
+	Net.left.emit("The server closed the connection.")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(menu.has_focus()).is_false()
+	(_screen.find_children("*", "Button", true, false)[0] as Button).pressed.emit()
+	assert_bool(menu.has_focus()).is_true()
