@@ -20,7 +20,7 @@ const REQUIRED := {
 	"hearing_range": TYPE_FLOAT, "reaction_seconds": TYPE_FLOAT, "aim_error_degrees": TYPE_ARRAY,
 	"aim_settle_seconds": TYPE_FLOAT, "turn_speed": TYPE_FLOAT, "burst_shots": TYPE_ARRAY,
 	"burst_pause_seconds": TYPE_ARRAY, "chase_seconds": TYPE_FLOAT, "forget_seconds": TYPE_FLOAT,
-	"damage_scale": TYPE_FLOAT, "uniform_tint": TYPE_ARRAY, "camp_margin": TYPE_FLOAT,
+	"damage_scale": TYPE_FLOAT, "uniform_tint": TYPE_ARRAY, "camp_margin": TYPE_FLOAT, "spots": TYPE_DICTIONARY,
 }
 ## Enemy peer ids count down from here so they never collide with real peers.
 const FIRST_ID := -1000
@@ -37,6 +37,8 @@ var _forward := Vector3.ZERO
 ## The players' camp: no squad lands within `camp_margin` of its fence, and no soldier walks
 ## in through its gate. Null until the world is ready.
 var _camp: CampLayout
+## Server: which ground a new squad may appear on.
+var _spots: SquadSpots
 var _next_squad_in := -1.0
 var _rng := RandomNumberGenerator.new()
 ## Server: filling up to `max_alive` a soldier a tick, once `first_spawn_seconds` have passed.
@@ -63,9 +65,10 @@ func _ready() -> void:
 	_spawner.spawn_function = _make_enemy
 	add_child(_spawner)
 	var data: Variant = Data.load_json(CONFIG)
-	if not data is Dictionary or not Data.require(CONFIG, data, REQUIRED) or not Data.require(CONFIG + " grass", data["grass"], GRASS_REQUIRED):
+	if not data is Dictionary or not Data.require(CONFIG, data, REQUIRED) or not Data.require(CONFIG + " grass", data["grass"], GRASS_REQUIRED) or not Data.require(CONFIG + " spots", data["spots"], SquadSpots.REQUIRED):
 		return
 	config = data
+	_spots = SquadSpots.new(data["spots"])
 	add_to_group(&"enemies_api")
 	_rng.randomize()
 	EventBus.subscribe(&"world.ready", _on_world_ready)
@@ -93,6 +96,9 @@ func _on_world_ready(payload: Dictionary) -> void:
 	_spawn = payload.get("front", payload.get("spawn", Vector3.ZERO))
 	_forward = payload.get("forward", Vector3.ZERO)
 	_camp = CampLayout.of_ready(payload)
+	var ground := get_tree().get_first_node_in_group(&"ground")
+	if _spots != null and ground != null and ground.has_method(&"ground_height"):
+		_spots.height = Callable(ground, &"ground_height")
 	_world_ready = true
 	if multiplayer.is_server():
 		_next_squad_in = float(config["first_spawn_seconds"])
@@ -156,24 +162,51 @@ func _physics_tick(delta: float) -> void:
 
 
 ## A spot for a squad: somewhere in `spawn_area` (metres out from the start, on its open
-## side), out of the water, at least `spawn_clear` from every player so nobody sees them
-## appear, and never within `camp_margin` of the camp's fence. After a few tries it takes the last spot, moved
+## side), never within `camp_margin` of the camp's fence, and the first of a few tries with
+## nothing against it (`_against`). When every try has something, the least bad one, moved
 ## out past the camp's margin if it fell inside it.
 func _spread_spot() -> Vector3:
 	var area: Array = config["spawn_area"]
-	var clear := float(config["spawn_clear"])
-	var players := get_tree().get_nodes_in_group(&"players").filter(func(n: Node) -> bool: return int(n.get_meta(&"peer_id", 0)) > 0 and n is Node3D)
-	var spot := _spawn
+	var people := get_tree().get_nodes_in_group(&"players").filter(func(n: Node) -> bool: return int(n.get_meta(&"peer_id", 0)) > 0 and n is Node3D)
+	var best := _spawn
+	var least := INF
 	for attempt in SPOT_TRIES:
 		var a := _rng.randf() * TAU
 		if _forward != Vector3.ZERO:
 			a = atan2(_forward.z, _forward.x) + _rng.randf_range(-PI / 2.0, PI / 2.0)
 		# Even over the area, not bunched near its inner edge.
 		var r := sqrt(_rng.randf_range(pow(float(area[0]), 2.0), pow(float(area[1]), 2.0)))
-		spot = _spawn + Vector3(cos(a), 0.0, sin(a)) * r
-		if not near_camp(spot) and not _in_water(spot) and players.all(func(p: Node) -> bool: return (p as Node3D).global_position.distance_to(spot) >= clear):
+		var spot := _spawn + Vector3(cos(a), 0.0, sin(a)) * r
+		var against := _against(spot, people)
+		if against < least:
+			least = against
+			best = spot
+		if against <= 0.0:
 			break
-	return clear_of_camp(spot)
+	return clear_of_camp(best)
+
+
+## What speaks against a squad at `spot`, 0 for nothing. Each reason outweighs all the ones
+## after it: in the camp's margin, in water, closer than `spawn_clear` to a player, in a
+## player's view, where a fight just was.
+func _against(spot: Vector3, people: Array[Node]) -> float:
+	var clear := float(config["spawn_clear"])
+	var out := 0.0
+	if near_camp(spot):
+		out += 16.0
+	if _in_water(spot):
+		out += 8.0
+	if people.any(func(p: Node) -> bool: return (p as Node3D).global_position.distance_to(spot) < clear):
+		out += 4.0
+	if people.any(func(p: Node) -> bool: return _spots.in_view(spot, (p as Node3D).global_position, -(p as Node3D).global_basis.z)):
+		out += 2.0
+	if _spots.is_quiet_ground(spot, _now()):
+		out += 1.0
+	return out
+
+
+func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
 
 
 ## Whether `at` is in water (a pond, or the sea round an island): no squad lands there.
@@ -524,6 +557,8 @@ func _on_enemy_died(p: Dictionary) -> void:
 	(enemy.get_node("Body") as Node3D).visible = false
 	(enemy.get_node("Shape") as CollisionShape3D).set_deferred(&"disabled", true)
 	if multiplayer.is_server():
+		if _spots != null:
+			_spots.note_death(enemy.global_position, _now())
 		enemy.set_physics_process(false)
 
 
