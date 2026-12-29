@@ -21,6 +21,13 @@ static func solid(radius: float, width: float, rim: Color = RIM) -> PanelMesh:
 	return m
 
 
+## The rim alone, for a wheel whose tyre has burnt off.
+static func bare(radius: float, width: float) -> PanelMesh:
+	var m := PanelMesh.new()
+	_rim(m, radius * RIM_SHARE, width / 2.0, RIM.darkened(0.5))
+	return m
+
+
 static func _tyre(m: PanelMesh, r: float, half: float) -> void:
 	m.use(PanelMesh.RUBBER, TYRE)
 	var bead := r * RIM_SHARE
