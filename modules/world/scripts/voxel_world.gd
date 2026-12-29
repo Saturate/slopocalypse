@@ -1232,8 +1232,9 @@ func debris_colour_at(point: Vector3, _normal: Vector3) -> Color:
 	return ASPHALT_CHIPS if near_road(point, 0.0, 0.0) else DIRT
 
 
-## The colour at x/z, dug earth where `pads` and `digs` (the tile's) lower the ground. Pure
-## given its own copies: safe on a worker thread.
+## The colour at x/z, dug earth where `digs` (the tile's) lower the ground. Ground levelled by
+## `pads` keeps its own: it was grown over long ago, and on a slope only the plots cut into it
+## would show. Pure given its own copies: safe on a worker thread.
 func _colour_at(x: float, z: float, pads: Array, digs: Array) -> Color:
 	if _biomes == null:
 		return GRASS
@@ -1243,8 +1244,8 @@ func _colour_at(x: float, z: float, pads: Array, digs: Array) -> Color:
 	c = c.lerp(STONE, _biomes.rock(x, z) * 0.6)
 	# A sea cliff is grey rock all through, as the steepest ground is drawn.
 	c = c.lerp(ROCK, _biomes.cliff(x, z))
-	if not (pads.is_empty() and digs.is_empty()):
-		var h := ground_height(x, z)
-		if _dig_into(_pad_into(h, x, z, pads), x, z, digs) < h - 0.3:
+	if not digs.is_empty():
+		var level := _pad_into(ground_height(x, z), x, z, pads)
+		if _dig_into(level, x, z, digs) < level - 0.3:
 			c = DIRT
 	return c
