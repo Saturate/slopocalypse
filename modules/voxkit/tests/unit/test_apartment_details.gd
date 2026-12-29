@@ -31,3 +31,14 @@ func test_what_the_wall_held_goes_with_it() -> void:
 	details.keep(model)
 	assert_int(details._things["frame"].size()).is_between(before / 3, before * 2 / 3)
 	assert_int(details._things["pipe"].size()).is_equal(0)
+
+
+func test_a_falling_piece_takes_its_windows_along_once() -> void:
+	var model := VoxApartment.new().build(PARAMS)
+	var details: ApartmentDetails = auto_free(ApartmentDetails.new())
+	details._things = ApartmentDetails.things(PARAMS)
+	var before := details._things["frame"].size()
+	var along: ApartmentDetails = auto_free(details.go_with(model, Vector3.ZERO))
+	assert_int(along._things["frame"].size()).is_equal(before)
+	assert_int(details._things["frame"].size()).is_equal(0)
+	assert_object(details.go_with(model, Vector3.ZERO)).is_null()

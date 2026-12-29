@@ -247,6 +247,8 @@ func _show_falling(part: Dictionary) -> void:
 	if not copy.is_empty():
 		_keep_slabs(part, copy)
 		for chunk in FallingPart.chunks_of(part, copy, pieces, collapse):
+			if _details != null:
+				chunk.take(_details)
 			add_child(chunk)
 
 

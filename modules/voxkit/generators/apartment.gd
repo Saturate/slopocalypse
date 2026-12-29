@@ -541,18 +541,22 @@ func _openings(p: Dictionary, plan: Dictionary) -> Array[Dictionary]:
 
 
 ## A window whose bottom middle is `at` on the wall facing `side` (-1 street, +1 courtyard):
-## an opening with glass, a stone over it and a sill under it. Its frame and bars are too thin
+## an opening with glass, a stone over it and a sill under it. The stones of the top floor stand
+## proud like the cornice, which rests on them. Only a facing that hangs no better
+## than brick: strong ones hold up a front that has lost its foot. Its frame and bars are too thin
 ## for voxels (ApartmentDetails).
 func _window(m: VoxelModel, at: Vector3, size: Vector2, side: float, wall: float, v: float, lintel: bool) -> void:
 	var half := size.x / 2.0
 	var outer := at.z
 	var inner := at.z - side * wall
 	if lintel:
-		_stone(m, Vector3(at.x - half - LINTEL_PAST, at.y + size.y, inner), Vector3(at.x + half + LINTEL_PAST, at.y + size.y + LINTEL, outer))
+		_stone(m, Vector3(at.x - half - LINTEL_PAST, at.y + size.y, outer - side * v), Vector3(at.x + half + LINTEL_PAST, at.y + size.y + LINTEL, outer + side * v), "plaster")
 	m.carve_box(Vector3(at.x - half, at.y, minf(inner, outer) - v * 2.0), Vector3(at.x + half, at.y + size.y, maxf(inner, outer) + v * 2.0))
 	var glass := (outer + inner) / 2.0
 	_glass_box(m, Vector3(at.x - half, at.y, glass - v / 2.0), Vector3(at.x + half, at.y + size.y, glass + v / 2.0), GLASS)
-	_stone(m, Vector3(at.x - half - v, at.y - v, outer - side * v), Vector3(at.x + half + v, at.y, outer + side * v))
+	if size == BASEMENT_WINDOW:
+		return
+	_stone(m, Vector3(at.x - half - v, at.y - v, outer - side * v), Vector3(at.x + half + v, at.y, outer + side * v), "concrete")
 	# Rain runs off the ends of the sill and leaves the wall under them darker.
 	for way: float in [-1.0, 1.0]:
 		var x := at.x + way * (half + v / 2.0)
@@ -561,11 +565,11 @@ func _window(m: VoxelModel, at: Vector3, size: Vector2, side: float, wall: float
 			m.paint_box(Vector3(x - v / 2.0, at.y - v - STAIN, minf(outer, outer - side * v)), Vector3(x + v / 2.0, at.y - v, maxf(outer, outer - side * v)), stain.darkened(0.16), 0.1, 0)
 
 
-func _stone(m: VoxelModel, a: Vector3, b: Vector3) -> void:
+func _stone(m: VoxelModel, a: Vector3, b: Vector3, material: String) -> void:
 	var low := a.min(b)
 	var high := a.max(b)
 	m.fill_box(low, high, STONE, 0.04, 0)
-	m.mark_box(low, high, VoxMaterials.index_of("concrete"))
+	m.mark_box(low, high, VoxMaterials.index_of(material))
 
 
 ## A painted door per stairwell under a concrete canopy, with granite steps up from the street

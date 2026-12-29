@@ -26,7 +26,7 @@ const CURTAINS_SEEN := 70.0
 ## Paint on the woodwork, a house has one.
 const PAINTS: Array[Color] = [Color(0.8, 0.79, 0.74), Color(0.72, 0.71, 0.66), Color(0.8, 0.79, 0.74), Color(0.23, 0.31, 0.26), Color(0.36, 0.21, 0.15), Color(0.42, 0.47, 0.49)]
 const CLOTHS: Array[Color] = [Color(0.72, 0.69, 0.62), Color(0.55, 0.3, 0.24), Color(0.4, 0.47, 0.42), Color(0.66, 0.56, 0.38), Color(0.45, 0.5, 0.58), Color(0.7, 0.67, 0.64)]
-const ZINC := Color(0.42, 0.44, 0.45)
+const ZINC := Color(0.56, 0.58, 0.58)
 
 static var _shapes: Dictionary[String, Mesh] = {}
 static var _paint: StandardMaterial3D
@@ -36,6 +36,7 @@ static var _metal: StandardMaterial3D
 ## Shape name -> [{at: Transform3D, colour, held: Array[Vector3] (places in the wall that hold
 ## it, most of which must be there)}]
 var _things: Dictionary[String, Array] = {}
+var _stale := false
 
 
 ## On `building`, whose block has these `params`; nothing on a server.
@@ -55,9 +56,33 @@ static func add_to(building: Node3D, params: Dictionary) -> ApartmentDetails:
 	return out
 
 
+## What the piece `model`, cut out `offset` from the house's middle, takes along as it falls: to
+## be put under the piece. Null when that is nothing.
+func go_with(model: VoxelModel, offset: Vector3) -> ApartmentDetails:
+	var out := ApartmentDetails.new()
+	for shape in _things:
+		var goes: Array = []
+		var stays: Array = []
+		for thing: Dictionary in _things[shape]:
+			var places := (thing["held"] as Array).map(func(at: Vector3) -> Vector3: return at - offset)
+			(goes if _is_held(model, places) else stays).append(thing)
+		if goes.is_empty():
+			continue
+		out._things[shape] = goes
+		_things[shape] = stays
+		_stale = true
+	if out._things.is_empty():
+		out.free()
+		return null
+	out.position = -offset
+	out._show()
+	return out
+
+
 ## Takes away what `model` no longer holds.
 func keep(model: VoxelModel) -> void:
-	var gone := false
+	var gone := _stale
+	_stale = false
 	for shape in _things:
 		var left := _things[shape].filter(func(t: Dictionary) -> bool: return _is_held(model, t["held"]))
 		gone = gone or left.size() < _things[shape].size()
@@ -270,7 +295,6 @@ static func _pipe() -> Mesh:
 			tool.add_index(i * 2 + k)
 	if _metal == null:
 		_metal = _material(0.45)
-		_metal.metallic = 0.5
 		_metal.cull_mode = BaseMaterial3D.CULL_DISABLED
 	tool.set_material(_metal)
 	return tool.commit()
