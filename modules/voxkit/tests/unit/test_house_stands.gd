@@ -39,7 +39,44 @@ func test_houses_stand_with_everything_that_hangs_on_them() -> void:
 	for balconies in VoxApartment.BALCONIES.size():
 		_stands({"walls": float(balconies), "balconies": float(balconies), "stairwells": 2.0, "elevators": 2.0, "basement": 1.0, "floors": 5.0, "interior": 1.0})
 	_stands({"stairwells": 2.0, "gateway": 1.0, "basement": 1.0, "floors": 6.0, "interior": 1.0})
-	_stands({"stairwells": 3.0, "floors": 8.0, "flat_width": 9.0, "interior": 1.0})
+	_stands({"stairwells": 3.0, "floors": 8.0, "flat_width": 7.5, "interior": 1.0})
+
+
+func test_a_house_stands_over_every_width_of_gateway() -> void:
+	for width: float in [2.5, 4.0]:
+		for flat: float in [4.5, 7.5]:
+			_stands({"walls": 1.0, "stairwells": 2.0, "gateway": 1.0, "gateway_width": width, "flat_width": flat, "basement": 1.0, "floors": 8.0, "interior": 1.0})
+
+
+## The widest and the deepest the generator makes, and the narrowest and shallowest: rafters
+## hold a roof by the wall under its eaves, so it stands on both and goes with one.
+func test_a_roof_stands_on_its_walls_and_comes_down_with_the_front() -> void:
+	for size: Vector2 in [Vector2(4.5, 8.0), Vector2(6.75, 10.0), Vector2(7.5, 13.0)]:
+		var values := {"walls": 1.0, "floors": 3.0, "interior": 1.0, "seed": 3.0, "flat_width": size.x, "depth": size.y}
+		_stands(values)
+		var model := VoxApartment.new().build(values)
+		var x := float(VoxApartment.new().layout(values)["length"]) / 2.0
+		var eaves := float(VoxApartment.new().layout(values)["eaves"])
+		var front := -size.y / 2.0
+		var before := _roof_over(model, x, front, eaves)
+		var behind := _roof_over(model, x, -front, eaves)
+		var cells := model.cells_in_box(Vector3(-x, 0.0, front - 0.5), Vector3(x, 2.4, front + 0.6))
+		assert_bool(model.apply_edits(VoxelModel.edit_cut_box(cells[0], cells[1]))).is_true()
+		for piece: Dictionary in _what_falls(model)["falls"]:
+			assert_bool(model.apply_edits(piece["edits"])).is_true()
+		assert_float(float(_roof_over(model, x, front, eaves)) / before).override_failure_message("%s" % size).is_less(0.75)
+		assert_float(float(_roof_over(model, x, -front, eaves)) / behind).override_failure_message("%s" % size).is_greater(0.9)
+
+
+## Places over the eaves with something in them, on the side of the house `side` is on.
+func _roof_over(model: VoxelModel, x: float, side: float, eaves: float) -> int:
+	var out := 0
+	for i in 60:
+		for k in 30:
+			for h in 40:
+				if model.colour_at(Vector3(lerpf(-x, x, (i + 0.5) / 60.0), eaves + h * 0.15, side * (k + 0.5) / 30.0)).a > 0.0:
+					out += 1
+	return out
 
 
 func test_a_front_with_its_foot_blown_away_comes_down() -> void:
