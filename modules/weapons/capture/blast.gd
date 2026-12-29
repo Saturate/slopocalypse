@@ -8,7 +8,7 @@ const WORLD := "res://modules/world/scenes/world.tscn"
 const SMOKE := "res://modules/smoke/smoke_module.gd"
 const HOURS := {"noon": 13.0, "dusk": 18.8, "night": 23.0}
 ## Seconds after the blast.
-const MOMENTS: Array[float] = [0.03, 0.1, 0.22, 0.4, 0.8, 2.0]
+const MOMENTS: Array[float] = [0.03, 0.1, 0.22, 0.4, 0.8, 2.0, 4.0, 8.0, 12.0]
 const LOAD_FRAMES := 120
 const COLUMNS := 3
 const CELL := Vector2i(640, 360)
