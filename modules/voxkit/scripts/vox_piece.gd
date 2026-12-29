@@ -43,8 +43,9 @@ func _ready() -> void:
 	if gen == null:
 		return
 	var own_boxes := gen.has_method(&"collision")
-	# A server with the boxes listed has no use for the voxels.
-	var built: VoxelModel = gen.build(params) if (_visual and not shared) or not own_boxes else null
+	var looks := gen.looks(params) if _visual else null
+	# Voxels are for drawing, unless something else is drawn, and for boxes nobody listed.
+	var built: VoxelModel = gen.build(params) if (_visual and not shared and looks == null) or not own_boxes else null
 	var glass := VoxMaterials.index_of("window_glass")
 	var boxes: Array = []
 	if own_boxes:
@@ -67,7 +68,6 @@ func _ready() -> void:
 		var climb: AABB = gen.call(&"ladder_box", params)
 		var into: Vector3 = gen.call(&"ladder_into")
 		Ladders.add(self, global_transform * Transform3D(Basis.IDENTITY, climb.get_center()), climb.size / 2.0, global_basis * into)
-	var looks := gen.looks(params) if _visual else null
 	if looks != null:
 		looks.name = "Looks"
 		add_child(looks)

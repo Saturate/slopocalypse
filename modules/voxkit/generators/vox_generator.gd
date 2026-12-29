@@ -27,7 +27,7 @@ func build(_p: Dictionary) -> VoxelModel:
 
 
 ## What to show instead of the voxels, for a model made of curved parts (a vehicle), or null.
-## Its voxels are then only what it collides with.
+## Such a generator lists its own `collision(params)`, or its voxels are what it collides with.
 func looks(_p: Dictionary) -> PartedModel:
 	return null
 

@@ -8,9 +8,10 @@ extends Node3D
 
 signal shown
 
-## Beyond these angles (degrees) the coarser versions seen from afar keep an edge.
+## Beyond this angle (degrees) the coarser versions seen from afar keep an edge.
 const LOD_MERGE := 45.0
-const LOD_SPLIT := 25.0
+## `generate_lods` still asks for a split angle and ignores it.
+const NO_SPLIT := 0.0
 
 ## By key: {task, places} while it is being made, then {parts} ([{name, at, mesh}]), and how
 ## many copies stand (`users`).
@@ -20,14 +21,17 @@ var _key := ""
 var _entry: Dictionary = {}
 
 
-## A model of the parts `make` returns, [{name, at (Transform3D), mesh (ImporterMesh)}]. It
-## runs on a worker thread, once for each `key`: it may touch nothing but its own values.
-static func of(key: String, make: Callable) -> PartedModel:
+## A model of the parts `make` returns, [{name, at (Transform3D), mesh (ImporterMesh)}], given
+## what `materials` returns. Both run once for each `key`: `materials` here, because a shader
+## loaded on another thread leaks, and `make` on a worker thread, where it may touch nothing but
+## its own values.
+static func of(key: String, materials: Callable, make: Callable) -> PartedModel:
 	var model := PartedModel.new()
 	model._key = key
 	if not _made.has(key):
 		var entry := {"users": 0}
-		entry["task"] = WorkerThreadPool.add_task(func() -> void: entry["places"] = make.call(), false, "parted model")
+		var ready_made: Array[Material] = materials.call()
+		entry["task"] = WorkerThreadPool.add_task(func() -> void: entry["places"] = make.call(ready_made), false, "parted model")
 		_made[key] = entry
 	model._entry = _made[key]
 	return model
@@ -44,7 +48,7 @@ static func mesh_from(solid: PanelMesh, glass: PanelMesh, origin: Vector3, solid
 	mesh.add_surface(Mesh.PRIMITIVE_TRIANGLES, solid.arrays(origin), [], {}, solid_material, "solid", PanelMesh.format())
 	if glass != null and not glass.is_empty():
 		mesh.add_surface(Mesh.PRIMITIVE_TRIANGLES, glass.arrays(origin), [], {}, glass_material, "glass", PanelMesh.format())
-	mesh.generate_lods(LOD_MERGE, LOD_SPLIT, [])
+	mesh.generate_lods(LOD_MERGE, NO_SPLIT, [])
 	return mesh
 
 
@@ -67,10 +71,6 @@ func _exit_tree() -> void:
 		# Waited for: leaving the game with a task still running would drop it half done.
 		_finish(_entry)
 		_made.erase(_key)
-
-
-func is_shown() -> bool:
-	return not is_processing()
 
 
 ## Waits for the parts and adds them now (captures, tests, the asset library).

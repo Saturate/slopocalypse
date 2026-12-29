@@ -3,8 +3,9 @@ extends VoxGenerator
 ## A homemade-looking utility car: a boxy cab-forward pickup with a hood, a glassed cab,
 ## an open bed, chunky bumpers, a roof rack and a spare wheel, weathered with rust and mud.
 ##
-## What you see is `looks()`: curved panels in separate parts (CarParts, CarWheel). The voxels
-## `build()` makes, without wheels, are only what a parked one stops you with (VoxPiece).
+## What you see is `looks()`: curved panels in separate parts (CarParts, CarWheel). A parked one
+## stops you with the boxes of `collision()`. The voxels `build()` makes, without wheels, are for
+## the city block editor and the asset library's GPU voxels.
 ##
 ## Local frame: nose towards +Z (cars drive along +Z), x across, y up from the ground the
 ## tyres stand on. Wheel arches are cut where `wheel_x`/`wheel_z` say.
@@ -26,6 +27,11 @@ const RIM := Color(0.55, 0.55, 0.53)
 const SILL := 0.45
 const BELT := 1.12
 const ROOF := 1.86
+const VOXEL := 0.08
+## How many boxes the slope of the cab is made of, and the half sizes (in radii) of three
+## crossed boxes that fill a wheel.
+const CAB_STEPS := 4
+const ROUND: Array[Vector2] = [Vector2(0.96, 0.4), Vector2(0.74, 0.74), Vector2(0.4, 0.96)]
 const SURFACE_SHADER := "res://modules/voxkit/shaders/vehicle_surface.gdshader"
 const GLASS_SHADER := "res://modules/voxkit/shaders/vehicle_glass.gdshader"
 
@@ -46,12 +52,12 @@ func params() -> Array[Dictionary]:
 		param("wheel_width", "Wheel width (m)", 0.2, 0.4, 0.01, 0.3),
 		param("wear", "Rust and mud", 0.0, 1.0, 0.05, 0.5),
 		choice("rack", "Roof rack", ["No", "Yes"], 1),
-		voxel_param(0.04, 0.15, 0.08),
 	]
 
 
 func build(values: Dictionary) -> VoxelModel:
 	var p := with_defaults(values)
+	p["voxel"] = float(p.get("voxel", VOXEL))
 	var seed := int(p["seed"])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
@@ -215,6 +221,51 @@ func _wear(m: VoxelModel, p: Dictionary, rng: RandomNumberGenerator) -> void:
 			m.paint_ellipsoid(Vector3(side * hw, SILL + 0.3, z - 0.5), Vector3(0.2, 0.35 * wear, 0.5), MUD, 0.25, 98)
 
 
+## What a parked car stops people, rounds and eyes with, as boxes: the body with its glass, the
+## open bed, the bumpers, the load on the rack and all five wheels. Not the mirrors.
+static func collision(values: Dictionary) -> Array[AABB]:
+	var p := VoxCar.new().with_defaults(values)
+	var hl := float(p["length"]) / 2.0
+	var hw := float(p["width"]) / 2.0
+	var front := cab_front(p)
+	var back := cab_back(p)
+	var bed := CarParts.BED
+	var side := CarParts.BED_SIDE
+	var out: Array[AABB] = [
+		_between(Vector3(-hw, SILL, front), Vector3(hw, BELT, hl - 0.1)),
+		_between(Vector3(-hw, SILL, back), Vector3(hw, BELT, front)),
+		_between(Vector3(-hw, SILL, -hl + 0.05), Vector3(hw, bed, back)),
+		_between(Vector3(-hw, bed, -hl + 0.05), Vector3(hw, BELT, -hl + 0.05 + side)),
+		_between(Vector3(-hw, bed, -hl + 0.05), Vector3(-hw + side, BELT, back)),
+		_between(Vector3(hw - side, bed, -hl + 0.05), Vector3(hw, BELT, back)),
+		_between(Vector3(-hw - 0.045, SILL - 0.045, hl - 0.1), Vector3(hw + 0.045, SILL + 0.18, hl + 0.06)),
+		_between(Vector3(-hw - 0.045, SILL - 0.05, -hl - 0.075), Vector3(hw + 0.045, SILL + 0.1, -hl + 0.05)),
+	]
+	# The cab narrows and its windscreen leans back, in steps.
+	for i in CAB_STEPS:
+		var low := lerpf(BELT, ROOF, float(i) / CAB_STEPS)
+		var high := lerpf(BELT, ROOF, float(i + 1) / CAB_STEPS)
+		var middle := (low + high) / 2.0
+		var half := CarParts.cab_half_width(hw, middle)
+		out.append(_between(Vector3(-half, low, back), Vector3(half, high, CarParts.screen_line(front, middle))))
+	if int(p["rack"]) == 1:
+		out.append(_between(Vector3(-hw + 0.25, ROOF + 0.07, back + 0.1), Vector3(hw - 0.25, ROOF + 0.24, front - 0.25)))
+	var r := float(p["wheel_radius"])
+	var half_wide := float(p["wheel_width"]) / 2.0
+	for x: float in [-float(p["wheel_x"]), float(p["wheel_x"])]:
+		for z: float in [-float(p["wheel_z"]), float(p["wheel_z"])]:
+			for q: Vector2 in ROUND:
+				out.append(_between(Vector3(x - half_wide, r - r * q.y, z - r * q.x), Vector3(x + half_wide, r + r * q.y, z + r * q.x)))
+	var spare := (back - hl + 0.1) / 2.0
+	for q: Vector2 in ROUND:
+		out.append(_between(Vector3(-r * q.y, bed, spare - r * q.x), Vector3(r * q.y, bed + half_wide * 2.0, spare + r * q.x)))
+	return out
+
+
+static func _between(low: Vector3, high: Vector3) -> AABB:
+	return AABB(low, high - low)
+
+
 ## The part a car always has whose mesh is a wheel, for whoever turns the wheels itself.
 const WHEEL_PART := &"SpareWheel"
 
@@ -228,11 +279,19 @@ static func car_looks(values: Dictionary, with_wheels: bool) -> PartedModel:
 	var p := VoxCar.new().with_defaults(values)
 	# Not part of what is seen; the same car must not be made twice over it.
 	p.erase("voxel")
-	return PartedModel.of("car %s %s" % [with_wheels, JSON.stringify(p, "", true)], VoxCar._make_parts.bind(p, with_wheels, _surface(p, false), _surface(p, true), _glazing(p)))
+	return PartedModel.of("car %s %s" % [with_wheels, JSON.stringify(p, "", true)], VoxCar._materials.bind(p), VoxCar._make_parts.bind(p, with_wheels))
 
 
-## Runs on a worker thread. The materials come ready made: a shader loaded there leaks.
-static func _make_parts(p: Dictionary, with_wheels: bool, painted: Material, rubber: Material, glazed: Material) -> Array[Dictionary]:
+## The body's, the wheels' and the windows', in that order.
+static func _materials(p: Dictionary) -> Array[Material]:
+	return [_surface(p, false), _surface(p, true), _glazing(p)]
+
+
+## Runs on a worker thread.
+static func _make_parts(materials: Array[Material], p: Dictionary, with_wheels: bool) -> Array[Dictionary]:
+	var painted := materials[0]
+	var rubber := materials[1]
+	var glazed := materials[2]
 	var out: Array[Dictionary] = []
 	for part in CarParts.build(p):
 		var origin: Vector3 = part["origin"]
