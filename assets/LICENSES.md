@@ -17,6 +17,7 @@ Every third-party asset, generated asset and vendored code in this repo, with it
 | `modules/world/textures/Concrete034/` | Concrete texture set (1K) | https://ambientcg.com/view?id=Concrete034 | CC0 | 2026-11-06 |
 | `modules/world/textures/Planks037A/` | Wood planks texture set (1K) | https://ambientcg.com/view?id=Planks037A | CC0 | 2026-11-06 |
 | `modules/world/textures/Bark014/` | Bark texture set (Color, NormalGL 1K) | https://ambientcg.com/view?id=Bark014 | CC0 | 2026-11-06 |
+| `modules/loading/pictures/*.png` | The loading screen's six pictures, rendered in the game (#612) | `modules/loading/capture/pictures.gd` | AGPL-3.0-or-later | 2026-12-29 |
 
 ## Recorded sounds
 
