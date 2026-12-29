@@ -125,3 +125,38 @@ func test_a_client_changes_its_voxels_only_through_the_servers_edits() -> void:
 	get_tree().set_multiplayer(null, client_root.get_path())
 	peer.close()
 	server.free()
+
+
+## What a client gets: the server's state as its own copy, against entries that never had
+## the edits written in.
+func _change_with(entry: Dictionary) -> void:
+	_missions.call(&"_on_changed", {"buildings": [entry]})
+
+
+func test_a_status_change_leaves_shot_up_buildings_standing() -> void:
+	var b := _owned("brick")
+	var before: Dictionary = ((_missions.get(&"buildings") as Array)[0] as Dictionary).duplicate(true)
+	await _shoot_up(b)
+	var after: Dictionary = ((_missions.get(&"buildings") as Array)[0] as Dictionary).duplicate(true)
+	assert_int(VoxelModel.edit_count(after["edits"])).is_greater(0)
+	for key: String in ["broken", "fallen", "panes_broken"]:
+		if after.has(key):
+			before[key] = after[key]
+	_missions.set(&"buildings", [before])
+	_change_with(after)
+	assert_object((_missions.call(&"building_nodes") as Array[MissionBuilding])[0]).is_same(b)
+	assert_bool(b.is_queued_for_deletion()).is_false()
+
+
+func test_other_buildings_or_the_same_ones_afresh_are_put_up_again() -> void:
+	var entry := _entry("brick")
+	var elsewhere := entry.duplicate(true)
+	elsewhere["position"] = Vector3(0, 0, -80)
+	var shot := entry.duplicate(true)
+	shot["edits"] = PackedByteArray([1, 2, 3])
+	var script := load(MISSIONS) as GDScript
+	assert_bool(script.call(&"still_stand", [entry], [entry.duplicate(true)])).is_true()
+	assert_bool(script.call(&"still_stand", [entry], [shot])).is_true()
+	assert_bool(script.call(&"still_stand", [shot], [entry])).is_false()
+	assert_bool(script.call(&"still_stand", [entry], [elsewhere])).is_false()
+	assert_bool(script.call(&"still_stand", [entry], [])).is_false()
