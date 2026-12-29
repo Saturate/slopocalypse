@@ -261,7 +261,7 @@ func server_fire(origin: Vector3, direction: Vector3) -> void:
 static func server_hurt(health: HealthComponent, shooter: PlayerController, flight: Dictionary, point: Vector3, way: Vector3, head: bool) -> Dictionary:
 	var target := health.get_parent()
 	var round: Dictionary = flight["round"]
-	var scale := float(flight["scale"])
+	var scale := float(flight["scale"]) * float(flight["share"])
 	var carried := float(flight["damage"])
 	var headshot := head or is_headshot(target, point)
 	var part := BodyZones.part_of(target as Node3D, point - way, point, headshot) if target is Node3D else &""
@@ -407,12 +407,10 @@ static func drawn_by(body: Node) -> HitscanWeapon:
 	return null
 
 
-## Same side (players with players, enemies with enemies) and friendly fire off.
-static func spares(shooter: Node, target: Node) -> bool:
-	if shooter == null or target == shooter:
-		return false
-	var mine := team_of(shooter)
-	if mine.is_empty() or mine != team_of(target):
+## Whether a round from `team` leaves `target` be: the same side (players with players,
+## enemies with enemies), and friendly fire off.
+static func spares(team: String, target: Node) -> bool:
+	if team.is_empty() or team != team_of(target):
 		return false
 	var data: Variant = Data.load_json(CONFIG)
 	return not (data is Dictionary and bool((data as Dictionary).get("friendly_fire", false)))

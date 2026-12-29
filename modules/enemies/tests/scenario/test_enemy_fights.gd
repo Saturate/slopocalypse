@@ -481,3 +481,18 @@ func test_a_soldier_who_loses_an_arm_gives_up() -> void:
 	enemy.limits.one_handed = true
 	await _frames(60)
 	assert_bool(brain.surrendered).is_true()
+
+
+func test_a_soldier_aims_ahead_of_someone_running_and_sets_its_sights() -> void:
+	_player.global_position = Vector3(0, 0.1, -80)
+	var enemy := await _enemy_at(Vector3(0, 0, 0))
+	var brain := _brain(enemy)
+	brain.target = _player
+	var eye := enemy.global_position + Vector3.UP * 1.6
+	var chest := _player.global_position + Vector3.UP * EnemyBrain.CHEST
+	_player.velocity = Vector3.ZERO
+	assert_vector(brain._lead(eye, chest)).is_equal(chest)
+	_player.velocity = Vector3(6, 0, 0)
+	# 80 m takes a rifle round about a tenth of a second.
+	assert_float(brain._lead(eye, chest).x - chest.x).is_between(0.45, 0.8)
+	assert_float(HitscanWeapon.drawn_by(enemy).zero_metres()).is_equal(80.0)

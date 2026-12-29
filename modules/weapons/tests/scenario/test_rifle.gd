@@ -203,10 +203,10 @@ func test_a_round_stops_at_a_wall_it_cannot_penetrate() -> void:
 
 
 func test_a_round_goes_through_walls_it_beats_and_stops_at_the_first_it_cannot() -> void:
-	# The FMJ (penetration 20) beats the first two walls (resistance 10) and stops at the
-	# third (resistance 60): no fixed cap, just its penetration against each layer.
-	_wall(-3.0, 10.0)
-	_wall(-5.0, 10.0)
+	# The FMJ (penetration 20) beats the first two walls (resistance 8, which each takes off it)
+	# and stops at the third (60): no fixed cap, just what it has left against each layer.
+	_wall(-3.0, 8.0)
+	_wall(-5.0, 8.0)
 	_wall(-7.0, 60.0)
 	await _one_shot()
 	# Three stretches: to the first wall, through to the second, through to the third.

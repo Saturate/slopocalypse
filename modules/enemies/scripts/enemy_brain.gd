@@ -42,9 +42,9 @@ extends Node
 enum State { PATROL, FIGHT, CHASE }
 
 ## How high on a player to aim and to check sight against: the chest.
+const CHEST := 1.3
 ## Soldiers set their sights in steps of this many metres.
 const LEAD_STEP := 10.0
-const CHEST := 1.3
 ## Close enough to a patrol point to count as there.
 const ARRIVED := 1.5
 ## Between thinks a walk stops this close to its goal at the latest, so it never overshoots
@@ -447,12 +447,10 @@ func _lead(eye: Vector3, chest: Vector3) -> Vector3:
 	var gun := HitscanWeapon.drawn_by(body)
 	if gun == null:
 		return chest
-	var round := HitscanWeapon.round_data(HitscanWeapon.plain_round_of(gun.calibre))
-	var speed := float(round.get("speed_mps", RoundFlights.config()["default_speed_mps"]))
-	var drag := float(round.get("drag", 0.0))
+	var flight := RoundFlights.plain_flight(gun.calibre)
 	var runner := target as PlayerController
 	var pace := runner.velocity if runner != null and runner.can_process() else Vector3.ZERO
-	var at := chest + pace * RoundFlights.time_to(speed, drag, eye.distance_to(chest))
+	var at := chest + pace * RoundFlights.time_to(flight["speed"], flight["drag"], eye.distance_to(chest))
 	# Whole steps, so the angle for each is worked out once.
 	gun.zeroed_at = maxf(LEAD_STEP, snappedf(eye.distance_to(at), LEAD_STEP))
 	return at

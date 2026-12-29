@@ -35,15 +35,16 @@ export default playtest({ title: "Ballistics: a guard 70 m off is hit by rounds 
 	});
 
 	// Soldiers fight each other elsewhere on the map, so there are always rounds in the air: only
-	// these ones have to be gone.
-	await t.step("every round in the air now has ended five seconds later", async () => {
+	// these ones have to be gone. A round flies four seconds at most; a client that was never
+	// told of its end drops it after five, so this looks in between.
+	await t.step("every round in the air now has ended", async () => {
 		const flying = async (game: Game): Promise<unknown[]> => {
 			const ids = await game.call("weapons:rounds_in_flight");
 			return Array.isArray(ids) ? ids : [];
 		};
 		const games = [s.server, ana, s.client("Bo")];
 		const before = await Promise.all(games.map(flying));
-		await sleep(5_500);
+		await sleep(4_600);
 		for (const [i, game] of games.entries()) {
 			const now = await flying(game);
 			t.expect((before[i] ?? []).filter((id) => now.includes(id)).length, `of those rounds still in the air for ${game.name}`).toBe(0);

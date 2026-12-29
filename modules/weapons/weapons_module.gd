@@ -695,6 +695,10 @@ func _equip(player: PlayerController, slots: Dictionary) -> void:
 			weapon.stats[key] = float(receiver[key])
 	weapon.set_meta(&"build", slots)
 	weapon.calibre = str(receiver.get("calibre", ""))
+	# The same scope back on (another magazine, say) stays as it was set.
+	var was := old as HitscanWeapon
+	if was != null and _scoped(was) and _scoped(weapon):
+		weapon.zeroed_at = was.zeroed_at
 	camera.add_child(weapon)
 	if _is_copy(player):
 		_stop_ticking(weapon)
@@ -817,22 +821,40 @@ func request_zero(metres: float) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _request_zero(metres: float) -> void:
 	if multiplayer.is_server():
-		server_set_zero(multiplayer.get_remote_sender_id(), metres)
+		var peer := multiplayer.get_remote_sender_id()
+		server_set_zero(peer, metres)
+		var gun := _drawn_gun(peer)
+		if gun != null:
+			_show_zero.rpc_id(peer, gun.zero_metres())
+
+
+## The owning client: what the server has its drawn gun's scope at, whatever it asked for.
+@rpc("authority", "call_remote", "reliable")
+func _show_zero(metres: float) -> void:
+	var gun := _drawn_gun(multiplayer.get_unique_id())
+	if gun != null:
+		gun.zeroed_at = metres
+
+
+func _drawn_gun(peer: int) -> HitscanWeapon:
+	for node in get_tree().get_nodes_in_group(&"players"):
+		var player := node as PlayerController
+		if player != null and int(player.get_meta(&"peer_id", 0)) == peer and player.multiplayer == multiplayer:
+			return HitscanWeapon.drawn_by(player)
+	return null
 
 
 ## Server: only a gun with a scope, and only the distances a scope has marks for.
 func server_set_zero(peer: int, metres: float) -> bool:
-	if not metres in (RoundFlights.config()["scope_zeros_metres"] as Array):
+	var gun := _drawn_gun(peer)
+	if gun == null or not _scoped(gun) or not metres in (RoundFlights.config()["scope_zeros_metres"] as Array):
 		return false
-	for node in get_tree().get_nodes_in_group(&"players"):
-		var player := node as PlayerController
-		if player == null or int(player.get_meta(&"peer_id", 0)) != peer or player.multiplayer != multiplayer:
-			continue
-		var weapon := player.get_node("Head/Camera").get_node_or_null("Weapon_" + drawn_slot(player)) as HitscanWeapon
-		if weapon != null and float(weapon.stats.get("magnification", 1.0)) > 1.0:
-			weapon.zeroed_at = metres
-			return true
-	return false
+	gun.zeroed_at = metres
+	return true
+
+
+static func _scoped(gun: HitscanWeapon) -> bool:
+	return float(gun.stats.get("magnification", 1.0)) > 1.0
 
 
 func _update_scope(player: PlayerController) -> void:

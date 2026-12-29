@@ -11,7 +11,7 @@ const IMPACT_SECONDS := 0.25
 const CONVERGE_METRES := 25.0
 const LINE_WIDTH := 0.012
 ## A tracer that lands before it is drawn flying is this many times as thick as a plain line.
-const TRACER_NEAR := 2.5
+const TRACER_NEAR := 1.6
 ## A burning tracer shows however far off it is: never thinner than this for each metre away,
 ## about three pixels on a 1080-line screen.
 const TRACER_SEEN := 0.005
@@ -94,7 +94,7 @@ func _on_fired(p: Dictionary) -> void:
 
 
 func _on_landed(p: Dictionary) -> void:
-	if p.get("collider") != null or not p.has("last"):
+	if bool(p.get("struck", true)):
 		_spawn_impact(p["to"])
 	var id := int(p.get("round", -1))
 	if not _flying.has(id):
@@ -107,7 +107,8 @@ func _on_landed(p: Dictionary) -> void:
 	if bool(p.get("last", true)):
 		_end(id)
 	else:
-		flight["muzzle"] = to
+		# Out of the far side it is on its own path, not on its way from the muzzle.
+		flight["muzzle"] = (flight["at"] as Vector3) - (flight["velocity"] as Vector3).normalized() * float(flight["flown"])
 
 
 func _end(id: int) -> void:
@@ -146,13 +147,13 @@ func _draw_streak(flight: Dictionary, metres: float) -> void:
 	if streak == null:
 		# Back to the muzzle the first time, however far it got in a slow frame.
 		shown = flown
-		streak = _line(metres, _tracer_material())
+		streak = _dart(metres)
 		flight["streak"] = streak
 	var tip := _drawn_at(flight, flown)
 	var tail := _drawn_at(flight, flown - shown)
 	var middle := tail.lerp(tip, 0.5)
 	var camera := get_viewport().get_camera_3d()
-	var thick := maxf(TRACER_NEAR, camera.global_position.distance_to(middle) * TRACER_SEEN / LINE_WIDTH) if camera != null else TRACER_NEAR
+	var thick := maxf(TRACER_NEAR, camera.global_position.distance_to(tip) * TRACER_SEEN / LINE_WIDTH) if camera != null else TRACER_NEAR
 	streak.global_transform = Transform3D(_along(tip - tail).scaled_local(Vector3(thick, thick, tail.distance_to(tip) / metres)), middle)
 
 
@@ -197,6 +198,30 @@ func _line(length: float, material: Material) -> MeshInstance3D:
 
 static func _along(way: Vector3) -> Basis:
 	return Basis.looking_at(way, Vector3.UP if absf(way.normalized().y) < 0.999 else Vector3.RIGHT)
+
+
+## A tracer in flight: thick at its nose and drawn out to nothing behind it, so it reads as
+## something moving and not as a beam.
+func _dart(length: float) -> MeshInstance3D:
+	var cone := CylinderMesh.new()
+	cone.top_radius = LINE_WIDTH * 0.7
+	cone.bottom_radius = 0.0
+	cone.height = length
+	cone.radial_segments = 4
+	cone.rings = 0
+	var arrays := cone.get_mesh_arrays()
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for i in points.size():
+		points[i] = Vector3(points[i].x, -points[i].z, -points[i].y)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, _tracer_material())
+	var dart := MeshInstance3D.new()
+	dart.mesh = mesh
+	dart.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_world_root().add_child(dart)
+	return dart
 
 
 func _tracer_material() -> StandardMaterial3D:

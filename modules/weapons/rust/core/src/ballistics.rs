@@ -2,7 +2,7 @@
 //! and where people were a moment ago, so a shot is judged by what its shooter saw.
 //! Units are metres, seconds and metres per second; y is up.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 pub type V3 = [f64; 3];
 
@@ -164,8 +164,8 @@ impl Past {
 
     /// Everyone there is at `now`; whoever is missing is forgotten.
     pub fn record(&mut self, now: f64, people: &[(i64, Stance)]) {
-        self.seen
-            .retain(|id, _| people.iter().any(|(there, _)| there == id));
+        let there: BTreeSet<i64> = people.iter().map(|(id, _)| *id).collect();
+        self.seen.retain(|id, _| there.contains(id));
         for &(id, stance) in people {
             let past = self.seen.entry(id).or_default();
             if past.back().is_some_and(|(at, _)| *at >= now) {
@@ -186,7 +186,10 @@ impl Past {
     /// Where `id` was at `time`: between the two records around it, the oldest one for
     /// anything before it.
     pub fn at(&self, id: i64, time: f64) -> Option<Stance> {
-        let past = self.seen.get(&id)?;
+        Self::then(self.seen.get(&id)?, time)
+    }
+
+    fn then(past: &VecDeque<(f64, Stance)>, time: f64) -> Option<Stance> {
         let after = past.iter().position(|(at, _)| *at >= time);
         match after {
             None => past.back().map(|(_, stance)| *stance),
@@ -248,27 +251,28 @@ pub fn near(
     now: f64,
     reach: f64,
 ) -> Vec<Near> {
+    let wide = reach + MOVED;
+    let least = [from[0].min(to[0]) - wide, from[2].min(to[2]) - wide];
+    let most = [from[0].max(to[0]) + wide, from[2].max(to[2]) + wide];
     let mut out: Vec<Near> = past
-        .ids()
-        .filter(|id| *id != round.shooter)
-        // Most people are nowhere near most rounds: settled without looking back in time.
-        .filter(|id| {
-            past.now(*id).is_some_and(|here| {
-                let wide = reach + MOVED;
-                [0, 2].iter().all(|&axis| {
-                    here.feet[axis] > from[axis].min(to[axis]) - wide
-                        && here.feet[axis] < from[axis].max(to[axis]) + wide
-                })
-            })
-        })
-        .filter_map(|id| {
-            let then = past.at(id, now - round.lag)?;
+        .seen
+        .iter()
+        .filter_map(|(&id, seen)| {
+            let here = seen.back()?.1;
+            // Most people are nowhere near most rounds: settled without looking back in time.
+            if here.feet[0] < least[0]
+                || here.feet[0] > most[0]
+                || here.feet[2] < least[1]
+                || here.feet[2] > most[1]
+                || id == round.shooter
+            {
+                return None;
+            }
+            let then = Past::then(seen, now - round.lag)?;
             let (distance, at) = then.passed(radius, from, to);
             (distance <= reach).then(|| Near {
                 id,
-                shift: past
-                    .now(id)
-                    .map_or([0.0; 3], |here| sub(here.feet, then.feet)),
+                shift: sub(here.feet, then.feet),
                 distance,
                 at,
                 entry: then.entry(radius, from, to),

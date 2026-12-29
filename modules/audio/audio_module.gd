@@ -158,7 +158,7 @@ func _on_landed(p: Dictionary) -> void:
 	if float(p.get("damage", 0.0)) > 0.0 and p.get("holder") == _local:
 		if armour != 1:
 			play_flat("hit")
-	elif p.get("target") == null and p.get("collider") != null and not _has_surface_sounds(p.get("collider")):
+	elif p.get("target") == null and bool(p.get("struck", p.get("collider") != null)) and not _has_surface_sounds(p.get("collider")):
 		play_at("impact", to, 60.0)
 
 

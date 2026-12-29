@@ -7,17 +7,20 @@ extends Node
 
 const CONFIG := "res://modules/weapons/data/ballistics.json"
 const NET_CONFIG := "res://data/net.json"
-const REQUIRED := {"gravity": TYPE_FLOAT, "max_metres": TYPE_FLOAT, "max_seconds": TYPE_FLOAT, "default_speed_mps": TYPE_FLOAT, "zero_metres": TYPE_FLOAT, "zero_sidearm_metres": TYPE_FLOAT, "scope_zeros_metres": TYPE_ARRAY, "max_rewind_ms": TYPE_FLOAT, "trail_metres": TYPE_FLOAT, "trail_alpha": TYPE_FLOAT, "tracer_metres": TYPE_FLOAT}
+const REQUIRED := {"gravity": TYPE_FLOAT, "max_metres": TYPE_FLOAT, "max_seconds": TYPE_FLOAT, "default_speed_mps": TYPE_FLOAT, "zero_metres": TYPE_FLOAT, "zero_sidearm_metres": TYPE_FLOAT, "scope_zeros_metres": TYPE_ARRAY, "max_rewind_ms": TYPE_FLOAT, "far_damage_share": TYPE_FLOAT, "trail_metres": TYPE_FLOAT, "trail_alpha": TYPE_FLOAT, "tracer_metres": TYPE_FLOAT}
 const GROUP := &"round_flights"
 const TICK := 1.0 / 60.0
 ## Rounds passing nearer than this to someone's middle are told as `weapon.near_miss`; who
 ## minds how near is up to them.
 const NEAR_MISS := 3.0
-## A round can't go through more things than this in one tick.
+## A round can't go through more things than this in its whole flight.
 const MOST_LAYERS := 12
+## With no round in the air, everyone's place is noted this often: in between is worked out.
+const IDLE_TICKS := 3
 
 static var _config: Dictionary = {}
 static var _elevations: Dictionary[Vector3, float] = {}
+static var _plain: Dictionary[String, Dictionary] = {}
 static var _next := 1
 
 ## Round id -> what the server needs to judge its hits, or, on a client, who fired it.
@@ -26,6 +29,8 @@ var _ballistics := Ballistics.new()
 var _query := PhysicsRayQueryParameters3D.new()
 var _people: Dictionary[int, PlayerController] = {}
 var _smooth_delay := 0.0
+## The physics frame `_record` last ran in.
+var _recorded := -1000
 
 
 static func config() -> Dictionary:
@@ -77,7 +82,7 @@ func _physics_process(_delta: float) -> void:
 		_forget_spent()
 		return
 	# The past only matters to someone who sees it late, or to a round already flying.
-	if _ballistics.count() == 0 and multiplayer.get_peers().is_empty():
+	if _ballistics.count() == 0 and (multiplayer.get_peers().is_empty() or Engine.get_physics_frames() - _recorded < IDLE_TICKS):
 		return
 	var prof := Prof.start()
 	_record()
@@ -98,6 +103,7 @@ func _space() -> PhysicsDirectSpaceState3D:
 ## Where everyone who can be hit stands. The rays skip them: Rust checks them where the
 ## shooter saw them.
 func _record() -> void:
+	_recorded = Engine.get_physics_frames()
 	_people.clear()
 	var ids := PackedInt64Array()
 	var feet := PackedVector3Array()
@@ -124,9 +130,10 @@ func server_launch(weapon: HitscanWeapon, from: Vector3, velocity: Vector3, shot
 	_next += 1
 	var holder := weapon.holder
 	var drag := float((shot["round"] as Dictionary).get("drag", 0.0))
-	_flights[id] = {"weapon": weapon, "holder": holder, "from": from, "scale": 1.0, "passes": 0, "peers": HitscanWeapon.replay_peers(holder), "tracer": shot["tracer"], "round": shot["round"], "damage": shot["damage"], "penetration": shot["penetration"]}
+	_flights[id] = {"weapon": weapon, "holder": holder, "team": HitscanWeapon.team_of(holder) if holder != null else "", "origin": from, "reach": float(weapon.stats.get("range", 0.0)), "from": from, "scale": 1.0, "passes": 0, "peers": HitscanWeapon.replay_peers(holder), "tracer": shot["tracer"], "round": shot["round"], "damage": shot["damage"], "penetration": shot["penetration"]}
 	weapon.replay_fired(id, from, velocity, drag, bool(shot["tracer"]))
-	_record()
+	if _recorded != Engine.get_physics_frames():
+		_record()
 	_ballistics.launch(id, holder.get_instance_id() if holder != null else 0, from, velocity, drag, _lag_of(holder))
 	_judge(_ballistics.step_one(id, TICK, _space(), _query))
 	return id
@@ -141,8 +148,29 @@ func _lag_of(shooter: PlayerController) -> float:
 	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	if enet == null or not multiplayer.get_peers().has(peer):
 		return 0.0
-	var trip := enet.get_peer(peer).get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME) / 1000.0
-	return minf(trip + _smooth_delay, float(config()["max_rewind_ms"]) / 1000.0)
+	return rewind_seconds(enet.get_peer(peer).get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME), _smooth_delay)
+
+
+## How far back a shot looks for a shooter whose messages take `trip_ms` there and back and who
+## sees others `shown_late` seconds late, up to the most the data allows.
+static func rewind_seconds(trip_ms: float, shown_late: float) -> float:
+	return minf(trip_ms / 1000.0 + shown_late, float(config()["max_rewind_ms"]) / 1000.0)
+
+
+## The share of its damage a round still does `flown` metres out: all of it within its gun's
+## range, then less, down to `far_damage_share` at twice the range and beyond.
+static func damage_share(flown: float, reach: float) -> float:
+	if reach <= 0.0:
+		return 1.0
+	return lerpf(1.0, float(config()["far_damage_share"]), clampf(flown / reach - 1.0, 0.0, 1.0))
+
+
+## `{speed, drag}` of the plain round of `calibre`, read once.
+static func plain_flight(calibre: String) -> Dictionary:
+	if not _plain.has(calibre):
+		var round := HitscanWeapon.round_data(HitscanWeapon.plain_round_of(calibre))
+		_plain[calibre] = {"speed": float(round.get("speed_mps", config()["default_speed_mps"])), "drag": float(round.get("drag", 0.0))}
+	return _plain[calibre]
 
 
 func _judge(events: Array[Dictionary]) -> void:
@@ -175,7 +203,7 @@ func _touch(id: int, event: Dictionary) -> void:
 		struck = {"collider": hit["collider"], "point": hit["position"], "shift": Vector3.ZERO, "headshot": false}
 	for near: Dictionary in event["bodies"]:
 		var person := _people.get(int(near["body"])) as PlayerController
-		var found := _meets(person, near, from, to, _flights[id]["holder"])
+		var found := _meets(person, near, from, to, str(_flights[id]["team"]))
 		if not found.is_empty() and float(found["share"]) <= share:
 			share = found["share"]
 			struck = found
@@ -190,15 +218,15 @@ func _touch(id: int, event: Dictionary) -> void:
 ## collide as capsules, which the drawn head pokes out of when leaning or crouched, and whose
 ## front lies ahead of the head: so the head is checked first, and a round entering the capsule
 ## level with it goes on through the capsule to the head inside (#596).
-func _meets(person: PlayerController, near: Dictionary, from: Vector3, to: Vector3, shooter: Variant) -> Dictionary:
-	if person == null or not is_instance_valid(person):
+func _meets(person: PlayerController, near: Dictionary, from: Vector3, to: Vector3, team: String) -> Dictionary:
+	if person == null or not is_instance_valid(person) or not HeadHitbox.hittable(person):
 		return {}
 	var shift: Vector3 = near["shift"]
 	var entry := float(near["entry"])
 	var way := to - from
 	var found := {"collider": person, "shift": shift, "headshot": true}
 	# A teammate's head the round can't hurt doesn't stop it: it passed beside their capsule.
-	if is_instance_valid(shooter) and HitscanWeapon.spares(shooter as Node, person):
+	if HitscanWeapon.spares(team, person):
 		return {} if entry < 0.0 else found.merged({"share": entry, "point": from + way * entry, "headshot": false}, true)
 	var head := HeadHitbox.entry(person, from + shift, to + shift)
 	if head >= 0.0 and (entry < 0.0 or head <= entry):
@@ -223,13 +251,15 @@ func _strike(id: int, struck: Dictionary, way: Vector3, left: float) -> void:
 	var point: Vector3 = struck["point"]
 	var health := HealthComponent.find_on(collider as Node) if collider is Node else null
 	var holder: PlayerController = flight["holder"] if is_instance_valid(flight["holder"]) else null
-	if health != null and holder != null and HitscanWeapon.spares(holder, health.get_parent()):
+	flight["share"] = damage_share((flight["origin"] as Vector3).distance_to(point), float(flight["reach"]))
+	if health != null and health.get_parent() != holder and HitscanWeapon.spares(str(flight["team"]), health.get_parent()):
 		health = null
 	if health != null:
 		var hurt := HitscanWeapon.server_hurt(health, holder, flight, point + (struck["shift"] as Vector3), way, bool(struck["headshot"]))
-		_land(id, point, collider, health.get_parent(), float(hurt["damage"]), hurt, true)
+		# Told where they are now, or the blood would hang where they were.
+		_land(id, point + (struck["shift"] as Vector3), collider, health.get_parent(), float(hurt["damage"]), hurt, true)
 		return
-	var carried := float(flight["damage"]) * float(flight["scale"])
+	var carried := float(flight["damage"]) * float(flight["scale"]) * float(flight["share"])
 	var exit: Dictionary = {}
 	if collider != null and collider.has_method(&"bullet_exit") and int(flight["passes"]) < MOST_LAYERS:
 		var answer: Variant = collider.call(&"bullet_exit", point, way, carried, float(flight["penetration"]))
@@ -248,7 +278,7 @@ func _strike(id: int, struck: Dictionary, way: Vector3, left: float) -> void:
 ## Tells everyone what became of a stretch of the round's way; `last` when it goes no further.
 func _land(id: int, to: Vector3, collider: Object, target: Node, damage: float, hurt: Dictionary, last: bool) -> void:
 	var flight := _flights[id]
-	var told := [id, flight["from"], to, damage, String(target.get_path()) if target != null else "", String((collider as Node).get_path()) if collider is Node else "", int(flight["passes"]) > 0, float(hurt.get("carried", float(flight["damage"]) * float(flight["scale"]))), bool(hurt.get("headshot", false)), int(hurt.get("armour", 0)), last]
+	var told := [id, flight["from"], to, damage, String(target.get_path()) if target != null else "", String((collider as Node).get_path()) if collider is Node else "", int(flight["passes"]) > 0, float(hurt.get("carried", float(flight["damage"]) * float(flight["scale"]))), bool(hurt.get("headshot", false)), int(hurt.get("armour", 0)), last, collider != null]
 	if last:
 		_ballistics.end(id)
 	_replay_landed.callv(told)
@@ -274,9 +304,10 @@ func _forget_spent() -> void:
 
 ## `from`-`to`: the stretch since it left the gun or the last thing it went through (`through`).
 ## `damage` is what the hit dealt, `round_damage` what the round carried there (gore and walls go
-## by it), `armour` what armour made of it (HitscanWeapon.ARMOUR_*).
+## by it), `armour` what armour made of it (HitscanWeapon.ARMOUR_*). `struck`: it hit something,
+## which a client far from there may not have loaded (`collider` is null then).
 @rpc("authority", "call_remote", "reliable")
-func _replay_landed(id: int, from: Vector3, to: Vector3, damage: float, target_path: String, collider_path: String, through: bool, round_damage: float, headshot: bool, armour: int, last: bool) -> void:
+func _replay_landed(id: int, from: Vector3, to: Vector3, damage: float, target_path: String, collider_path: String, through: bool, round_damage: float, headshot: bool, armour: int, last: bool, struck: bool) -> void:
 	var flight: Dictionary = _flights.get(id, {})
 	var weapon: Variant = flight.get("weapon")
 	var holder: Variant = flight.get("holder")
@@ -290,5 +321,5 @@ func _replay_landed(id: int, from: Vector3, to: Vector3, damage: float, target_p
 		"target": get_node_or_null(target_path) if not target_path.is_empty() else null,
 		"collider": get_node_or_null(collider_path) if not collider_path.is_empty() else null,
 		"damage": damage, "through": through, "round_damage": round_damage, "headshot": headshot,
-		"tracer": bool(flight.get("tracer", false)), "armour": armour, "last": last,
+		"tracer": bool(flight.get("tracer", false)), "armour": armour, "last": last, "struck": struck,
 	})

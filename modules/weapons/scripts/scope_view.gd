@@ -15,9 +15,10 @@ const POST := 7.0
 ## Posts start this far out from the centre, as a share of the lens radius.
 const POST_FROM := 0.32
 const DOT := 2.6
-const ZERO_FONT := 24
+const ZERO_FONT := 26
+const ZERO_GAP := 26.0
 ## How far down the lens the zero is written, as a share of its radius.
-const ZERO_AT := 0.78
+const ZERO_AT := 0.62
 const DOT_COLOUR := Color(1.0, 0.18, 0.12)
 
 ## The player turned the elevation to hit level at another distance.
@@ -124,8 +125,9 @@ func _draw_scope() -> void:
 	_canvas.draw_circle(c, DOT, Color(DOT_COLOUR, a))
 	if is_instance_valid(weapon):
 		var font := _canvas.get_theme_default_font()
-		var text := "ZERO %d m   [Z]" % int(weapon.zero_metres())
+		var text := "ZEROED AT %d m   [%s]" % [int(weapon.zero_metres()), KeyHint.key_for(&"zero_scope")]
 		var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, ZERO_FONT).x
-		var at := c + Vector2(-wide / 2.0, r * ZERO_AT)
-		_canvas.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, ZERO_FONT, 5, Color(0, 0, 0, a * 0.8))
+		# Beside the lower post, on a plate of its own: grass behind it hides thin letters.
+		var at := c + Vector2(ZERO_GAP, r * ZERO_AT)
+		_canvas.draw_rect(Rect2(at + Vector2(-8.0, -ZERO_FONT), Vector2(wide + 16.0, ZERO_FONT * 1.35)), Color(0.0, 0.0, 0.0, a * 0.55))
 		_canvas.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, ZERO_FONT, Color(UiPalette.TEXT, a))

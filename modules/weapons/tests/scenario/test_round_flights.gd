@@ -127,7 +127,7 @@ func test_a_runner_is_hit_where_the_shooter_saw_them() -> void:
 	# Six ticks back they were 0.6 m short of where they are, outside their own width.
 	var ballistics: Ballistics = _flights._ballistics
 	var saw := now_at - Vector3(0.6, 0, 0)
-	_flights._flights[9001] = {"weapon": _gun, "holder": _shooter, "from": Vector3(saw.x, 1.0, 0), "scale": 1.0, "passes": 0, "peers": [], "tracer": false, "round": HitscanWeapon.round_data("ammo_556"), "damage": 10.0, "penetration": 0.0}
+	_flights._flights[9001] = {"weapon": _gun, "holder": _shooter, "team": "players", "origin": Vector3(saw.x, 1.0, 0), "reach": 0.0, "from": Vector3(saw.x, 1.0, 0), "scale": 1.0, "passes": 0, "peers": [], "tracer": false, "round": HitscanWeapon.round_data("ammo_556"), "damage": 10.0, "penetration": 0.0}
 	_flights._record()
 	ballistics.launch(9001, _shooter.get_instance_id(), Vector3(saw.x, 1.0, 0), Vector3.FORWARD * 900.0, 0.0, 0.1)
 	_flights._judge(ballistics.step_one(9001, 1.0 / 60.0, _flights._space(), _flights._query))
@@ -175,7 +175,90 @@ func test_the_gun_may_be_gone_when_its_round_lands() -> void:
 	assert_object(_landed[0]["holder"]).is_same(_shooter)
 
 
-func test_only_scope_marks_can_be_zeroed_to() -> void:
+func test_a_round_into_the_wall_in_front_of_someone_passes_close_to_them() -> void:
+	var hidden := _person(Vector3(0, 0, -50), "enemies")
+	_wall(48.8)
+	await get_tree().physics_frame
+	_launch(Vector3(0, 1.0, 0), Vector3.FORWARD * 900.0)
+	await _until_landed()
+	assert_int(_near.size()).is_equal(1)
+	assert_object(_near[0]["body"]).is_same(hidden)
+	assert_float(float(_near[0]["distance"])).is_between(1.0, 1.4)
+
+
+func test_how_close_it_passed_is_told_at_its_closest_wherever_its_ticks_end() -> void:
+	# Wherever the 15 m stretches happen to end, somebody's place is just past one of them.
+	var people: Array[PlayerController] = []
+	for i in 30:
+		people.append(_person(Vector3(0.5, 0, -100.0 - i * 1.7), "enemies"))
+	await get_tree().physics_frame
+	_launch(Vector3(0, 1.0, 0), Vector3.FORWARD * 900.0)
+	for i in 20:
+		await get_tree().physics_frame
+	assert_int(_near.size()).is_equal(people.size())
+	for near in _near:
+		assert_float(float(near["distance"])).is_less(0.9)
+
+
+func test_blood_is_told_where_they_are_now() -> void:
+	var runner := _person(Vector3(0, 0, -10), "enemies")
+	_launch_at_past(runner, Vector3(0.6, 0, 0))
+	assert_float((_landed[0]["to"] as Vector3).x).is_equal_approx(runner.global_position.x, 0.4)
+
+
+## A round at where `runner` stood 0.1 s ago, `moved` short of where they are now.
+func _launch_at_past(runner: PlayerController, moved: Vector3) -> void:
+	var ids := PackedInt64Array([runner.get_instance_id()])
+	var heights := PackedFloat32Array([runner.height()])
+	_flights._record()
+	_flights._ballistics.record(10000.0, ids, PackedVector3Array([runner.global_position - moved]), heights)
+	_flights._ballistics.record(10000.1, ids, PackedVector3Array([runner.global_position]), heights)
+	var from := runner.global_position - moved + Vector3(0, 1.0, 8)
+	_flights._flights[9002] = {"weapon": _gun, "holder": _shooter, "team": "players", "origin": from, "reach": 0.0, "from": from, "scale": 1.0, "passes": 0, "peers": [], "tracer": false, "round": HitscanWeapon.round_data("ammo_556"), "damage": 10.0, "penetration": 0.0}
+	_flights._ballistics.launch(9002, _shooter.get_instance_id(), from, Vector3.FORWARD * 900.0, 0.0, 0.1)
+	_flights._judge(_flights._ballistics.step_one(9002, 1.0 / 60.0, _flights._space(), _flights._query))
+
+
+func test_a_teammate_is_spared_when_the_shooter_has_left() -> void:
+	var mate := _person(Vector3(0, 0, -100), "players")
+	await get_tree().physics_frame
+	_launch(Vector3(0, 1.0, 0), Vector3.FORWARD * 900.0)
+	_shooter.free()
+	await _until_landed()
+	assert_object(_landed[0]["collider"]).is_same(mate)
+	assert_float(float(_landed[0]["damage"])).is_equal(0.0)
+
+
+func test_a_wall_takes_its_resistance_off_the_penetration() -> void:
+	# 45 goes through a 30, and has 15 left: not enough for a 20 behind it.
+	for wall: Array in [[-5.0, 30.0], [-8.0, 20.0]]:
+		var body := _wall(-float(wall[0]))
+		body.set_script(load("res://modules/weapons/tests/scenario/pass_through_wall.gd"))
+		body.set("resistance", wall[1])
+	await get_tree().physics_frame
+	_flights.server_launch(_gun, Vector3(0, 1, 0), Vector3.FORWARD * 900.0, {"round": HitscanWeapon.round_data("ammo_556_ap"), "damage": 10.0, "penetration": 45.0, "tracer": false})
+	assert_int(_landed.size()).is_equal(2)
+	assert_bool(bool(_landed[1]["last"])).is_true()
+
+
+func test_a_shot_looks_back_by_the_round_trip_and_no_further_than_allowed() -> void:
+	assert_float(RoundFlights.rewind_seconds(80.0, 0.05)).is_equal_approx(0.13, 0.0001)
+	assert_float(RoundFlights.rewind_seconds(900.0, 0.05)).is_equal_approx(float(RoundFlights.config()["max_rewind_ms"]) / 1000.0, 0.0001)
+
+
+func test_a_round_does_all_its_damage_in_range_and_less_past_it() -> void:
+	var far := float(RoundFlights.config()["far_damage_share"])
+	assert_float(RoundFlights.damage_share(50.0, 50.0)).is_equal(1.0)
+	assert_float(RoundFlights.damage_share(75.0, 50.0)).is_equal_approx((1.0 + far) / 2.0, 0.0001)
+	assert_float(RoundFlights.damage_share(400.0, 50.0)).is_equal_approx(far, 0.0001)
+
+
+func test_only_a_scope_can_be_zeroed_and_only_to_its_marks() -> void:
 	var module := _flights.get_parent()
 	_shooter.set_meta(&"peer_id", 1)
+	_gun.active = true
+	assert_bool(module.call(&"server_set_zero", 1, 200.0)).override_failure_message("no scope").is_false()
+	_gun.stats["magnification"] = 4.0
 	assert_bool(module.call(&"server_set_zero", 1, 137.0)).is_false()
+	assert_bool(module.call(&"server_set_zero", 1, 200.0)).is_true()
+	assert_float(_gun.zero_metres()).is_equal(200.0)

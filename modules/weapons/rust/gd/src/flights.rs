@@ -4,7 +4,7 @@
 use godot::classes::{PhysicsDirectSpaceState3D, PhysicsRayQueryParameters3D};
 use godot::prelude::*;
 use std::collections::BTreeMap;
-use weapons_core::ballistics::{self, Near, Past, Round, Stance, V3};
+use weapons_core::ballistics::{self, Past, Round, Stance, V3};
 
 fn v3(v: Vector3) -> V3 {
     [f64::from(v.x), f64::from(v.y), f64::from(v.z)]
@@ -221,34 +221,37 @@ impl Ballistics {
                 f64::from(at.distance_to(vector(from)) / whole)
             });
         let reach = self.head_reach.max(self.miss_reach);
-        let met = ballistics::near(&self.past, round, self.radius, from, to, self.now, reach);
-        let before = |n: &&Near| struck.is_none_or(|share| n.entry.unwrap_or(n.at) <= share);
-        for miss in met.iter().filter(before) {
-            if miss.distance <= self.miss_reach && !round.passed.contains(&miss.id) {
+        // Only as far as it got: a round into the wall in front of someone came that close.
+        let share = struck.unwrap_or(1.0);
+        let end = ballistics::lerp(from, to, share);
+        let met = ballistics::near(&self.past, round, self.radius, from, end, self.now, reach);
+        for miss in &met {
+            // Still coming closer: it is told once it is as close as it gets.
+            let closing = miss.at >= 1.0 && struck.is_none() && !spent;
+            if miss.distance <= self.miss_reach && !closing && !round.passed.contains(&miss.id) {
                 round.passed.push(miss.id);
                 let mut event = event_of(id, "near", from, to);
                 event.set("body", miss.id);
-                event.set("point", vector(ballistics::lerp(from, to, miss.at)));
+                event.set("point", vector(ballistics::lerp(from, end, miss.at)));
                 event.set("distance", miss.distance);
                 out.push(&event);
             }
         }
         let bodies: Array<VarDictionary> = met
             .iter()
-            .filter(before)
             .filter(|n| n.entry.is_some() || n.distance <= self.head_reach)
             .map(|n| {
                 let mut body = VarDictionary::new();
                 body.set("body", n.id);
                 body.set("shift", vector(n.shift));
-                body.set("entry", n.entry.unwrap_or(-1.0));
+                body.set("entry", n.entry.map_or(-1.0, |entry| entry * share));
                 body
             })
             .collect();
         if struck.is_some() || !bodies.is_empty() {
             let mut event = event_of(id, "touch", from, to);
             event.set("hit", &hit);
-            event.set("share", struck.unwrap_or(1.0));
+            event.set("share", share);
             event.set("bodies", &bodies);
             event.set("seconds", dt);
             event.set("spent", spent);

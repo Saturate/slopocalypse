@@ -131,6 +131,12 @@ func test_wear_and_repairs_survive_a_save() -> void:
 	assert_dict(_armour.call(&"condition", "armour_3", worn["data"])).is_equal({"left": 21.0, "most": 52.0})
 
 
+func test_dressing_someone_replaces_what_they_wore() -> void:
+	_wear("armour", "armour_1")
+	assert_bool(_armour.call(&"server_dress", _guard, "armour_6")).is_true()
+	assert_str(str(_condition("armour")["item"])).is_equal("armour_6")
+
+
 func test_heavy_armour_slows_whoever_wears_it_until_it_comes_off() -> void:
 	var player := _person(93, &"players")
 	EventBus.publish(&"player.spawned", {"player": player, "local": false})

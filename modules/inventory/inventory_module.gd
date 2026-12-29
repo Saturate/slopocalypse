@@ -750,6 +750,17 @@ func server_wear(peer: int, slot: String, item: String, data: Dictionary = {}) -
 	return true
 
 
+## Server: what `peer` has in `slot` is gone. False when it was empty.
+func server_clear_slot(peer: int, slot: String) -> bool:
+	var worn := slot_item(peer, slot)
+	if worn.is_empty():
+		return false
+	(_grids[peer] as InventoryGear).remove(int(worn["uid"]))
+	_item_data.erase(int(worn["uid"]))
+	_send(peer)
+	return true
+
+
 ## Server: replaces the data of what `peer` has in `slot` (a gun's new build). False when
 ## the slot is empty.
 func server_set_slot_data(peer: int, slot: String, data: Dictionary) -> bool:

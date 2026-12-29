@@ -878,7 +878,7 @@ func server_weakened() -> Array[int]:
 
 
 ## Server, for the weapons' trace: whether a round travelling along `direction` that hit
-## at `point` with `penetration` goes on through. `{exit, scale}` lets it carry on from
+## at `point` with `penetration` goes on through. `{exit, scale, resistance}` (the hardest layer it went through) lets it carry on from
 ## `exit` (world, just past the wall) with its damage times `scale`; `{}` stops it. Through
 ## a hole already made it carries on whole. Through the wall when its penetration beats the
 ## struck material's `resistance` and every layer along its path, and the wall is no thicker
@@ -894,6 +894,7 @@ func bullet_exit(point: Vector3, direction: Vector3, _damage: float, penetration
 	if penetration <= float(rules.get("resistance", 0.0)):
 		return {}
 	var pass_share := float(rules.get("pass", 0.0))
+	var worst := float(rules.get("resistance", 0.0))
 	var step := voxel * 0.25
 	var thickness := 0.0
 	var p := v
@@ -902,14 +903,15 @@ func bullet_exit(point: Vector3, direction: Vector3, _damage: float, penetration
 		var m := _model.material_at(p)
 		if m == 0:
 			break
-		if penetration <= float(VoxMaterials.at(m).get("resistance", 0.0)):
+		worst = maxf(worst, float(VoxMaterials.at(m).get("resistance", 0.0)))
+		if penetration <= worst:
 			return {}
 		thickness += step
 		# Nothing is thinner than a voxel here, so a thin pane or sheet counts as one.
 		if thickness > maxf(limit, voxel) + step:
 			return {}
 		p += dir * step
-	return {"exit": global_transform * (p + dir * step), "scale": pass_share, "resistance": float(rules.get("resistance", 0.0))}
+	return {"exit": global_transform * (p + dir * step), "scale": pass_share, "resistance": worst}
 
 
 ## Server: a bullet travelling along `direction` hit it at `point` with `damage`. The piece
