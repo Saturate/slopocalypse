@@ -136,3 +136,42 @@ func test_what_lies_asleep_on_a_floor_falls_when_the_floor_goes() -> void:
 	for i in 60:
 		await get_tree().physics_frame
 	assert_float(box.global_position.y).is_less(rest - 0.3)
+
+
+func test_a_blast_leaves_nothing_hanging_and_blackens_what_stands() -> void:
+	var building := _site.buildings[0]
+	var at := building.global_transform.affine_inverse() * _wall(0.9).origin
+	var beside := at + Vector3(0.0, 0.0, 0.1)
+	var before := _brightness(building, beside, 3.2)
+	_blast(_wall(0.9).origin)
+	assert_float(_brightness(building, beside, 3.2)).is_less(before)
+	var hash_after := building.model.grid_hash()
+	var most := Vector3.ONE * 3.0
+	building.model.apply_edits(VoxelModel.edit_cut_adrift(building.model.cell_of(at - most), building.model.cell_of(at + most)))
+	assert_int(building.model.grid_hash()).is_equal(hash_after)
+
+
+## The mean brightness of the wall's voxels on a ring `out` metres round `at`.
+func _brightness(building: CityBuilding, at: Vector3, out: float) -> float:
+	var sum := 0.0
+	var found := 0
+	for i in 64:
+		var way := Vector2.from_angle(TAU * i / 64.0) * out
+		var colour := building.model.colour_at(at + Vector3(way.x, way.y, 0.0))
+		if colour.a > 0.0:
+			sum += colour.get_luminance()
+			found += 1
+	return sum / maxf(found, 1.0)
+
+
+func test_after_many_blasts_whatever_is_drawn_solid_is_solid_and_nothing_else() -> void:
+	var building := _site.buildings[0]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for i in 12:
+		var local := Vector3(rng.randf_range(-0.45, 0.45) * building.bounds().size.x, rng.randf_range(0.5, 9.0), -float(building.plan()["depth"]) / 2.0)
+		_blast(building.global_transform * local)
+	var skip := PackedInt32Array([VoxMaterials.index_of("window_glass"), VoxMaterials.index_of("furniture")])
+	var volume := func(boxes: Array) -> float:
+		return boxes.reduce(func(sum: float, box: AABB) -> float: return sum + box.get_volume(), 0.0)
+	assert_float(volume.call(building.get(&"_boxes"))).is_equal_approx(volume.call(building.model.collision_boxes(skip)), 0.001)

@@ -448,6 +448,35 @@ impl VoxelModel {
         })
     }
 
+    /// Empty about a sphere of squared radius `r2` (cells) round `cell`, with a broken edge.
+    #[func]
+    fn edit_tear(cell: Vector3i, r2: i64, seed: i64) -> PackedByteArray {
+        encode(Edit::Tear {
+            centre: i16s(cell),
+            r2: r2.clamp(0, u16::MAX as i64) as u16,
+            seed: seed as u8,
+        })
+    }
+
+    /// Blacken what stands within squared distance `r2` of `cell`, most at the middle.
+    #[func]
+    fn edit_scorch(cell: Vector3i, r2: i64, seed: i64) -> PackedByteArray {
+        encode(Edit::Scorch {
+            centre: i16s(cell),
+            r2: r2.clamp(0, u16::MAX as i64) as u16,
+            seed: seed as u8,
+        })
+    }
+
+    /// Empty every piece wholly inside `lo..hi` that nothing outside it holds.
+    #[func]
+    fn edit_cut_adrift(lo: Vector3i, hi: Vector3i) -> PackedByteArray {
+        encode(Edit::CutAdrift {
+            lo: i16s(lo),
+            hi: i16s(hi),
+        })
+    }
+
     /// The cell holding `point` (model space), which may lie outside the grid.
     #[func]
     fn cell_of(&self, point: Vector3) -> Vector3i {

@@ -33,6 +33,15 @@ pub enum Edit {
         loose: u8,
         holder: u8,
     },
+    /// Empty a sphere of about squared radius `r2` whose edge is broken up in lumps of a few
+    /// cells, so no wall, floor or solid it goes through is left with a smooth bowl.
+    Tear { centre: [i16; 3], r2: u16, seed: u8 },
+    /// Blacken what still stands within squared distance `r2`, most at the middle and in
+    /// patches.
+    Scorch { centre: [i16; 3], r2: u16, seed: u8 },
+    /// Empty every piece wholly inside the box that touches nothing reaching out of it: what a
+    /// cut left hanging in the air. The grid's floor holds.
+    CutAdrift { lo: [i16; 3], hi: [i16; 3] },
 }
 
 const CUT_SPHERE: u8 = 1;
@@ -40,6 +49,18 @@ const CUT_BOX: u8 = 2;
 const CUT_MATERIAL: u8 = 3;
 const RECOLOUR: u8 = 4;
 const CUT_LOOSE: u8 = 5;
+const TEAR: u8 = 6;
+const SCORCH: u8 = 7;
+const CUT_ADRIFT: u8 = 8;
+
+/// How wide the lumps of a torn edge and the patches of soot are, in cells.
+const LUMP: i64 = 3;
+/// A tear reaches between these shares of its squared radius, of 256.
+const TEAR_LEAST: i64 = 130;
+const TEAR_MOST: i64 = 350;
+/// The most soot covers a cell's colour, of 256, and its colour per channel.
+const SOOT_MOST: i64 = 225;
+const SOOT: i64 = 22;
 
 /// Why bytes could not be read as edits: the offset where reading stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,6 +109,23 @@ impl Edit {
                 out.push(loose);
                 out.push(holder);
             }
+            Edit::Tear { centre, r2, seed } => {
+                out.push(TEAR);
+                put_cell(out, centre);
+                out.extend_from_slice(&r2.to_le_bytes());
+                out.push(seed);
+            }
+            Edit::Scorch { centre, r2, seed } => {
+                out.push(SCORCH);
+                put_cell(out, centre);
+                out.extend_from_slice(&r2.to_le_bytes());
+                out.push(seed);
+            }
+            Edit::CutAdrift { lo, hi } => {
+                out.push(CUT_ADRIFT);
+                put_cell(out, lo);
+                put_cell(out, hi);
+            }
         }
     }
 
@@ -124,6 +162,20 @@ impl Edit {
                     hi: r.cell().ok_or(bad)?,
                     loose: r.u8().ok_or(bad)?,
                     holder: r.u8().ok_or(bad)?,
+                },
+                TEAR => Edit::Tear {
+                    centre: r.cell().ok_or(bad)?,
+                    r2: r.u16().ok_or(bad)?,
+                    seed: r.u8().ok_or(bad)?,
+                },
+                SCORCH => Edit::Scorch {
+                    centre: r.cell().ok_or(bad)?,
+                    r2: r.u16().ok_or(bad)?,
+                    seed: r.u8().ok_or(bad)?,
+                },
+                CUT_ADRIFT => Edit::CutAdrift {
+                    lo: r.cell().ok_or(bad)?,
+                    hi: r.cell().ok_or(bad)?,
                 },
                 _ => return Err(bad),
             };
@@ -223,6 +275,73 @@ impl Grid {
         out
     }
 
+    /// The cells within `range` (`lo`, `hi` per axis) not joined face to face, inside it, to
+    /// anything beyond it or to the grid's floor.
+    fn adrift(&self, range: [(usize, usize); 3]) -> Vec<[usize; 3]> {
+        const LOOSE: u8 = 1;
+        let [(x0, x1), (y0, y1), (z0, z1)] = range;
+        let n = [x1 - x0, y1 - y0, z1 - z0];
+        if n.contains(&0) {
+            return Vec::new();
+        }
+        let strides = [1, n[0] * n[2], n[0]];
+        let place = |i: usize| [i % n[0], i / strides[1], i / n[0] % n[2]];
+        // A byte a cell, taken a row at a time: loose until something is found to hold it.
+        let mut left: Vec<u8> = Vec::with_capacity(n[0] * n[1] * n[2]);
+        for y in y0..y1 {
+            for z in z0..z1 {
+                let row = self.index(x0, y, z);
+                left.extend(
+                    self.cells[row..row + n[0]]
+                        .iter()
+                        .map(|&c| u8::from(c != EMPTY)),
+                );
+            }
+        }
+        let mut stack = Vec::new();
+        for axis in 0..3 {
+            let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+            for (side, out) in [(0, -1i64), (n[axis] - 1, 1)] {
+                for a in 0..n[u] {
+                    for b in 0..n[v] {
+                        let mut p = [0; 3];
+                        (p[axis], p[u], p[v]) = (side, a, b);
+                        let i = p[0] + p[1] * strides[1] + p[2] * strides[2];
+                        let mut q = [x0 + p[0], y0 + p[1], z0 + p[2]].map(|c| c as i64);
+                        let floor = axis == 1 && out < 0 && q[1] == 0;
+                        q[axis] += out;
+                        if left[i] == LOOSE && (floor || self.get(q[0], q[1], q[2]) != EMPTY) {
+                            left[i] = 0;
+                            stack.push(i);
+                        }
+                    }
+                }
+            }
+        }
+        while let Some(i) = stack.pop() {
+            let p = place(i);
+            for a in 0..3 {
+                for j in [
+                    (p[a] > 0).then(|| i - strides[a]),
+                    (p[a] + 1 < n[a]).then(|| i + strides[a]),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    if left[j] == LOOSE {
+                        left[j] = 0;
+                        stack.push(j);
+                    }
+                }
+            }
+        }
+        (0..left.len())
+            .filter(|&i| left[i] == LOOSE)
+            .map(place)
+            .map(|p| [x0 + p[0], y0 + p[1], z0 + p[2]])
+            .collect()
+    }
+
     pub fn apply_edit(&mut self, edit: &Edit) {
         match *edit {
             Edit::CutSphere { centre, r2 } => {
@@ -297,6 +416,39 @@ impl Grid {
                     }
                 }
                 for [x, y, z] in gone {
+                    self.write(x, y, z, EMPTY, 0);
+                }
+            }
+            Edit::Tear { centre, r2, seed } => {
+                let widest = (i64::from(r2) * TEAR_MOST / 256).min(i64::from(u16::MAX)) as u16;
+                for p in self.sphere(centre, widest) {
+                    let d2 = distance2(p, centre);
+                    let share = TEAR_LEAST + lumps(p, seed) * (TEAR_MOST - TEAR_LEAST) / 255;
+                    if d2 * 256 <= i64::from(r2) * share {
+                        self.write(p[0], p[1], p[2], EMPTY, 0);
+                    }
+                }
+            }
+            Edit::Scorch { centre, r2, seed } => {
+                let far = i64::from(r2).max(1);
+                for p in self.sphere(centre, r2) {
+                    let [x, y, z] = p;
+                    let colour = self.get(x as i64, y as i64, z as i64);
+                    if colour == EMPTY {
+                        continue;
+                    }
+                    let near = (far - distance2(p, centre)) * 256 / far;
+                    let soot = (near * (128 + lumps(p, seed)) / 256).clamp(0, SOOT_MOST);
+                    let burnt = [16, 8, 0].iter().fold(0, |acc: Colour, shift| {
+                        let c = i64::from((colour >> shift) & 0xFF);
+                        let c = (c * (256 - soot) + SOOT.min(c) * soot) / 256;
+                        acc | (c as u32) << shift
+                    });
+                    self.write(x, y, z, burnt, self.material(x, y, z));
+                }
+            }
+            Edit::CutAdrift { lo, hi } => {
+                for [x, y, z] in self.adrift(self.clip(lo, hi)) {
                     self.write(x, y, z, EMPTY, 0);
                 }
             }
@@ -409,6 +561,45 @@ const NEIGHBOURS: [[i64; 3]; 6] = [
     [0, 0, 1],
 ];
 
+fn distance2(p: [usize; 3], centre: [i16; 3]) -> i64 {
+    (0..3)
+        .map(|a| p[a] as i64 - i64::from(centre[a]))
+        .map(|d| d * d)
+        .sum()
+}
+
+/// Smooth noise over the cells, 0 to 255, in lumps `LUMP` cells wide, in whole numbers so
+/// every machine gets the same.
+fn lumps(p: [usize; 3], seed: u8) -> i64 {
+    let p = p.map(|v| v as i64);
+    let (base, part) = (p.map(|v| v / LUMP), p.map(|v| v % LUMP));
+    let mut sum = 0;
+    for corner in 0..8i64 {
+        let step = [corner & 1, (corner >> 1) & 1, corner >> 2];
+        let weight: i64 = (0..3)
+            .map(|a| {
+                if step[a] == 1 {
+                    part[a]
+                } else {
+                    LUMP - part[a]
+                }
+            })
+            .product();
+        sum += weight * dice([0, 1, 2].map(|a| base[a] + step[a]), seed);
+    }
+    sum / (LUMP * LUMP * LUMP)
+}
+
+/// 0 to 255 for a place, the same everywhere.
+fn dice(p: [i64; 3], seed: u8) -> i64 {
+    let mut h = u32::from(seed).wrapping_mul(0x9E37_79B1) ^ 0x811C_9DC5;
+    for v in p {
+        h = (h ^ v as u32).wrapping_mul(0x85EB_CA6B);
+        h ^= h >> 15;
+    }
+    i64::from(h.wrapping_mul(0xC2B2_AE35) >> 24)
+}
+
 struct Fnv(u64);
 
 impl Fnv {
@@ -472,6 +663,20 @@ mod tests {
                 loose: 4,
                 holder: 5,
             },
+            Edit::Tear {
+                centre: [5, -6, 7],
+                r2: 900,
+                seed: 200,
+            },
+            Edit::Scorch {
+                centre: [5, 6, 7],
+                r2: 65535,
+                seed: 1,
+            },
+            Edit::CutAdrift {
+                lo: [-1, 0, 2],
+                hi: [30, 31, 32],
+            },
         ];
         for e in edits {
             let mut b = Vec::new();
@@ -480,6 +685,67 @@ mod tests {
             assert_eq!(Edit::decode_all(&b), Ok(vec![e]));
         }
         assert_eq!(Edit::decode_all(&encode_all(&edits)), Ok(edits.to_vec()));
+    }
+
+    #[test]
+    fn a_tear_is_about_its_sphere_with_a_broken_edge() {
+        let (mut torn, mut round, mut other) = (solid(40), solid(40), solid(40));
+        let centre = [20, 20, 20];
+        torn.apply_edit(&Edit::Tear {
+            centre,
+            r2: 100,
+            seed: 3,
+        });
+        other.apply_edit(&Edit::Tear {
+            centre,
+            r2: 100,
+            seed: 4,
+        });
+        round.apply_edit(&Edit::CutSphere { centre, r2: 100 });
+        let gone = |g: &Grid| (64000 - count(g)) as f32;
+        let share = gone(&torn) / gone(&round);
+        assert!((0.7..1.3).contains(&share), "{share}");
+        assert_ne!(torn.grid_hash(), other.grid_hash());
+        let kept_inside = round
+            .sphere(centre, 100)
+            .into_iter()
+            .filter(|&[x, y, z]| torn.get(x as i64, y as i64, z as i64) != EMPTY);
+        assert!(kept_inside.count() > 100);
+        assert_eq!(torn.get(20, 20, 20), EMPTY);
+    }
+
+    #[test]
+    fn soot_blackens_the_middle_most_and_takes_nothing_away() {
+        let mut g = solid(40);
+        g.apply_edit(&Edit::Scorch {
+            centre: [20, 20, 20],
+            r2: 225,
+            seed: 1,
+        });
+        assert_eq!(count(&g), 64000);
+        assert!(g.get(20, 20, 20) & 0xFF < 0x50);
+        assert_eq!(g.get(20, 20, 36), 0x808080);
+        assert_eq!(g.material(20, 20, 20), 1);
+    }
+
+    #[test]
+    fn what_nothing_holds_goes_and_what_reaches_out_stays() {
+        let mut g = Grid::new([2.0, 2.0, 2.0], 0.1);
+        g.brush = 1;
+        let mut put = |lo, hi| g.fill_box(lo, hi, Op::Fill(Paint::solid(0x808080)));
+        // Hanging in the air, a beam reaching out of the box, and a post on the floor.
+        put([-0.2, 1.0, -0.2], [0.2, 1.2, 0.2]);
+        put([-1.0, 1.5, -0.1], [0.5, 1.6, 0.1]);
+        put([0.4, 0.0, 0.4], [0.5, 0.5, 0.5]);
+        let before = count(&g);
+        g.apply_edit(&Edit::CutAdrift {
+            lo: [2, 0, 2],
+            hi: [18, 18, 18],
+        });
+        assert_eq!(before - count(&g), 4 * 2 * 4);
+        assert_eq!(g.get(10, 11, 10), EMPTY);
+        assert_ne!(g.get(10, 15, 10), EMPTY);
+        assert_ne!(g.get(14, 2, 14), EMPTY);
     }
 
     #[test]

@@ -204,7 +204,7 @@ func _stands(id: String, house: CityBuilding) -> void:
 		_early_cuts.erase(id)
 
 
-## Cuts `bytes` out of house `id`, `around` (its own space) holding all of it, or anywhere in
+## Cuts `bytes` out of house `id`, `around` (its own space) holding all of it that has collision, or anywhere in
 ## it when that is empty; kept for when the house stands if it doesn't yet.
 func cut(id: String, bytes: PackedByteArray, around := AABB()) -> void:
 	if not houses.has(id):
@@ -222,6 +222,7 @@ func cut(id: String, bytes: PackedByteArray, around := AABB()) -> void:
 func blast_cuts(at: Vector3, radius: float, blast: Dictionary, rng: RandomNumberGenerator) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var reach := BuildingBlast.reach(radius, blast)
+	var solid := BuildingBlast.solid_reach(radius, blast)
 	for id in houses:
 		var building := houses[id]
 		var local := building.global_transform.affine_inverse() * at
@@ -229,7 +230,7 @@ func blast_cuts(at: Vector3, radius: float, blast: Dictionary, rng: RandomNumber
 			continue
 		var edits := BuildingBlast.edits(building, local, radius, blast, rng)
 		if not edits.is_empty():
-			out.append({"house": id, "edits": edits, "around": AABB(local, Vector3.ZERO).grow(reach)})
+			out.append({"house": id, "edits": edits, "around": AABB(local, Vector3.ZERO).grow(solid)})
 	return out
 
 
