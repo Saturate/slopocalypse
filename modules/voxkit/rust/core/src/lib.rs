@@ -12,6 +12,7 @@ pub mod heightfield;
 pub mod ways;
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 /// A cell's colour as 0xRRGGBB; `EMPTY` is air.
 pub type Colour = u32;
@@ -305,66 +306,49 @@ impl Grid {
     /// should pass, furniture nobody needs to bump). For collision: the boxes cover exactly
     /// the cells kept, so doors, windows and stairs come out as they are drawn.
     pub fn boxes(&self, skip: &[bool; 256]) -> Vec<([f32; 3], [f32; 3])> {
-        let keep = |i: usize| self.cells[i] != EMPTY && !skip[self.materials[i] as usize];
-        let mut taken = vec![false; self.cells.len()];
+        const FREE: u8 = 1;
+        const TAKEN: u8 = 0;
+        // A byte a cell, so whole rows are searched at once instead of cell by cell.
+        let mut left: Vec<u8> = self
+            .cells
+            .iter()
+            .zip(&self.materials)
+            .map(|(&c, &m)| u8::from(c != EMPTY && !skip[m as usize]))
+            .collect();
         let mut out = Vec::new();
         let o = self.origin();
         for y in 0..self.ny {
             for z in 0..self.nz {
-                for x in 0..self.nx {
-                    let start = self.index(x, y, z);
-                    if taken[start] || !keep(start) {
-                        continue;
-                    }
-                    let free = |x: usize, y: usize, z: usize, taken: &Vec<bool>| {
-                        let i = self.index(x, y, z);
-                        !taken[i] && keep(i)
-                    };
-                    let mut x1 = x + 1;
-                    while x1 < self.nx && free(x1, y, z, &taken) {
-                        x1 += 1;
-                    }
-                    let mut z1 = z + 1;
-                    'grow_z: while z1 < self.nz {
-                        for xx in x..x1 {
-                            if !free(xx, y, z1, &taken) {
-                                break 'grow_z;
-                            }
-                        }
-                        z1 += 1;
-                    }
-                    let mut y1 = y + 1;
-                    'grow_y: while y1 < self.ny {
-                        for zz in z..z1 {
-                            for xx in x..x1 {
-                                if !free(xx, y1, zz, &taken) {
-                                    break 'grow_y;
-                                }
-                            }
-                        }
-                        y1 += 1;
-                    }
+                let row = self.index(0, y, z);
+                let mut x = 0;
+                while let Some(gap) = left[row + x..row + self.nx].iter().position(|&c| c == FREE) {
+                    x += gap;
+                    let rest = &left[row + x..row + self.nx];
+                    let x1 = x + rest.iter().position(|&c| c == TAKEN).unwrap_or(rest.len());
+                    let run =
+                        |y: usize, z: usize| self.index(x, y, z)..self.index(x, y, z) + x1 - x;
+                    let all_free = |y: usize, z: usize| !left[run(y, z)].contains(&TAKEN);
+                    let z1 = (z + 1..self.nz)
+                        .find(|&zz| !all_free(y, zz))
+                        .unwrap_or(self.nz);
+                    let y1 = (y + 1..self.ny)
+                        .find(|&yy| !(z..z1).all(|zz| all_free(yy, zz)))
+                        .unwrap_or(self.ny);
                     for yy in y..y1 {
                         for zz in z..z1 {
-                            for xx in x..x1 {
-                                let i = self.index(xx, yy, zz);
-                                taken[i] = true;
-                            }
+                            left[run(yy, zz)].fill(TAKEN);
                         }
                     }
                     let v = self.voxel;
-                    out.push((
+                    let corner = |x: usize, y: usize, z: usize| {
                         [
                             o[0] + x as f32 * v,
                             o[1] + y as f32 * v,
                             o[2] + z as f32 * v,
-                        ],
-                        [
-                            o[0] + x1 as f32 * v,
-                            o[1] + y1 as f32 * v,
-                            o[2] + z1 as f32 * v,
-                        ],
-                    ));
+                        ]
+                    };
+                    out.push((corner(x, y, z), corner(x1, y1, z1)));
+                    x = x1;
                 }
             }
         }
@@ -664,7 +648,11 @@ impl Grid {
             return;
         }
         self.cells[i] = c;
-        let p = [x, y, z];
+        self.mark_round([x, y, z]);
+    }
+
+    /// Marks what a changed cell at `p` needs meshed again.
+    fn mark_round(&mut self, p: [usize; 3]) {
         let n = [self.nx, self.ny, self.nz];
         let home = p.map(|v| v / CHUNK);
         self.mark(home);
@@ -1143,12 +1131,99 @@ impl Grid {
         });
     }
 
+    /// `apply` for a box, which most models are made of: which cells are inside is worked out
+    /// per axis, and what changed is noted per row instead of per cell.
     pub fn fill_box(&mut self, min: [f32; 3], max: [f32; 3], op: Op) {
         // By cell centre, like every other shape, so float error at the edges can't add a
         // stray layer.
-        self.apply(min, max, op, |p| {
-            (0..3).all(|a| p[a] >= min[a] && p[a] <= max[a])
+        let ranges = self.range(min, max);
+        let [xs, ys, zs] = [0, 1, 2].map(|a| {
+            let inside = |i: &usize| {
+                let c = self.centre(*i, *i, *i)[a];
+                c >= min[a] && c <= max[a]
+            };
+            let (from, to) = ranges[a];
+            let first = (from..to).find(inside).unwrap_or(to);
+            let last = (first..to).rev().find(inside).map_or(first, |i| i + 1);
+            first..last
         });
+        let brush = self.brush;
+        match op {
+            Op::Fill(p) => {
+                self.box_cells(xs, ys, zs, |_, _, at| (p.at(at[0], at[1], at[2]), brush))
+            }
+            Op::Carve => self.box_cells(xs, ys, zs, |_, _, _| (EMPTY, 0)),
+            Op::Paint(p) => self.box_cells(xs, ys, zs, |c, m, at| {
+                let painted = c != EMPTY;
+                (
+                    if painted {
+                        p.at(at[0], at[1], at[2])
+                    } else {
+                        c
+                    },
+                    m,
+                )
+            }),
+            Op::Mark(to) => {
+                self.box_cells(xs, ys, zs, |c, m, _| (c, if c != EMPTY { to } else { m }))
+            }
+            Op::CarveMaterial(of) => self.box_cells(xs, ys, zs, |c, m, _| {
+                if c != EMPTY && m == of {
+                    (EMPTY, 0)
+                } else {
+                    (c, m)
+                }
+            }),
+            Op::Recolour(p, of) => self.box_cells(xs, ys, zs, |c, m, at| {
+                let recoloured = c != EMPTY && m == of;
+                (
+                    if recoloured {
+                        p.at(at[0], at[1], at[2])
+                    } else {
+                        c
+                    },
+                    m,
+                )
+            }),
+        }
+    }
+
+    /// Gives every cell in the ranges the colour and material `f` makes of the ones it has and
+    /// its place, and marks the chunks `write` would.
+    fn box_cells(
+        &mut self,
+        xs: Range<usize>,
+        ys: Range<usize>,
+        zs: Range<usize>,
+        f: impl Fn(Colour, u8, [usize; 3]) -> (Colour, u8),
+    ) {
+        for y in ys {
+            for z in zs.clone() {
+                let mut x = xs.start;
+                while x < xs.end {
+                    let end = xs.end.min((x / CHUNK + 1) * CHUNK);
+                    let row = self.index(x, y, z)..self.index(x, y, z) + (end - x);
+                    let cells = self.cells[row.clone()].iter_mut();
+                    let mut changed = [None, None];
+                    for ((cx, cell), material) in
+                        (x..end).zip(cells).zip(self.materials[row].iter_mut())
+                    {
+                        let (colour, m) = f(*cell, *material, [cx, y, z]);
+                        *material = m;
+                        if *cell != colour {
+                            *cell = colour;
+                            changed = [changed[0].or(Some(cx)), Some(cx)];
+                        }
+                    }
+                    // The run's first and last changed cells speak for the rest: only they can
+                    // sit on the chunk's faces across x, and y and z are the same for all.
+                    for cx in changed.into_iter().flatten() {
+                        self.mark_round([cx, y, z]);
+                    }
+                    x = end;
+                }
+            }
+        }
     }
 
     pub fn fill_ellipsoid(&mut self, centre: [f32; 3], radii: [f32; 3], op: Op) {
@@ -2016,6 +2091,136 @@ mod tests {
         assert!(g.remesh_some(2).is_none());
         g.set_section(1);
         assert_eq!(g.remesh_dirty_sections().len(), g.section_count());
+    }
+
+    fn boxes_cell_by_cell(g: &Grid, skip: &[bool; 256]) -> Vec<([f32; 3], [f32; 3])> {
+        let keep = |i: usize| g.cells[i] != EMPTY && !skip[g.materials[i] as usize];
+        let mut taken = vec![false; g.cells.len()];
+        let mut out = Vec::new();
+        let o = g.origin();
+        for y in 0..g.ny {
+            for z in 0..g.nz {
+                for x in 0..g.nx {
+                    let start = g.index(x, y, z);
+                    if taken[start] || !keep(start) {
+                        continue;
+                    }
+                    let free = |x: usize, y: usize, z: usize, taken: &Vec<bool>| {
+                        let i = g.index(x, y, z);
+                        !taken[i] && keep(i)
+                    };
+                    let mut x1 = x + 1;
+                    while x1 < g.nx && free(x1, y, z, &taken) {
+                        x1 += 1;
+                    }
+                    let mut z1 = z + 1;
+                    'grow_z: while z1 < g.nz {
+                        for xx in x..x1 {
+                            if !free(xx, y, z1, &taken) {
+                                break 'grow_z;
+                            }
+                        }
+                        z1 += 1;
+                    }
+                    let mut y1 = y + 1;
+                    'grow_y: while y1 < g.ny {
+                        for zz in z..z1 {
+                            for xx in x..x1 {
+                                if !free(xx, y1, zz, &taken) {
+                                    break 'grow_y;
+                                }
+                            }
+                        }
+                        y1 += 1;
+                    }
+                    for yy in y..y1 {
+                        for zz in z..z1 {
+                            for xx in x..x1 {
+                                let i = g.index(xx, yy, zz);
+                                taken[i] = true;
+                            }
+                        }
+                    }
+                    let v = g.voxel;
+                    out.push((
+                        [
+                            o[0] + x as f32 * v,
+                            o[1] + y as f32 * v,
+                            o[2] + z as f32 * v,
+                        ],
+                        [
+                            o[0] + x1 as f32 * v,
+                            o[1] + y1 as f32 * v,
+                            o[2] + z1 as f32 * v,
+                        ],
+                    ));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn boxes_are_the_ones_a_cell_by_cell_merge_finds() {
+        let mut skip = [false; 256];
+        skip[2] = true;
+        for mut g in sample_models() {
+            for k in 0..40u32 {
+                let size = [g.nx, g.ny, g.nz].map(|n| n as f32 * g.voxel);
+                let at = [0, 1, 2].map(|a| {
+                    let across = hash(k, a, 5, 9) - if a == 1 { 0.0 } else { 0.5 };
+                    across * size[a as usize]
+                });
+                let to = add(at, size.map(|v| v * 0.2));
+                g.fill_box(at, to, if k % 2 == 0 { Op::Carve } else { Op::Mark(2) });
+            }
+            let boxes = g.boxes(&skip);
+            assert!(boxes.len() > 10);
+            assert_eq!(boxes, boxes_cell_by_cell(&g, &skip));
+        }
+    }
+
+    #[test]
+    fn a_box_changes_the_same_cells_and_chunks_as_testing_every_cell() {
+        let paint = |colour, jitter| Paint {
+            colour,
+            jitter,
+            seed: 5,
+        };
+        let ops = [
+            Op::Fill(paint(RED, 0.0)),
+            Op::Fill(paint(0x808080, 0.2)),
+            Op::Carve,
+            Op::Paint(paint(BLUE, 0.1)),
+            Op::Mark(2),
+            Op::CarveMaterial(2),
+            Op::Recolour(paint(0x445566, 0.0), 1),
+        ];
+        let mut fast = Grid::new([4.1, 3.7, 5.3], 0.1);
+        let mut slow = fast.clone();
+        let mut at = 0;
+        let mut roll = |lo: f32, hi: f32| {
+            at += 1;
+            lo + (hi - lo) * hash(at, 7, 11, 13)
+        };
+        for k in 0..400 {
+            let brush = (k % 3) as u8;
+            fast.brush = brush;
+            slow.brush = brush;
+            // Some thinner than a cell, some past the grid's edges, some inside out.
+            let min = [roll(-2.5, 2.0), roll(-0.5, 3.5), roll(-3.0, 2.5)];
+            let max = min.map(|v| v + roll(-0.1, 2.0));
+            let op = ops[k % ops.len()];
+            fast.fill_box(min, max, op);
+            slow.apply(min, max, op, |p| {
+                (0..3).all(|a| p[a] >= min[a] && p[a] <= max[a])
+            });
+            assert!(fast.cells == slow.cells, "cells after box {k}");
+            assert!(fast.materials == slow.materials, "materials after box {k}");
+            assert_eq!(fast.dirty, slow.dirty, "chunks after box {k}");
+            fast.dirty.fill(false);
+            slow.dirty.fill(false);
+        }
     }
 
     #[test]
