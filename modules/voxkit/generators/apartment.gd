@@ -68,6 +68,8 @@ const WINDOW := Vector2(1.2, 1.4)
 const WINDOW_SILL := 0.9
 ## Wall a room needs along the end beyond the window itself.
 const END_WINDOW_ROOM := 0.6
+## A painted gable starts this far over the ground floor, out of reach.
+const GABLE_LOW := 2.6
 ## The stone over a window and how far past the opening it rests; how far down a sill stains.
 const STONE := Color(0.68, 0.65, 0.58)
 const LINTEL := 0.3
@@ -125,6 +127,7 @@ func params() -> Array[Dictionary]:
 		param("covered_left", "Storeys covered at the left end", 0.0, 8.0, 1.0, 0.0),
 		param("covered_right", "Storeys covered at the right end", 0.0, 8.0, 1.0, 0.0),
 		choice("end_windows", "Windows in the ends", ["No", "Yes"], 0),
+		choice("gable", "Painted on the ends", GablePaint.PICTURES, 0),
 		voxel_param(0.1, 0.25, 0.15),
 	]
 
@@ -390,8 +393,12 @@ func _walls(m: VoxelModel, p: Dictionary, plan: Dictionary, colour: Color, rng: 
 			y += v
 			row += 1
 		_burnt_bricks(m, Vector3(x, eaves, z), colour, v, seed)
-	if not panels and (plan["ends"] as Array).is_empty():
-		_niches(m, plan, colour, v, seed)
+	if (plan["ends"] as Array).is_empty():
+		if int(p["gable"]) > 0:
+			for side: float in [-1.0, 1.0]:
+				GablePaint.paint(m, int(p["gable"]), side * x, side, z, float(plan["ground"]) + GABLE_LOW, eaves - 0.35, colour, v, seed)
+		elif not panels:
+			_niches(m, plan, colour, v, seed)
 	var ground: float = plan["ground"]
 	m.paint_box(Vector3(-x - v, 0.0, -z - v), Vector3(x + v, maxf(ground, PLINTH_HEIGHT), z + v), PLINTH, 0.05, seed)
 	m.mark_box(Vector3(-x - v, 0.0, -z - v), Vector3(x + v, maxf(ground, PLINTH_HEIGHT), z + v), VoxMaterials.index_of("concrete"))

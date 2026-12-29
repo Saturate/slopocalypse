@@ -52,6 +52,8 @@ signal house_stood(id: String)
 ## city.json.
 var config: Dictionary = {}
 var plan: Dictionary = {}
+## The footway round the outside (CityEdge.plan), set before the city is put up.
+var edge: Array[Dictionary] = []
 var buildings: Array[CityBuilding] = []
 ## The hand-made blocks standing in the city (#339).
 var blocks_placed: Array[CityBlockNode] = []
@@ -71,6 +73,9 @@ var _early_cuts: Dictionary[String, PackedByteArray] = {}
 ## House id -> the rubble round it, from before it was put up.
 var _early_rubble: Dictionary[String, Dictionary] = {}
 var _body := RID()
+## What stops eyes only (PhysicsLayers.SIGHT): the hedges.
+var _leaves := RID()
+var _hedges: Array[Rect2] = []
 var _shapes: Array[RID] = []
 var _visual := DisplayServer.get_name() != "headless"
 ## The ground only a screen sees (each block's paving, each piece of street, the trees), put in
@@ -88,18 +93,20 @@ func _ready() -> void:
 	var t := Prof.start()
 	plan = CityLayout.make(config, int(config.get("seed", 1)), CityBlock.catalogue())
 	add_to_group(&"paved")
-	_body = PhysicsServer3D.body_create()
-	PhysicsServer3D.body_set_mode(_body, PhysicsServer3D.BODY_MODE_STATIC)
-	PhysicsServer3D.body_set_collision_layer(_body, PhysicsLayers.SOLID)
-	PhysicsServer3D.body_set_collision_mask(_body, 0)
-	PhysicsServer3D.body_attach_object_instance_id(_body, get_instance_id())
-	PhysicsServer3D.body_set_space(_body, get_world_3d().space)
-	PhysicsServer3D.body_set_state(_body, PhysicsServer3D.BODY_STATE_TRANSFORM, global_transform)
+	_body = _static_body(PhysicsLayers.SOLID)
+	_leaves = _static_body(PhysicsLayers.SIGHT)
 	for block: Rect2 in plan["blocks"]:
 		_box(Vector3(block.get_center().x, KERB / 2.0, block.get_center().y), Vector3(block.size.x, KERB, block.size.y))
 	for track: Dictionary in plan["cycle"]["tracks"]:
 		var strip: Rect2 = track["rect"]
 		_box(Vector3(strip.get_center().x, TRACK / 2.0, strip.get_center().y), Vector3(strip.size.x, TRACK, strip.size.y))
+	for stretch in edge:
+		var strip: Rect2 = stretch["rect"]
+		_box(Vector3(strip.get_center().x, KERB / 2.0, strip.get_center().y), Vector3(strip.size.x, KERB, strip.size.y))
+	_hedges = CityEdge.hedges(edge, int(config.get("seed", 1)))
+	for hedge in _hedges:
+		var middle := hedge.get_center()
+		_box(Vector3(middle.x, KERB + CityEdge.HEDGE_HIGH / 2.0, middle.y), Vector3(hedge.size.x, CityEdge.HEDGE_HIGH, hedge.size.y), _leaves)
 	var trunk := float(config.get("tree_trunk", 0.3))
 	var fork := float(config.get("tree_height", 6.5)) * TREE_FORK
 	for at: Vector2 in plan["trees"]:
@@ -113,6 +120,10 @@ func _ready() -> void:
 		_queue_streets()
 		for track: Dictionary in plan["cycle"]["tracks"]:
 			_ground_steps.append(_cycle_track.bind(track))
+		for stretch in edge:
+			_ground_steps.append(_footway.bind(stretch))
+		for hedge in _hedges:
+			_ground_steps.append(_hedge.bind(hedge))
 		for i in TREE_VARIANTS:
 			_ground_steps.append(_trees.bind(i))
 	_queue.assign(plan["buildings"])
@@ -316,10 +327,21 @@ func blast_cuts(at: Vector3, radius: float, blast: Dictionary, rng: RandomNumber
 	return out
 
 
-func _box(centre: Vector3, size: Vector3) -> void:
+func _static_body(layer: int) -> RID:
+	var body := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_STATIC)
+	PhysicsServer3D.body_set_collision_layer(body, layer)
+	PhysicsServer3D.body_set_collision_mask(body, 0)
+	PhysicsServer3D.body_attach_object_instance_id(body, get_instance_id())
+	PhysicsServer3D.body_set_space(body, get_world_3d().space)
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_TRANSFORM, global_transform)
+	return body
+
+
+func _box(centre: Vector3, size: Vector3, body: RID = _body) -> void:
 	var shape := PhysicsServer3D.box_shape_create()
 	PhysicsServer3D.shape_set_data(shape, size / 2.0)
-	PhysicsServer3D.body_add_shape(_body, shape, Transform3D(Basis.IDENTITY, centre))
+	PhysicsServer3D.body_add_shape(body, shape, Transform3D(Basis.IDENTITY, centre))
 	_shapes.append(shape)
 
 
@@ -485,6 +507,25 @@ func _road(rect: Rect2, along_x: bool, marked: bool, piece: int) -> void:
 		_street_piece(street, model.copy_box(Vector3(-width, -1.0, from), Vector3(width, 1.0, from + deep)))
 
 
+func _footway(stretch: Dictionary) -> void:
+	var centre := (stretch["rect"] as Rect2).get_center()
+	var mesh := MeshInstance3D.new()
+	mesh.name = "Footway"
+	mesh.position = Vector3(centre.x, 0.0, centre.y)
+	add_child(mesh, true)
+	var model := CityEdge.build(stretch, KERB, PAVING, KERB_STONE, float(config.get("kerb_width", 0.3)), float(config.get("tile_size", 0.6)), int(centre.x * 13.0 + centre.y * 7.0))
+	_mesh_later(model, func(made: ArrayMesh) -> void: mesh.mesh = WetGround.lay(made))
+
+
+func _hedge(foot: Rect2) -> void:
+	var middle := foot.get_center()
+	var mesh := MeshInstance3D.new()
+	mesh.name = "Hedge"
+	mesh.position = Vector3(middle.x, KERB, middle.y)
+	add_child(mesh, true)
+	_mesh_later(CityEdge.hedge(foot.size, int(middle.x * 13.0 + middle.y * 7.0)), func(made: ArrayMesh) -> void: mesh.mesh = made)
+
+
 func _cycle_track(track: Dictionary) -> void:
 	var boarding: Array[Rect2] = []
 	for thing: Dictionary in plan.get("things", []):
@@ -570,9 +611,11 @@ func _exit_tree() -> void:
 	for entry in _meshing:
 		VoxelModel.mesh_drop(int(entry["job"]))
 	_meshing.clear()
-	if _body.is_valid():
-		PhysicsServer3D.free_rid(_body)
-		_body = RID()
+	for body: RID in [_body, _leaves]:
+		if body.is_valid():
+			PhysicsServer3D.free_rid(body)
+	_body = RID()
+	_leaves = RID()
 	for shape in _shapes:
 		PhysicsServer3D.free_rid(shape)
 	_shapes.clear()
