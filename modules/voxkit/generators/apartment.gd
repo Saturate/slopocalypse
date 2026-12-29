@@ -484,13 +484,15 @@ func _stairs(m: VoxelModel, plan: Dictionary, seed: int) -> void:
 ## stairwell's own windows half a storey up; small windows into the basement.
 func _windows(m: VoxelModel, p: Dictionary, plan: Dictionary, v: float) -> void:
 	var wall: float = plan["wall"]
-	for window: Dictionary in _openings(p, plan):
+	for window: Dictionary in windows(p):
 		_window(m, window["at"], window["size"], window["side"], wall, v, int(p["walls"]) != 2)
 	if int(p["basement"]) == 1:
 		var count := int(p["windows"])
 		for flat: Vector2 in plan["flats"]:
 			for k in count:
-				_window(m, Vector3(window_x(flat, count, k), 0.25, -float(plan["depth"]) / 2.0), BASEMENT_WINDOW, -1.0, wall, v, false)
+				var at := Vector3(window_x(flat, count, k), 0.25, -float(plan["depth"]) / 2.0)
+				if not _walled_up(plan, at, BASEMENT_WINDOW):
+					_window(m, at, BASEMENT_WINDOW, -1.0, wall, v, false)
 
 
 ## The windows above the basement, for lighting them: `at` (bottom middle, on the wall's
@@ -499,15 +501,17 @@ func _windows(m: VoxelModel, p: Dictionary, plan: Dictionary, v: float) -> void:
 func windows(values: Dictionary) -> Array[Dictionary]:
 	var p := with_defaults(values)
 	var plan := layout(p)
+	return _openings(p, plan).filter(func(w: Dictionary) -> bool: return not _walled_up(plan, w["at"], w["size"]))
+
+
+## Whether the window with its bottom middle `at` falls, even in part, where the gateway walls
+## up the ground floor either side of its arch.
+static func _walled_up(plan: Dictionary, at: Vector3, size: Vector2) -> bool:
 	var gate: AABB = plan["gateway"]
 	if gate.size == Vector3.ZERO:
-		return _openings(p, plan)
-	# The gateway walls up the ground floor either side of its arch, windows and all.
+		return false
 	var walled := gate.grow(float(plan["wall"]))
-	return _openings(p, plan).filter(func(w: Dictionary) -> bool:
-		var at: Vector3 = w["at"]
-		var half := (w["size"] as Vector2).x / 2.0
-		return at.y > walled.end.y or at.x + half < walled.position.x or at.x - half > walled.end.x)
+	return at.y <= walled.end.y and absf(at.x - walled.get_center().x) <= (walled.size.x + size.x) / 2.0
 
 
 func _openings(p: Dictionary, plan: Dictionary) -> Array[Dictionary]:
