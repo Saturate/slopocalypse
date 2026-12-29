@@ -80,7 +80,7 @@ func _whole_houses() -> Array[String]:
 	var out: Array[String] = []
 	for id in site.houses:
 		var house := site.houses[id]
-		if float(house.params["floors"]) >= 3.0 and house.edits().is_empty():
+		if house.generator == "VoxApartment" and float(house.params["floors"]) >= 3.0 and house.edits().is_empty():
 			out.append(id)
 	return out
 

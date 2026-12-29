@@ -146,3 +146,10 @@ func test_another_house_is_taken_later_and_only_with_nobody_near() -> void:
 	_hold._process(float(_hold.config["again_seconds"]) + 1.0)
 	assert_int(_told.size()).is_equal(3)
 	assert_bool(_told[2].is_empty()).is_false()
+
+
+func test_only_old_houses_are_taken_never_an_office_tower() -> void:
+	var towers := _site.houses.values().filter(func(h: CityBuilding) -> bool: return h.generator == "VoxOffice")
+	assert_int(towers.size()).is_greater(0)
+	for id: String in _hold.call(&"_whole_houses"):
+		assert_str(_site.houses[id].generator).is_equal("VoxApartment")
