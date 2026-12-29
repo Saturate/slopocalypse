@@ -14,9 +14,12 @@ const STEP := 0.25
 const SIZE := SIDE * STEP
 ## The texture follows the camera this many metres at a time.
 const SHIFT := 1.0
-## Times are kept as half floats, which are fine enough only while small: past this many
-## seconds everything is forgotten and the clock starts again.
+## Times are kept as half floats, which are fine enough only while small. Past FORGET seconds
+## the clock starts again and everything is forgotten, as soon as nothing that lasts (over
+## LASTING seconds) is still down, and past FORGET_ANYWAY whatever is.
 const FORGET := 500.0
+const FORGET_ANYWAY := 1000.0
+const LASTING := 5.0
 const MOVED := 0.05
 ## Something standing still is pressed in again this often. Less than the shortest `seconds`
 ## times HELD, or the grass would rise and fall round it.
@@ -26,6 +29,8 @@ const HELD := 0.35
 ## Higher over the ground than this, a thing touches no grass.
 const CLEAR := 0.9
 const MAX_BLASTS := 4
+## A press this share as hard as what lies there, and gone sooner, leaves it alone.
+const NEARLY := 0.6
 
 var texture: ImageTexture
 var now := 0.0
@@ -37,6 +42,8 @@ var blasts := PackedVector4Array()
 var _cfg: Dictionary
 var _image: Image
 var _dirty := false
+## When the last lasting press will have risen.
+var _down_until := 0.0
 ## Instance id -> (x, z, when it was last pressed in).
 var _last: Dictionary[int, Vector3] = {}
 
@@ -60,13 +67,14 @@ func _forget() -> void:
 	_image.fill(Color(0.0, 0.0, 0.0, 0.0))
 	_last.clear()
 	blasts.clear()
+	_down_until = 0.0
 	_dirty = true
 
 
 ## Moves time on and the texture along with `eye`.
 func step(delta: float, eye: Vector3) -> void:
 	now += delta
-	if now > FORGET:
+	if now > FORGET_ANYWAY or (now > FORGET and now > _down_until):
 		now = 0.0
 		_forget()
 	while not blasts.is_empty() and now - blasts[0].w > float(_cfg["blast_seconds"]):
@@ -111,23 +119,32 @@ func press_groups(tree: SceneTree, ground: Callable) -> void:
 	var groups: Dictionary = _cfg["groups"]
 	for group: String in groups:
 		for node in tree.get_nodes_in_group(group):
-			if node is Node3D:
+			if node is Node3D and _stands_there(node):
 				_press_node(node, groups[group], ground)
+
+
+## Someone in a car is hidden where they got in, and the dead are pressed in where their
+## corpse lies.
+static func _stands_there(node: Node3D) -> bool:
+	return node.is_visible_in_tree() and not node.get_meta(&"dead", false)
 
 
 func _press_node(node: Node3D, how: Dictionary, ground: Callable) -> void:
 	var id := node.get_instance_id()
 	var last: Vector3 = _last.get(id, Vector3.INF)
+	# Each at its own pace, or everything lying about would be pressed in again in one frame.
+	var again := AGAIN * (0.7 + 0.3 * float(id % 16) / 15.0)
 	var at := node.global_position
 	if node.has_method(&"lying_at") and covers(Vector2(at.x, at.z)):
 		# A body rolls away from its node, and asking where it lies goes over all its bones.
-		if last.is_finite() and now - last.z < AGAIN:
+		if last.is_finite() and now - last.z < again:
 			return
 		at = node.call(&"lying_at")
+		_last[id] = Vector3(at.x, at.z, now)
 	var flat := Vector2(at.x, at.z)
 	if not covers(flat):
 		return
-	if last.is_finite() and flat.distance_to(Vector2(last.x, last.y)) < MOVED and now - last.z < AGAIN:
+	if last.is_finite() and flat.distance_to(Vector2(last.x, last.y)) < MOVED and now - last.z < again:
 		return
 	_last[id] = Vector3(flat.x, flat.y, now)
 	if at.y - float(ground.call(at.x, at.z)) > CLEAR:
@@ -176,12 +193,17 @@ func roll(at: Vector2, ahead: Vector2, how: Dictionary) -> void:
 				_press(i, j, ahead, float(how["lean"]), float(how["seconds"]))
 
 
-## Grass already pressed harder than this stays as it is.
+## Grass already pressed harder than this stays as it is, and so does what is nearly as flat
+## and will lie longer: a step on a wheel track must not lift it.
 func _press(i: int, j: int, way: Vector2, hard: float, seconds: float) -> void:
 	var x := posmod(i, SIDE)
 	var y := posmod(j, SIDE)
-	if left(_image.get_pixel(x, y)) > hard:
+	var there := _image.get_pixel(x, y)
+	var still := left(there)
+	if still > hard + 0.01 or (still > hard * NEARLY and there.b + there.a > now + seconds + 0.5):
 		return
+	if seconds > LASTING:
+		_down_until = maxf(_down_until, now + seconds)
 	_image.set_pixel(x, y, Color(way.x * hard, way.y * hard, now, seconds))
 	_dirty = true
 
@@ -201,7 +223,13 @@ func pressed(x: float, z: float) -> float:
 	return left(_image.get_pixel(posmod(texel.x, SIDE), posmod(texel.y, SIDE)))
 
 
-func blast(at: Vector3, radius: float) -> void:
+## A blast `above` metres over the ground reaches less of it, and none from high enough.
+func blast(at: Vector3, radius: float, above := 0.0) -> void:
+	var reach := radius * float(_cfg["blast_reach"])
+	if above >= reach:
+		return
+	reach = sqrt(reach * reach - maxf(above, 0.0) * maxf(above, 0.0))
+	_down_until = maxf(_down_until, now + float(_cfg["blast_seconds"]))
 	if blasts.size() >= MAX_BLASTS:
 		blasts.remove_at(0)
-	blasts.append(Vector4(at.x, at.z, radius * float(_cfg["blast_reach"]), now))
+	blasts.append(Vector4(at.x, at.z, reach, now))

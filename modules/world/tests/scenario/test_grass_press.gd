@@ -84,6 +84,8 @@ func test_blasts_are_forgotten_and_only_the_newest_are_kept() -> void:
 func test_starting_the_clock_again_forgets_everything() -> void:
 	_press.push(Vector2.ZERO, 0.6, 1.0, 100000.0)
 	_press.step(GrassPress.FORGET, Vector3.ZERO)
+	assert_float(_press.pressed(0.25, 0.0)).is_greater(0.5)
+	_press.step(GrassPress.FORGET_ANYWAY - GrassPress.FORGET, Vector3.ZERO)
 	assert_float(_press.now).is_less(1.0)
 	assert_float(_press.pressed(0.25, 0.0)).is_equal(0.0)
 
@@ -97,9 +99,40 @@ func test_everything_the_data_names_stays_down_while_it_stands_there() -> void:
 func test_a_car_lays_the_grass_the_way_it_goes() -> void:
 	var car := _member(&"vehicles", Vector3.ZERO)
 	for way: float in [1.0, -1.0]:
-		_press.step(GrassPress.FORGET + 1.0, Vector3.ZERO)
+		_press.call(&"_forget")
 		for step in 4:
 			car.global_position.z = step * 0.25 * way
 			_press.press_groups(get_tree(), _flat)
 		var texel: Color = (_press.get(&"_image") as Image).get_pixel(3, posmod(int(way * 4.0), GrassPress.SIDE))
 		assert_float(texel.g * way).is_greater(0.5)
+
+
+func test_the_clock_waits_for_wheel_tracks_to_rise() -> void:
+	_press.step(GrassPress.FORGET - 5.0, Vector3.ZERO)
+	_press.push(Vector2.ZERO, 0.6, 1.0, 60.0)
+	_press.step(10.0, Vector3.ZERO)
+	assert_float(_press.pressed(0.25, 0.0)).is_greater(0.5)
+	_press.step(60.0, Vector3.ZERO)
+	assert_float(_press.now).is_less(1.0)
+
+
+func test_a_step_on_a_wheel_track_does_not_lift_it() -> void:
+	_press.push(Vector2.ZERO, 0.6, 0.65, 60.0)
+	_press.push(Vector2.ZERO, 0.6, 0.75, 2.5)
+	_press.step(5.0, Vector3.ZERO)
+	assert_float(_press.pressed(0.25, 0.0)).is_greater(0.4)
+
+
+func test_the_hidden_and_the_dead_press_nothing() -> void:
+	_member(&"players", Vector3(2.0, 0.0, 3.0)).visible = false
+	_member(&"enemies", Vector3(8.0, 0.0, 3.0)).set_meta(&"dead", true)
+	_press.press_groups(get_tree(), _flat)
+	assert_float(_press.pressed(2.25, 3.0)).is_equal(0.0)
+	assert_float(_press.pressed(8.25, 3.0)).is_equal(0.0)
+
+
+func test_a_blast_high_up_leaves_the_grass() -> void:
+	_press.blast(Vector3.ZERO, 3.0, 40.0)
+	assert_int(_press.blasts.size()).is_equal(0)
+	_press.blast(Vector3.ZERO, 3.0, 4.0)
+	assert_float(_press.blasts[0].z).is_less(3.0 * 2.5)

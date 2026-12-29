@@ -6,7 +6,7 @@ const field = (o: unknown, key: string): number => (typeof o === "object" && o !
 const TALL = 0.45;
 const SPOTS = [[0, 0], [0, 8], [0, 16], [0, -8], [4, 4], [-4, 4]] as const;
 
-export default playtest({ title: "A meadow bends round people and cars", needs: ["car"] }, async (t) => {
+export default playtest({ title: "A meadow bends round people and cars", needs: ["car"], screen: true }, async (t) => {
 	const s = await t.session({ clients: ["Ana"], time: "day", args: ["--flags=enemies:off"] });
 	const ana = s.client("Ana");
 	await ana.worldReady();

@@ -989,7 +989,7 @@ func _ground() -> Node:
 ## A blast lays the grass round it down, away from it.
 func blast_grass(at: Vector3, radius: float) -> void:
 	if _grass != null and _grass.press != null:
-		_grass.press.blast(at, radius)
+		_grass.press.blast(at, radius, at.y - float(_grass.surface().call(at.x, at.z)))
 
 
 ## The grass at (x, z) as {height (metres, before craters and yards), pressed (0 upright to 1

@@ -331,9 +331,10 @@ func _exit_tree() -> void:
 func _on_explosion(p: Dictionary) -> void:
 	if _hold(_on_explosion.bind(p)) or _voxels == null:
 		return
-	_voxels.server_dig(p["position"], float(p["radius"]))
+	# Before the crater: how high over the ground it went off is worked out from it.
 	if _scenery != null:
 		_scenery.blast_grass(p["position"], float(p["radius"]))
+	_voxels.server_dig(p["position"], float(p["radius"]))
 	if _is_server() and _scenery != null:
 		var blasted := _scenery.server_blast_trees(p["position"], float(p["radius"]))
 		for id: Vector2i in blasted:

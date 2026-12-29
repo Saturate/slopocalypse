@@ -202,7 +202,7 @@ func bend(delta: float, eye: Vector3) -> void:
 	if press == null:
 		return
 	press.step(delta, eye)
-	press.press_groups(get_tree(), _surface())
+	press.press_groups(get_tree(), surface())
 	press.upload()
 	_material.set_shader_parameter(&"press_corner", press.corner)
 	_material.set_shader_parameter(&"press_now", press.now)
@@ -211,7 +211,8 @@ func bend(delta: float, eye: Vector3) -> void:
 		_material.set_shader_parameter(&"blasts", press.blasts)
 
 
-func _surface() -> Callable:
+## (x, z) -> the height of the ground as it stands.
+func surface() -> Callable:
 	return Callable(ground, &"surface_height") if ground != null else heights.height_at
 
 
