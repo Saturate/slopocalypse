@@ -107,7 +107,7 @@ func _ready() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
-		mm.mesh = _mesh_of(shape)
+		mm.mesh = mesh_of(shape)
 		mm.instance_count = most
 		mm.visible_instance_count = 0
 		_drawn.append([])
@@ -292,7 +292,7 @@ static func _around_one(vary: float) -> float:
 
 
 ## A shape a metre long each way, scaled to its size when placed.
-static func _mesh_of(shape: String) -> Mesh:
+static func mesh_of(shape: String) -> Mesh:
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	material.vertex_color_is_srgb = true

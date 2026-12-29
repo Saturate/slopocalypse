@@ -10,6 +10,7 @@ use godot::prelude::*;
 use meshers::Buffers;
 use std::sync::RwLock;
 use voxkit_core::edits::Edit;
+use voxkit_core::heap;
 use voxkit_core::{Colour, Grid, Mesh, OPEN, Op, Paint};
 
 /// Brightness per corner level (0 tucked in to 3 open) when corner shading is on, for every
@@ -791,6 +792,82 @@ impl VoxelModel {
         meshers::drop_job(id);
     }
 
+    /// Rubble round this house once `tips` (x, z in metres, litres, how far it is thrown along
+    /// z) come down on `before`, an earlier heap or empty, and stay out of `others` (lowest x
+    /// and z, highest x and z of the houses beside it): {at (its lowest corner, x and z),
+    /// nx, tops}, `tops` a byte for each 0.3 m cell, 0 where nothing lies.
+    #[func]
+    fn pile(
+        &self,
+        before: VarDictionary,
+        others: PackedVector4Array,
+        tips: PackedVector4Array,
+        seed: i64,
+    ) -> VarDictionary {
+        let mm = |v: f32| (v * 1000.0).round() as i32;
+        let tips: Vec<heap::Tip> = tips
+            .as_slice()
+            .iter()
+            .map(|t| heap::Tip {
+                at: [mm(t.x), mm(t.y)],
+                litres: t.z.max(0.0) as u32,
+                reach: mm(t.w),
+            })
+            .collect();
+        let others: Vec<[i32; 4]> = others
+            .as_slice()
+            .iter()
+            .map(|o| [mm(o.x), mm(o.y), mm(o.z), mm(o.w)])
+            .collect();
+        let Some(grid) = self.grid.as_ref() else {
+            return VarDictionary::new();
+        };
+        rubble::to_dictionary(&heap::pile(
+            grid,
+            &others,
+            &rubble::from_dictionary(&before),
+            &tips,
+            seed as u32,
+        ))
+    }
+
+    /// The height in metres at each corner of a heap's cells (`pile`), `nx + 1` to a row.
+    #[func]
+    fn heap_heights(heap: VarDictionary) -> PackedFloat32Array {
+        PackedFloat32Array::from(rubble::from_dictionary(&heap).heights().as_slice())
+    }
+
+    /// A heap from `pile` in voxels made of what `materials` and `colours` list, as {model,
+    /// offset}. Empty when nothing lies there.
+    #[func]
+    fn heap_model(
+        heap: VarDictionary,
+        materials: PackedInt32Array,
+        colours: PackedColorArray,
+        voxel: f32,
+        seed: i64,
+    ) -> VarDictionary {
+        let made_of: Vec<(u8, u32)> = materials
+            .as_slice()
+            .iter()
+            .zip(colours.as_slice())
+            .map(|(&m, &c)| (m.clamp(0, 255) as u8, colour_of(c)))
+            .collect();
+        let mut out = VarDictionary::new();
+        let made = rubble::from_dictionary(&heap).voxels(&made_of, voxel.max(0.05), seed as u32);
+        if let Some((grid, at)) = made {
+            let model = Gd::from_init_fn(|base| VoxelModel {
+                standing: Default::default(),
+                base,
+                grid: Some(grid),
+                jitter_scale: 1.0,
+            });
+            out.set("model", &model);
+            out.set("offset", Vector3::new(at[0], at[1], at[2]));
+        }
+        out
+    }
+
     /// What `bytes` (a fall's `edits`) are about to take out, as a model of its own: {model,
     /// offset} with where its origin sits in this one's space. Empty when they take nothing.
     #[func]
@@ -1032,4 +1109,5 @@ fn colour_of(c: Color) -> Colour {
 
 mod ground;
 mod meshers;
+mod rubble;
 mod standing;
