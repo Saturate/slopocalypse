@@ -4,8 +4,8 @@
   "max_volumes": 32,
   "sight_block": 1.0,
   "colour": [0.62, 0.6, 0.57],
-  "soot": [0.2, 0.18, 0.17],
-  "soot_seconds": 3.5,
+  "soot": [0.1, 0.09, 0.085],
+  "soot_seconds": 5.0,
   "cubes": 700,
   "thermal_share": 0.15,
   "sources": {

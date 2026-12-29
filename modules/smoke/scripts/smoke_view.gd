@@ -1,6 +1,6 @@
 class_name SmokeView
 extends Node
-## Client-only: draws the plumes the server announces, each as a pile of solid cubes that
+## Client-only: draws the plumes the server announces, each as a cloud of cubes that
 ## fills the sphere the server tests soldiers' sight against. The shader places every cube
 ## from the plume's age, so a plume costs one draw and no work per cube here.
 
@@ -55,8 +55,10 @@ func _on_spawned(p: Dictionary) -> void:
 	cloud.multimesh = _cubes
 	cloud.material_override = _material
 	cloud.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The trail reaches back to where it started, however far the plume gets.
 	var reach := maxf(v.r0, v.r1) * EDGE
-	cloud.custom_aabb = AABB(Vector3.ONE * -reach, Vector3.ONE * reach * 2.0)
+	cloud.custom_aabb = AABB(Vector3.ONE * -reach, Vector3.ONE * reach * 2.0).merge(AABB(-(v.centre_at(v.lifetime) - v.origin), Vector3.ZERO).grow(reach))
 	cloud.set_instance_shader_parameter(&"turn", float(v.seed % 6283) / 1000.0)
 	var root := get_tree().current_scene if get_tree().current_scene != null else get_tree().root
 	root.add_child(cloud)
@@ -101,7 +103,7 @@ func _place(entry: Dictionary) -> void:
 	cloud.global_position = centre
 	cloud.set_instance_shader_parameter(&"age", v.age)
 	cloud.set_instance_shader_parameter(&"radius", v.radius_at(v.age))
-	cloud.set_instance_shader_parameter(&"risen", centre.y - v.origin.y)
+	cloud.set_instance_shader_parameter(&"drift", centre - v.origin)
 	cloud.set_instance_shader_parameter(&"share", v.density_at(v.age) / maxf(v.density, 0.001))
 	cloud.set_instance_shader_parameter(&"seen", _seen)
 
