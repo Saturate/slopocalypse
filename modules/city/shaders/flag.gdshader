@@ -6,9 +6,11 @@ render_mode cull_disabled;
 global uniform float storm_wind;
 uniform vec3 dye : source_color = vec3(0.6, 0.4, 0.2);
 uniform int mark = 0;
-uniform vec2 size = vec2(1.0, 2.7);
+uniform vec2 size = vec2(1.1, 3.3);
 
 const float SWAY = 0.09;
+const float BORDER = 0.05;
+const float EDGE = 0.1;
 const vec3 PALE = vec3(0.78, 0.75, 0.68);
 
 void vertex() {
@@ -34,7 +36,12 @@ void fragment() {
 	vec2 at = (UV - vec2(0.5, 0.3)) * size;
 	float hem = step(abs(UV.x - 0.5), 0.46);
 	float weave = 0.95 + 0.05 * sin(UV.y * size.y * 90.0) * sin(UV.x * size.x * 90.0);
-	ALBEDO = mix(dye, PALE, clamp(marked(at), 0.0, 1.0) * hem) * weave * mix(1.0, 0.78, UV.y);
+	// A dark border and a pale line inside it, so a flag stands off a pale wall and a wall of
+	// its own colour.
+	vec2 in_from = min(UV, 1.0 - UV) * size;
+	float in_by = min(in_from.x, in_from.y);
+	float edge = 1.0 - step(EDGE, in_by);
+	ALBEDO = mix(dye, PALE, clamp(marked(at) * hem + edge, 0.0, 1.0)) * mix(0.12, 1.0, step(BORDER, in_by)) * weave * mix(1.0, 0.78, UV.y);
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.15;
 }

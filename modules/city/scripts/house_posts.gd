@@ -8,12 +8,14 @@ extends RefCounted
 const BEHIND_DOOR := 0.9
 const HIGHEST := 3
 ## A flag hangs from this far over the floor of the second storey, on the pier beside the stairs.
-const FLAG_TOP := 0.3
+const FLAG_TOP := 0.85
 const FLAG_BESIDE := 0.25
+const DECK_OVER_RIDGE := 0.05
 
 
-## Returns {windows, door, stairs, supplies: each an Array of {at: Vector3, yaw}, flags:
-## Array[Vector3] (the top middle of each, on the wall's face)}.
+## Returns {windows, door, stairs, supplies, lookout (none on a flat roof): each an Array of
+## {at: Vector3, yaw}, flags: Array[Vector3] (the top middle of each, on the wall's face),
+## stairwell: which one}.
 static func of(params: Dictionary, window_posts: int, seed: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed, "house posts"])
@@ -43,7 +45,18 @@ static func of(params: Dictionary, window_posts: int, seed: int) -> Dictionary:
 		"door": [{"at": Vector3(door.x, float(plan["ground"]), -half + wall + BEHIND_DOOR), "yaw": 0.0}],
 		"stairs": [{"at": Vector3(lerpf(bay.x, bay.y, 0.7), float(levels[1]), landing), "yaw": PI}],
 		"supplies": CityGuards.pick(supplies, 1, rng),
+		"lookout": _lookout(params, flats[s * 2 + 1]),
+		"stairwell": s,
 		"flags": PackedVector3Array([
 			Vector3(bay.x + FLAG_BESIDE, float(levels[2]) + FLAG_TOP, -half), Vector3(bay.y - FLAG_BESIDE, float(levels[2]) + FLAG_TOP, -half),
 		]),
 	}
+
+
+## On a deck over the ridge, above the middle of `flat`.
+static func _lookout(params: Dictionary, flat: Vector2) -> Array[Dictionary]:
+	var roof := VoxApartment.roof_spots(params)
+	if roof.is_empty():
+		return []
+	var ridge: Vector3 = roof["ridge"][0]
+	return [{"at": Vector3((flat.x + flat.y) / 2.0, ridge.y + DECK_OVER_RIDGE, 0.0), "yaw": 0.0}]
