@@ -1,0 +1,7 @@
+{
+  "id": "loading",
+  "depends_on": [],
+  "flag": "loading",
+  "entry": "loading_module.gd",
+  "debug_calls": ["went_through"]
+}

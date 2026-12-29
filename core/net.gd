@@ -28,6 +28,9 @@ signal peer_leaving(peer_id: int)
 signal peer_left(peer_id: int)
 ## About to quit on its own (the last player left, a test hook): last chance to save.
 signal stopping
+## This instance's session is over and the menu comes back; `reason` is empty when the player
+## chose to leave.
+signal left(reason: String)
 ## Fired when this instance's own connection to its server is up.
 signal connected
 
@@ -243,7 +246,8 @@ func is_session_connected() -> bool:
 func leave(reason: String = "") -> void:
 	if multiplayer.multiplayer_peer != null and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
-	multiplayer.multiplayer_peer = null
+	# As at start-up: with no peer at all, whatever the menu shows behind it can't ask who it is.
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	mode = Mode.SOLO
 	hosting_port = 0
 	solo_server_pid = -1
@@ -258,6 +262,7 @@ func leave(reason: String = "") -> void:
 	forget_menu_choice()
 	menu_message = reason
 	awaiting_menu = true
+	left.emit(reason)
 	get_tree().reload_current_scene.call_deferred()
 
 

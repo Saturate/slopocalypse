@@ -1,0 +1,15 @@
+{
+  "_comment": "One line of advice on the loading screen, picked at random. One sentence each, about something the game really does.",
+  "tips": [
+    "Searched crates fill up again after a while, so it pays to come back.",
+    "Armour-piercing rounds get through plates that stop ordinary ones, but hurt less when they do.",
+    "Leaves hide you from soldiers, but they don't stop bullets.",
+    "Shoot out a street lamp if you would rather not be seen under it.",
+    "The factions fight each other too: let them, then pick up what is left.",
+    "Soldiers and drones leave you alone inside the camp.",
+    "Blow out enough walls and the roof comes down on whoever is under it.",
+    "A lit glowstick shows your armband's colour from far away, to friends and to everyone else.",
+    "The big blue warehouses by the roads are full of tinned food and flat packs.",
+    "The mission board in the camp has new jobs each time you come back."
+  ]
+}

@@ -292,15 +292,22 @@ static func spawn_of(world: Node, offset := Vector3.ZERO) -> Vector3:
 
 ## True once the ground around `point` has collision.
 func is_ready_at(point: Vector3, radius: float = 8.0) -> bool:
+	return ready_share(point, radius) >= 1.0
+
+
+## How much of the ground around `point` has collision, 0 to 1.
+func ready_share(point: Vector3, radius: float = 8.0) -> float:
 	if heights == null:
-		return false
+		return 0.0
 	var low := _tile_of(point - Vector3(radius, 0, radius))
 	var high := _tile_of(point + Vector3(radius, 0, radius))
+	var have := 0
+	var all := 0
 	for tx in range(low.x, high.x + 1):
 		for tz in range(low.y, high.y + 1):
-			if not _collision.has(Vector2i(tx, tz)):
-				return false
-	return true
+			all += 1
+			have += 1 if _collision.has(Vector2i(tx, tz)) else 0
+	return float(have) / all
 
 
 ## How deep the water is at `position` (0 outside every pond): its level less the ground

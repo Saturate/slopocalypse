@@ -18,7 +18,7 @@ var _saved_path := ""
 
 
 func _ready() -> void:
-	layer = UiLayers.MENU_SCREENS
+	layer = UiLayers.REPORT
 	_frame = ScreenFrame.new("REPORT A BUG", WIDTH)
 	_frame.visible = false
 	add_child(_frame)

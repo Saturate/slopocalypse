@@ -8,6 +8,8 @@ extends CanvasLayer
 ## Solo connects in a blink; the card only shows if it takes longer than this.
 const CONNECTING_DELAY := 0.6
 
+## Off while the loading module shows the same on a screen of its own.
+var shows_loading_card := true
 var _waited := 0.0
 var _paused := false
 var _connecting: Control
@@ -23,6 +25,7 @@ var _leave: Button
 func _ready() -> void:
 	layer = UiLayers.SESSION
 	add_to_group(&"session_overlay")
+	add_to_group(&"hidden_from_reports")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_connecting = _card()
 	var waiting: VBoxContainer = _connecting.get_meta(&"col")
@@ -80,7 +83,7 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	var up := Net.is_session_connected()
 	_waited = 0.0 if up else _waited + delta
-	_connecting.visible = (not up and _waited > CONNECTING_DELAY) or (up and not _loading.is_empty())
+	_connecting.visible = shows_loading_card and ((not up and _waited > CONNECTING_DELAY) or (up and not _loading.is_empty()))
 	_connecting_label.text = _loading if up else "Connecting to %s:%d..." % [Net.host, Net.port]
 	_pause.visible = _paused and up and _loading.is_empty()
 	if Net.hosting_port > 0:

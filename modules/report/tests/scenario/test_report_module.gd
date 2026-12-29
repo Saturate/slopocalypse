@@ -59,6 +59,7 @@ func test_the_report_lists_feature_flags() -> void:
 func test_a_clean_shot_hides_the_session_overlay_and_brings_it_back() -> void:
 	var overlay := auto_free(CanvasLayer.new()) as CanvasLayer
 	overlay.add_to_group(&"session_overlay")
+	overlay.add_to_group(&"hidden_from_reports")
 	add_child(overlay)
 	var screen := ReportScreen.new()
 	add_child(auto_free(screen))
