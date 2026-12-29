@@ -45,6 +45,10 @@ const GREED := 2.5
 const SEARCH_BUDGET := 1200
 ## How many start spots round a town, and terminals in the yard (one a side), a line tries.
 const STARTS := 2
+## When none of those leads anywhere, it tries this many more, this many metres apart, further
+## round the town.
+const MORE_STARTS := 4
+const STARTS_APART := 60.0
 const TERMINALS := 5
 ## Metres between the spots tried round a town or the city, and for a terminal in the yard.
 const RING_STEP := 8.0
@@ -401,26 +405,36 @@ func _high_voltage(places: Settlements, cfg: Dictionary) -> void:
 	var terminals: Array[Vector2] = _substation["terminals"]
 	for town in towns.slice(0, int(cfg["towns"])):
 		var foot_print: Rect2 = town["footprint"]
-		var starts: Array[Vector2] = []
+		var nearest: Array[Vector2] = []
+		var further: Array[Vector2] = []
 		for p in _ring(foot_print.grow(float(cfg["town_reach"])), centre):
-			if foot_ok(p, gap, grade, foot) and _clear_of_lines(p, foot):
-				starts.append(p)
-				if starts.size() >= STARTS:
-					break
-		var route := PackedVector2Array()
-		for terminal in _terminal_spots(foot_print.get_center(), terminals, cfg).slice(0, TERMINALS):
-			terminals.append(terminal)
-			for start in starts:
-				route = _route(start, terminal, cfg)
-				if not route.is_empty():
-					break
-			if not route.is_empty():
+			if further.size() >= MORE_STARTS:
 				break
-			terminals.pop_back()
+			var is_near := nearest.size() < STARTS
+			if not is_near and (nearest + further).any(func(q: Vector2) -> bool: return q.distance_to(p) < STARTS_APART):
+				continue
+			if foot_ok(p, gap, grade, foot) and _clear_of_lines(p, foot):
+				(nearest if is_near else further).append(p)
+		var route := _route_from(nearest, foot_print.get_center(), terminals, cfg)
+		if route.is_empty():
+			route = _route_from(further, foot_print.get_center(), terminals, cfg)
 		if route.is_empty():
 			continue
 		route.reverse()
 		_add_line({"kind": "high_voltage", "from": "substation", "to": names[foot_print], "points": route, "sag": float(cfg["sag"])}, cfg)
+
+
+## The first way found from one of `starts` to a terminal of its own, which joins `terminals`;
+## empty without one.
+func _route_from(starts: Array[Vector2], town: Vector2, terminals: Array[Vector2], cfg: Dictionary) -> PackedVector2Array:
+	for terminal in _terminal_spots(town, terminals, cfg).slice(0, TERMINALS):
+		terminals.append(terminal)
+		for start in starts:
+			var route := _route(start, terminal, cfg)
+			if not route.is_empty():
+				return route
+		terminals.pop_back()
+	return PackedVector2Array()
 
 
 ## Spots for a terminal in the yard, `terminal_inset` in from its fence and `terminal_gap`
