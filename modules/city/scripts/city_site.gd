@@ -40,6 +40,8 @@ const TREE_FORK := 0.42
 ## Each tree turned by the golden angle from the last, so neighbours never look alike.
 const TREE_TURN := 2.39996
 
+signal house_stood(id: String)
+
 ## city.json.
 var config: Dictionary = {}
 var plan: Dictionary = {}
@@ -216,6 +218,7 @@ func _stands(id: String, house: CityBuilding) -> void:
 	if _early_rubble.has(id):
 		house.pile_up(_early_rubble[id], true)
 		_early_rubble.erase(id)
+	house_stood.emit(id)
 
 
 ## Cuts `bytes` out of house `id`, `around` (its own space) holding all of it that has collision, or anywhere in

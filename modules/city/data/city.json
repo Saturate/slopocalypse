@@ -36,6 +36,12 @@
   "spot_nudge": 3.0,
   "handmade_share": 0.3,
   "handmade_slack": 4.0,
+  "hold": {
+    "_comment": "A squad hostile to the city's guards that has taken one of its houses (#343): window_posts (men at its street windows, besides one behind the door and one on the stairs), again_seconds and again_distance (once they are dead, another house is taken after this long with no player this close).",
+    "window_posts": 4.0,
+    "again_seconds": 900.0,
+    "again_distance": 150.0
+  },
   "guards": {
     "window_posts": 8.0,
     "roof_posts": 3.0,

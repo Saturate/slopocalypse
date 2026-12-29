@@ -1,0 +1,102 @@
+class_name CityHold
+extends Node
+## Server: a squad hostile to the city's guards has taken one of its houses (#343) and holds it
+## until every one of them is dead: men at the windows, one behind the door, one on the stairs,
+## and their supplies upstairs. Some time later, with no player near, a squad takes another house.
+## Everyone is told which house and whose (`city.held`), so their flags hang on it.
+
+const REQUIRED := {"window_posts": TYPE_FLOAT, "again_seconds": TYPE_FLOAT, "again_distance": TYPE_FLOAT}
+
+## city.json's `hold` block.
+var config: Dictionary = {}
+var site: CitySite
+var men: Array[Node] = []
+## What everyone was last told: {house, faction, tint, flags}, or empty when no house is held.
+var held: Dictionary = {}
+
+var _crate: Node
+var _taken := 0
+var _quiet_for := 0.0
+
+
+func _process(delta: float) -> void:
+	if not multiplayer.is_server() or site == null or site.pending() > 0:
+		return
+	if _taken == 0:
+		server_take()
+	elif not held.is_empty():
+		if alive() == 0:
+			_give_up()
+	elif _player_near():
+		_quiet_for = 0.0
+	else:
+		_quiet_for += delta
+		if _quiet_for >= float(config["again_seconds"]):
+			_quiet_for = 0.0
+			server_take()
+
+
+## A rival squad takes a house now; false when there is no rival, no soldiers or no house left whole.
+func server_take() -> bool:
+	_taken += 1
+	var soldiers := get_tree().get_first_node_in_group(&"enemies_api")
+	var factions := get_tree().get_first_node_in_group(&"factions_api")
+	if soldiers == null or factions == null:
+		return false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([int(site.config.get("seed", 1)), "hold", _taken])
+	var rivals: Array = factions.call(&"rivals_of", factions.call(&"guard_faction"))
+	var houses := _whole_houses()
+	if rivals.is_empty() or houses.is_empty():
+		return false
+	var faction := str(rivals[rng.randi() % rivals.size()])
+	var id := houses[rng.randi() % houses.size()]
+	var house := site.houses[id]
+	var seed := rng.randi()
+	var posts := HousePosts.of(house.params, int(config["window_posts"]), seed)
+	var turned := house.global_basis.get_euler().y
+	men.clear()
+	for kind: String in ["windows", "door", "stairs"]:
+		for post: Dictionary in posts[kind]:
+			var man: Node = soldiers.call(&"server_spawn_guard", house.global_transform * (post["at"] as Vector3), float(post["yaw"]) + turned, [], faction)
+			if man != null:
+				men.append(man)
+	_put_out_supplies(house, posts["supplies"])
+	held = {"house": id, "faction": faction, "tint": (factions.call(&"info", faction) as Dictionary).get("tint", [1.0, 1.0, 1.0]), "flags": posts["flags"]}
+	Net.server_broadcast(&"city.held", held)
+	return true
+
+
+func alive() -> int:
+	return men.filter(func(m: Variant) -> bool: return is_instance_valid(m) and not (m as Node).get_meta(&"dead", false)).size()
+
+
+func _give_up() -> void:
+	held = {}
+	Net.server_broadcast(&"city.held", held)
+
+
+func _whole_houses() -> Array[String]:
+	var out: Array[String] = []
+	for id in site.houses:
+		var house := site.houses[id]
+		if house.generator == "VoxApartment" and float(house.params["floors"]) >= 3.0 and house.edits().is_empty():
+			out.append(id)
+	return out
+
+
+func _put_out_supplies(house: CityBuilding, spots: Array) -> void:
+	var inventory := get_tree().get_first_node_in_group(&"inventory_api")
+	if inventory == null:
+		return
+	if is_instance_valid(_crate):
+		inventory.call(&"server_remove_container", _crate)
+	for spot: Dictionary in spots:
+		_crate = inventory.call(&"server_spawn_mission_crate", house.global_transform * (spot["at"] as Vector3), inventory.call(&"roll_crate_loot"))
+
+
+func _player_near() -> bool:
+	for p: Node in get_tree().get_nodes_in_group(&"players"):
+		if p is Node3D and (p as Node3D).global_position.distance_to(site.global_position) < float(config["again_distance"]):
+			return true
+	return false

@@ -29,6 +29,11 @@ var config: Dictionary = {}
 var site: CitySite
 ## Server: the city's guards.
 var garrison: CityGarrison
+## Server: a rival squad that has taken a house.
+var hold: CityHold
+## Everywhere: whose flags hang on which house (CityHold.held).
+var _held: Dictionary = {}
+var _flags: HouseFlags
 ## Server: the people living in it.
 var civilians: CityCivilians
 ## Server: what comes down after a blast.
@@ -46,7 +51,7 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	var data: Variant = Data.load_json(CONFIG)
-	if not (data is Dictionary and Data.require(CONFIG, data, REQUIRED) and Data.require(CONFIG + " blast", data["blast"], BuildingBlast.REQUIRED) and Data.require(CONFIG + " collapse", data["collapse"], CityCollapse.REQUIRED)):
+	if not (data is Dictionary and Data.require(CONFIG, data, REQUIRED) and Data.require(CONFIG + " blast", data["blast"], BuildingBlast.REQUIRED) and Data.require(CONFIG + " collapse", data["collapse"], CityCollapse.REQUIRED) and Data.require(CONFIG + " hold", data["hold"], CityHold.REQUIRED)):
 		return
 	config = data
 	var lit: Dictionary = config.get("lit_windows", {})
@@ -63,6 +68,7 @@ func _ready() -> void:
 	EventBus.subscribe(&"city.building_strains", _on_building_strains)
 	EventBus.subscribe(&"city.building_fell", _on_building_fell)
 	EventBus.subscribe(&"city.rubble", _on_rubble)
+	EventBus.subscribe(&"city.held", _on_held)
 	Net.peer_joined.connect(_on_peer_joined)
 
 
@@ -76,6 +82,7 @@ func _exit_tree() -> void:
 	EventBus.unsubscribe(&"city.building_strains", _on_building_strains)
 	EventBus.unsubscribe(&"city.building_fell", _on_building_fell)
 	EventBus.unsubscribe(&"city.rubble", _on_rubble)
+	EventBus.unsubscribe(&"city.held", _on_held)
 	if Net.peer_joined.is_connected(_on_peer_joined):
 		Net.peer_joined.disconnect(_on_peer_joined)
 
@@ -122,7 +129,35 @@ func _on_rubble(p: Dictionary) -> void:
 		site.pile_up(p["house"], p["rubble"], bool(p.get("long_ago", false)))
 
 
-## Server: who joins later gets every hole and heap made so far.
+## Everywhere: a faction has taken a house, or (empty) lost it.
+func _on_held(p: Dictionary) -> void:
+	_held = p
+	if is_instance_valid(_flags):
+		_flags.queue_free()
+	_flags = null
+	if not p.is_empty() and site != null and site.houses.has(p["house"]):
+		_hang_flags(str(p["house"]))
+
+
+## Server, for playtests: the house a squad holds: {house, faction, at, yaw, men: paths of those
+## alive}; empty when none is held.
+func held_house() -> Dictionary:
+	if hold == null or hold.held.is_empty():
+		return {}
+	var house := site.houses[str(hold.held["house"])]
+	var men: Array[String] = []
+	for man in hold.men:
+		if is_instance_valid(man) and not man.get_meta(&"dead", false):
+			men.append(str(man.get_path()))
+	return {"house": hold.held["house"], "faction": hold.held["faction"], "at": house.global_position, "yaw": house.global_rotation.y, "depth": house.plan()["depth"], "men": men, "flags": Array(hold.held["flags"] as PackedVector3Array)}
+
+
+func _hang_flags(house: String) -> void:
+	if DisplayServer.get_name() != "headless" and _flags == null and str(_held.get("house", "")) == house:
+		_flags = HouseFlags.on(site.houses[house], _held)
+
+
+## Server: who joins later gets every hole and heap made so far, and whose flags hang where.
 func _on_peer_joined(peer: int) -> void:
 	if site == null or not multiplayer.is_server() or not multiplayer.get_peers().has(peer):
 		return
@@ -133,6 +168,8 @@ func _on_peer_joined(peer: int) -> void:
 		var rubble := site.houses[id].rubble
 		if not rubble.is_empty():
 			_catch_up_rubble.rpc_id(peer, id, rubble)
+	if not _held.is_empty():
+		_catch_up_held.rpc_id(peer, _held)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -143,6 +180,11 @@ func _catch_up(house: String, edits: PackedByteArray) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _catch_up_rubble(house: String, rubble: Dictionary) -> void:
 	_on_rubble({"house": house, "rubble": rubble, "long_ago": true})
+
+
+@rpc("authority", "call_remote", "reliable")
+func _catch_up_held(held: Dictionary) -> void:
+	_on_held(held)
 
 
 func _on_hour(p: Dictionary) -> void:
@@ -240,6 +282,7 @@ func place(where: Transform3D) -> void:
 	site.name = "City"
 	site.config = config
 	site.transform = where
+	site.house_stood.connect(_hang_flags)
 	add_child(site)
 	for cut in _missed:
 		site.cut(cut["house"], cut["edits"], cut["around"], true)
@@ -253,6 +296,11 @@ func place(where: Transform3D) -> void:
 		garrison.config = config.get("guards", {})
 		garrison.site = site
 		add_child(garrison)
+		hold = CityHold.new()
+		hold.name = "Hold"
+		hold.config = config["hold"]
+		hold.site = site
+		add_child(hold)
 		civilians = CityCivilians.new()
 		civilians.name = "Civilians"
 		civilians.config = config.get("civilians", {})

@@ -73,10 +73,10 @@ static func spots(plan: Dictionary, counts: Dictionary, seed: int) -> Dictionary
 				Vector3(r.end.x, CitySite.KERB, r.end.y), Vector3(r.position.x, CitySite.KERB, r.end.y),
 			])
 	return {
-		"windows": _pick(windows, int(counts.get("window_posts", 0)), rng),
-		"roofs": _pick(roofs, int(counts.get("roof_posts", 0)), rng),
-		"corners": _pick(corners, int(counts.get("corner_posts", 0)), rng),
-		"routes": _pick(routes, int(counts.get("patrols", 0)), rng),
+		"windows": pick(windows, int(counts.get("window_posts", 0)), rng),
+		"roofs": pick(roofs, int(counts.get("roof_posts", 0)), rng),
+		"corners": pick(corners, int(counts.get("corner_posts", 0)), rng),
+		"routes": pick(routes, int(counts.get("patrols", 0)), rng),
 	}
 
 
@@ -111,7 +111,7 @@ static func _in_tower(b: Dictionary, windows: Array[Dictionary], roofs: Array[Di
 
 
 ## `n` of `from`, chosen by the seed, in a fixed order.
-static func _pick(from: Array, n: int, rng: RandomNumberGenerator) -> Array:
+static func pick(from: Array, n: int, rng: RandomNumberGenerator) -> Array:
 	var pool := from.duplicate()
 	var out: Array = []
 	while out.size() < n and not pool.is_empty():

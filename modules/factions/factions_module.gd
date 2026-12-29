@@ -46,6 +46,11 @@ func pick(rng: RandomNumberGenerator) -> String:
 	return rules.pick(rng)
 
 
+## The factions hostile to `id`.
+func rivals_of(id: String) -> Array:
+	return rules.ids().filter(func(other: String) -> bool: return rules.hostile(id, other))
+
+
 func info(id: String) -> Dictionary:
 	return rules.info(id)
 
