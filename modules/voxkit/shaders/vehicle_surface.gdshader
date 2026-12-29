@@ -12,6 +12,8 @@ uniform float mud_top = 0.8;
 uniform float axle = 1.35;
 // Wheels are caked round their rim instead of up to a height.
 uniform bool wheel = false;
+// How brightly its lamps glow, 0 when they are off.
+uniform float lamps = 0.0;
 
 const int PAINT = 0;
 const int STEEL = 1;
@@ -143,6 +145,7 @@ void fragment() {
 		float ribs = abs(fract((at.x + at.y) * 45.0) - 0.5);
 		colour *= mix(1.0, 0.75 + 0.6 * ribs, fine_seen);
 		SPECULAR = 0.7;
+		EMISSION = colour * lamps;
 	}
 
 	// Mud below the belt, thickest behind the wheels, broken up at its edge; dust on top.
