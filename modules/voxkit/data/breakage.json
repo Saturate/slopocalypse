@@ -1,11 +1,13 @@
 {
-  "_comment": "What voxels of each material turn into when a blast tears them out (looks only, on each client). most_pieces: pieces lying and flying at once, the oldest go first. stays_seconds: how long they lie there. seen_within: metres from the camera beyond which none are made. per_blast: pieces a blast throws out of each house at most. crumbles: the share of them that only drop to the foot of the hole. materials: the kinds a material breaks into, by weight. kinds: shape (block, chunk, splinter, flake, rod), size and vary (metres along x, y, z, and the share each may differ), speed (metres a second), spin (radians a second), bounce (share of speed kept), lighten (above 0: paler, as raw wood and broken concrete are inside), colour (its own, instead of the voxel's).",
-  "most_pieces": 900,
+  "_comment": "What voxels of each material turn into when a blast tears them out (looks only, on each client). most_pieces: pieces lying and flying at once, the oldest go first. stays_seconds: how long they lie there. seen_within: metres from the camera beyond which none are made. per_blast: pieces a blast throws out of each house at most. crumbles: the share of them that only drop to the foot of the hole. lumps: of what a falling part breaks into, the share that stays together in a `lump`. materials: the kinds a material breaks into, by weight. kinds: shape (block, chunk, splinter, flake, rod), size and vary (metres along x, y, z, and the share each may differ), speed (metres a second), spin (radians a second), bounce (share of speed kept), lighten (above 0: paler, as raw wood and broken concrete are inside), colour (its own, instead of the voxel's).",
+  "most_pieces": 1400,
   "stays_seconds": 120,
   "seen_within": 90,
   "per_blast": 260,
   "crumbles": 0.55,
+  "lumps": 0.4,
   "kinds": {
+    "lump": {"shape": "chunk", "size": [0.75, 0.42, 0.55], "vary": 0.45, "speed": 3.2, "spin": 3, "bounce": 0.05, "lighten": 0.04},
     "brick": {"shape": "block", "size": [0.28, 0.068, 0.13], "vary": 0.04, "speed": 6.5, "spin": 9, "bounce": 0.25, "lighten": 0.0},
     "half_brick": {"shape": "chunk", "size": [0.14, 0.068, 0.12], "vary": 0.25, "speed": 7.5, "spin": 12, "bounce": 0.3, "lighten": 0.05},
     "mortar_bit": {"shape": "chunk", "size": [0.05, 0.03, 0.04], "vary": 0.5, "speed": 8.0, "spin": 14, "bounce": 0.2, "lighten": 0.0, "colour": [0.66, 0.63, 0.57]},
@@ -31,6 +33,7 @@
     "mortar": {"mortar_bit": 1},
     "concrete": {"concrete_slab": 1, "concrete_chunk": 4, "concrete_bit": 5, "steel_bar": 1},
     "plaster": {"plaster_flake": 5, "half_brick": 2, "mortar_bit": 2},
+    "lath": {"plaster_flake": 5, "sliver": 3, "splinter": 2},
     "roof_tile": {"tile_shard": 1},
     "sheet_metal": {"sheet_strip": 1},
     "window_glass": {"glass_bit": 1},

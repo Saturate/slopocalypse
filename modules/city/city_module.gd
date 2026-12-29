@@ -15,7 +15,7 @@ const REQUIRED := {
 	"crossing_width": TYPE_FLOAT, "crossing_setback": TYPE_FLOAT, "zebra_stripe": TYPE_FLOAT, "lamp_spacing": TYPE_FLOAT,
 	"lamp_inset": TYPE_FLOAT, "tree_spacing": TYPE_FLOAT, "tree_inset": TYPE_FLOAT, "tree_street_width": TYPE_FLOAT,
 	"tree_height": TYPE_FLOAT, "tree_crown": TYPE_FLOAT, "tree_trunk": TYPE_FLOAT, "door_clear": TYPE_FLOAT,
-	"blast": TYPE_DICTIONARY, "spot_nudge": TYPE_FLOAT, "builds_per_frame": TYPE_FLOAT, "street_detail_distance": TYPE_FLOAT,
+	"blast": TYPE_DICTIONARY, "collapse": TYPE_DICTIONARY, "spot_nudge": TYPE_FLOAT, "builds_per_frame": TYPE_FLOAT, "street_detail_distance": TYPE_FLOAT,
 }
 ## Clearing circles over the footprint are this far apart.
 const CLEARING_STEP := 20.0
@@ -31,6 +31,8 @@ var site: CitySite
 var garrison: CityGarrison
 ## Server: the people living in it.
 var civilians: CityCivilians
+## Server: what comes down after a blast.
+var collapse: CityCollapse
 ## Players (server) and bots (local) that arrived before the city stood, for when it does.
 var _waiting_players: Array[Node3D] = []
 var _waiting_bots: Array[CityBot] = []
@@ -42,7 +44,7 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	var data: Variant = Data.load_json(CONFIG)
-	if not (data is Dictionary and Data.require(CONFIG, data, REQUIRED) and Data.require(CONFIG + " blast", data["blast"], BuildingBlast.REQUIRED)):
+	if not (data is Dictionary and Data.require(CONFIG, data, REQUIRED) and Data.require(CONFIG + " blast", data["blast"], BuildingBlast.REQUIRED) and Data.require(CONFIG + " collapse", data["collapse"], CityCollapse.REQUIRED)):
 		return
 	config = data
 	var lit: Dictionary = config.get("lit_windows", {})
@@ -56,6 +58,8 @@ func _ready() -> void:
 	EventBus.subscribe(&"player.respawned", _on_player_respawned)
 	EventBus.subscribe(&"explosion", _on_explosion)
 	EventBus.subscribe(&"city.building_cut", _on_building_cut)
+	EventBus.subscribe(&"city.building_strains", _on_building_strains)
+	EventBus.subscribe(&"city.building_fell", _on_building_fell)
 	Net.peer_joined.connect(_on_peer_joined)
 
 
@@ -66,6 +70,8 @@ func _exit_tree() -> void:
 	EventBus.unsubscribe(&"player.respawned", _on_player_respawned)
 	EventBus.unsubscribe(&"explosion", _on_explosion)
 	EventBus.unsubscribe(&"city.building_cut", _on_building_cut)
+	EventBus.unsubscribe(&"city.building_strains", _on_building_strains)
+	EventBus.unsubscribe(&"city.building_fell", _on_building_fell)
 	if Net.peer_joined.is_connected(_on_peer_joined):
 		Net.peer_joined.disconnect(_on_peer_joined)
 
@@ -76,6 +82,8 @@ func _on_explosion(p: Dictionary) -> void:
 		return
 	for cut: Dictionary in site.blast_cuts(p["position"], float(p.get("radius", 2.0)), config["blast"], _rng):
 		Net.server_broadcast(&"city.building_cut", cut)
+		if collapse != null:
+			collapse.shaken(cut["house"])
 
 
 ## Everywhere: the server cut a building. A client still loading keeps it for when its city
@@ -85,6 +93,21 @@ func _on_building_cut(p: Dictionary) -> void:
 		_missed.append(p)
 	else:
 		site.cut(p["house"], p["edits"], p["around"])
+
+
+## Everywhere: a house groans before some of it falls.
+func _on_building_strains(p: Dictionary) -> void:
+	if site != null and site.houses.has(p["house"]):
+		site.houses[p["house"]].strain(p["box"])
+
+
+## Everywhere: parts of a house come down.
+func _on_building_fell(p: Dictionary) -> void:
+	if site != null:
+		site.fall(p["house"], p["parts"])
+		return
+	for part: Dictionary in p["parts"]:
+		_missed.append({"house": p["house"], "edits": part["edits"], "around": AABB()})
 
 
 ## Server: who joins later gets every hole made so far.
@@ -182,6 +205,15 @@ static func clearings(where: Transform3D, size: float) -> Array:
 	return out
 
 
+## Server: from now on what blasts leave hanging falls.
+func start_collapsing() -> void:
+	collapse = CityCollapse.new()
+	collapse.name = "Collapse"
+	collapse.config = config["collapse"]
+	collapse.site = site
+	add_child(collapse)
+
+
 ## Everywhere: the city at `where`.
 func place(where: Transform3D) -> void:
 	site = CitySite.new()
@@ -203,6 +235,7 @@ func place(where: Transform3D) -> void:
 		civilians.config = config.get("civilians", {})
 		civilians.site = site
 		add_child(civilians)
+		start_collapsing()
 	for bot in _waiting_bots:
 		if is_instance_valid(bot):
 			bot.site = site

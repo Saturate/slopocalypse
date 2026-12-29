@@ -1,0 +1,182 @@
+extends GdUnitTestSuite
+## What blasts leave hanging in a city house comes down for everyone, after a warning.
+
+const CITY := "res://modules/city/city_module.gd"
+const LONGEST := 1500
+
+var _city: Node
+var _site: CitySite
+var _strained: Array[Dictionary] = []
+var _fell: Array[Dictionary] = []
+
+
+func before_test() -> void:
+	_strained.clear()
+	_fell.clear()
+	_city = auto_free((load(CITY) as GDScript).new())
+	add_child(_city)
+	_site = _new_site()
+	_city.set(&"site", _site)
+	_city.call(&"start_collapsing")
+	EventBus.subscribe(&"city.building_strains", _on_strains)
+	EventBus.subscribe(&"city.building_fell", _on_fell)
+
+
+func after_test() -> void:
+	EventBus.unsubscribe(&"city.building_strains", _on_strains)
+	EventBus.unsubscribe(&"city.building_fell", _on_fell)
+
+
+func _on_strains(p: Dictionary) -> void:
+	_strained.append(p)
+
+
+func _on_fell(p: Dictionary) -> void:
+	_fell.append(p)
+
+
+func _new_site(with_house := true) -> CitySite:
+	var site: CitySite = auto_free(CitySite.new())
+	site.config = (Data.load_json("res://modules/city/data/city.json") as Dictionary)
+	add_child(site)
+	site.set_process(false)
+	if with_house:
+		_put_up_first(site)
+	return site
+
+
+func _put_up_first(site: CitySite) -> void:
+	site.call(&"_put_up", (site.plan["buildings"] as Array)[0])
+
+
+func _collapse() -> CityCollapse:
+	return _city.get(&"collapse")
+
+
+func _until_quiet() -> void:
+	for i in LONGEST:
+		if _collapse().is_quiet():
+			return
+		await get_tree().process_frame
+	fail("the house never came to rest")
+
+
+## Charges along the foot of the street wall.
+func _blow_away_the_foot() -> void:
+	var house := _site.buildings[0]
+	var x := house.bounds().size.x / 2.0
+	var at := -x
+	while at <= x:
+		Net.server_broadcast(&"explosion", {"position": house.global_transform * Vector3(at, 1.0, -float(house.plan()["depth"]) / 2.0), "radius": 3.0})
+		at += 2.0
+
+
+func test_a_front_without_its_foot_groans_and_then_falls() -> void:
+	var house := _site.buildings[0]
+	_blow_away_the_foot()
+	var cut := house.model.voxel_count()
+	while _strained.is_empty() and not _collapse().is_quiet():
+		await get_tree().process_frame
+	assert_int(_strained.size()).is_greater(0)
+	assert_int(_fell.size()).is_equal(0)
+	assert_int(house.model.voxel_count()).is_equal(cut)
+	await _until_quiet()
+	assert_int(_fell.size()).is_greater(0)
+	assert_int(house.model.voxel_count()).is_less(cut)
+
+
+func test_the_same_falls_replayed_give_the_same_house() -> void:
+	_blow_away_the_foot()
+	await _until_quiet()
+	assert_int(_fell.size()).is_greater(0)
+	var late := _new_site()
+	late.cut("b0", _site.houses["b0"].edits())
+	assert_int(late.houses["b0"].model.grid_hash()).is_equal(_site.houses["b0"].model.grid_hash())
+
+
+func test_falls_that_come_before_the_house_or_the_city_stands_are_kept() -> void:
+	var early := _new_site(false)
+	var loading: Node = auto_free((load(CITY) as GDScript).new())
+	var keep_early := func(p: Dictionary) -> void: early.cut(p["house"], p["edits"], p["around"])
+	var fall_early := func(p: Dictionary) -> void: early.fall(p["house"], p["parts"])
+	EventBus.subscribe(&"city.building_cut", keep_early)
+	EventBus.subscribe(&"city.building_fell", fall_early)
+	add_child(loading)
+	_blow_away_the_foot()
+	await _until_quiet()
+	EventBus.unsubscribe(&"city.building_cut", keep_early)
+	EventBus.unsubscribe(&"city.building_fell", fall_early)
+	assert_int(_fell.size()).is_greater(0)
+	var wanted := _site.houses["b0"].model.grid_hash()
+	_put_up_first(early)
+	assert_int(early.houses["b0"].model.grid_hash()).is_equal(wanted)
+	var later := _new_site()
+	for cut: Dictionary in loading.get(&"_missed"):
+		later.cut(cut["house"], cut["edits"], cut["around"], true)
+	assert_int(later.houses["b0"].model.grid_hash()).is_equal(wanted)
+
+
+func test_one_hole_in_a_front_brings_down_no_more_than_crumbs() -> void:
+	var house := _site.buildings[0]
+	var whole := house.model.voxel_count()
+	Net.server_broadcast(&"explosion", {"position": house.global_transform * Vector3(house.bounds().size.x * 0.2, 5.0, -float(house.plan()["depth"]) / 2.0), "radius": 2.0})
+	assert_int(whole - house.model.voxel_count()).is_greater(200)
+	await _until_quiet()
+	for fall in _fell:
+		for part: Dictionary in fall["parts"]:
+			assert_bool(part["crumb"]).override_failure_message("%d kg at %s" % [part["kilos"], part["box"]]).is_true()
+
+
+func test_whoever_is_under_it_is_hurt_once_and_who_is_not_is_not() -> void:
+	var house := _site.buildings[0]
+	var under := _person(house.global_transform * Vector3(-1.5, 0.1, 0.0))
+	var in_the_corner := _person(house.global_transform * Vector3(1.8, 0.1, 1.8))
+	var away := _person(house.global_transform * Vector3(0.0, 0.1, 30.0))
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	# An L: along one side and across the end, nothing in the corner.
+	var footprint := PackedVector2Array()
+	for i in 7:
+		footprint.append(Vector2(-1.8, -1.8 + 0.6 * i))
+		footprint.append(Vector2(-1.8 + 0.6 * i, -1.8))
+	var part := {"box": AABB(Vector3(-2.1, 2.6, -2.1), Vector3(4.2, 0.3, 4.2)), "drop": 2.6, "kilos": 1500.0}
+	var hurt: Array[HealthComponent] = []
+	_collapse().call(&"_crush", "b0", part, footprint, hurt)
+	var left := under.health
+	assert_float(left).is_between(1.0, under.max_health - 1.0)
+	_collapse().call(&"_crush", "b0", part, footprint, hurt)
+	assert_float(under.health).is_equal(left)
+	assert_float(in_the_corner.health).is_equal(in_the_corner.max_health)
+	assert_float(away.health).is_equal(away.max_health)
+
+
+func test_crumbs_drop_without_warning() -> void:
+	var part := {"box": AABB(Vector3(0.0, 3.0, 0.0), Vector3.ONE * 0.15), "drop": 3.0, "kilos": 6.0, "edits": PackedByteArray(), "footprint": PackedVector2Array([Vector2.ZERO])}
+	_collapse().call(&"_answered", "b0", {"falls": [part], "strained": [], "unfinished": false})
+	await _until_quiet()
+	assert_int(_strained.size()).is_equal(0)
+	assert_int(_fell.size()).is_equal(1)
+
+
+func _person(at: Vector3) -> HealthComponent:
+	var body: CharacterBody3D = auto_free(CharacterBody3D.new())
+	body.collision_layer = PhysicsLayers.BODIES
+	var shape := CollisionShape3D.new()
+	shape.shape = CapsuleShape3D.new()
+	shape.position.y = 1.0
+	body.add_child(shape)
+	var health := HealthComponent.new()
+	body.add_child(health)
+	add_child(body)
+	body.global_position = at
+	return health
+
+
+func test_heavier_and_further_hurts_more() -> void:
+	var cfg: Dictionary = _collapse().config
+	var part := func(kilos: float, drop: float) -> Dictionary: return {"box": AABB(Vector3.ZERO, Vector3(2.0, 0.3, 2.0)), "kilos": kilos, "drop": drop}
+	var slab := CityCollapse.damage_of(part.call(2000.0, 2.6), cfg)
+	assert_float(slab).is_greater(100.0)
+	assert_float(CityCollapse.damage_of(part.call(60.0, 2.6), cfg)).is_less(slab / 5.0)
+	assert_float(CityCollapse.damage_of(part.call(2000.0, 0.3), cfg)).is_less(slab / 5.0)
+	assert_float(CityCollapse.damage_of(part.call(2000.0, 0.0), cfg)).is_equal(0.0)

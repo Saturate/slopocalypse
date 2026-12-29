@@ -428,6 +428,8 @@ func _interior(m: VoxelModel, plan: Dictionary, v: float) -> void:
 			m.mark_box(Vector3(bay.x + inner - v, level, -z - v), Vector3(bay.y - inner + v, ceiling + v, z + v), VoxMaterials.index_of("plaster"))
 			m.paint_box(Vector3(bay.x + inner - v, level, -z - v), Vector3(bay.y - inner + v, level + DADO_HEIGHT, z + v), DADO, 0.04, 0)
 			m.paint_box(Vector3(bay.x + inner, level - v, -z), Vector3(bay.y - inner, level, z), STAIR_FLOOR, 0.08, 0)
+			# The landing is cast, from wall to wall: bricks don't bridge a stairwell.
+			m.mark_box(Vector3(bay.x - inner, ceiling, -z), Vector3(bay.y + inner, ceiling + SLAB, z), VoxMaterials.index_of("concrete"))
 			if i < levels.size() - 1:
 				# The stairs come up through the slab above.
 				m.carve_box(Vector3(bay.x + inner, ceiling - v, zf + LANDING), Vector3(bay.y - inner, ceiling + SLAB, zh + HALF_LANDING))
@@ -772,15 +774,23 @@ func _gable_roof(m: VoxelModel, p: Dictionary, plan: Dictionary, wall: Color, ti
 	var d := float(plan["depth"]) / 2.0
 	var eaves: float = plan["eaves"]
 	var slope := rise / (d + EAVES_OVERHANG)
-	# Gables: the attic filled in the wall colour under the slopes.
-	# Gables: the attic filled in the wall colour, each layer kept under the tiles so the
-	# wall never shows through the roof.
+	# Gables, and every wall across the house carried up to hold the tiles, each layer kept
+	# under them so the wall never shows through the roof. The loft between is empty: its
+	# weight would be more than the floors carry.
+	var wall_thick: float = plan["wall"]
+	var across: Array[float] = [-x + wall_thick / 2.0, x - wall_thick / 2.0]
+	for flat: Vector2 in plan["flats"]:
+		for at: float in [flat.x, flat.y]:
+			if absf(at) < x - wall_thick:
+				across.append(at)
+	_loft_floor(m, plan, "lath")
 	var y := eaves
 	while y < eaves + slope * d:
 		var half := d - (y + v - eaves) / slope
 		if half > 0.0:
 			m.set_material(_wall_material(p))
-			m.fill_box(Vector3(-x, y, -half), Vector3(x, y + v, half), wall, 0.08, seed)
+			for at in across:
+				m.fill_box(Vector3(at - wall_thick / 2.0, y, -half), Vector3(at + wall_thick / 2.0, y + v, half), wall, 0.08, seed)
 		y += v
 	var thick := maxf(v * 2.0, 0.25)
 	# Skylights evenly along the roof, so they fall between the chimneys.
@@ -815,10 +825,25 @@ func _gable_roof(m: VoxelModel, p: Dictionary, plan: Dictionary, wall: Color, ti
 		var cx := (bay.x + bay.y) / 2.0
 		# Brick chimneys on brick walls; panel and rendered blocks get red brick ones.
 		var c := wall.darkened(0.1) if int(p["walls"]) < 2 else WALL_COLOURS[1]
+		# Under the roof it is a hollow flue, standing on the stairwell's slab.
+		m.set_material(VoxMaterials.index_of("lath"))
+		m.fill_box(Vector3(cx - CHIMNEY / 2.0, eaves, 0.8), Vector3(cx + CHIMNEY / 2.0, ridge - 1.5, 0.8 + CHIMNEY), c, 0.1, seed)
 		m.set_material(VoxMaterials.index_of("brick"))
 		m.fill_box(Vector3(cx - CHIMNEY / 2.0, ridge - 1.5, 0.8), Vector3(cx + CHIMNEY / 2.0, ridge + 1.1, 0.8 + CHIMNEY), c, 0.1, seed)
 		m.set_material(VoxMaterials.index_of("concrete"))
 		m.fill_box(Vector3(cx - CHIMNEY / 2.0 - v, ridge + 1.1, 0.8 - v), Vector3(cx + CHIMNEY / 2.0 + v, ridge + 1.1 + v, 0.8 + CHIMNEY + v), CONCRETE, 0.0, 0)
+
+
+## The ceiling of the top storey: joists or a cast slab over the flats, always cast over the
+## stairwells.
+func _loft_floor(m: VoxelModel, plan: Dictionary, over_flats: String) -> void:
+	var wall: float = plan["wall"]
+	var eaves: float = plan["eaves"]
+	var z := float(plan["depth"]) / 2.0 - wall
+	for flat: Vector2 in plan["flats"]:
+		m.mark_box(Vector3(flat.x, eaves - SLAB, -z), Vector3(flat.y, eaves, z), VoxMaterials.index_of(over_flats))
+	for bay: Vector2 in plan["bays"]:
+		m.mark_box(Vector3(bay.x - wall / 2.0, eaves - SLAB, -z), Vector3(bay.y + wall / 2.0, eaves, z), VoxMaterials.index_of("concrete"))
 
 
 ## A flat roof in roofing felt behind a parapet with a metal cap, with vents on top.
@@ -827,6 +852,7 @@ func _flat_roof(m: VoxelModel, plan: Dictionary, wall: Color, v: float, seed: in
 	var z := float(plan["depth"]) / 2.0
 	var eaves: float = plan["eaves"]
 	var t: float = plan["wall"]
+	_loft_floor(m, plan, "concrete")
 	m.fill_box(Vector3(-x, eaves, -z), Vector3(x, eaves + PARAPET, z), wall, 0.08, seed)
 	m.carve_box(Vector3(-x + t, eaves, -z + t), Vector3(x - t, eaves + PARAPET + v, z - t))
 	m.fill_box(Vector3(-x + t, eaves - v, -z + t), Vector3(x - t, eaves, z - t), ROOF_COLOURS[2], 0.05, seed)

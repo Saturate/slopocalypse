@@ -206,6 +206,7 @@ func _put_up(b: Dictionary) -> void:
 func _stands(id: String, house: CityBuilding) -> void:
 	houses[id] = house
 	house.pieces = _pieces
+	house.collapse = config["collapse"]
 	if _early_cuts.has(id):
 		house.apply_edits(_early_cuts[id], house.bounds(), true)
 		_early_cuts.erase(id)
@@ -223,6 +224,15 @@ func cut(id: String, bytes: PackedByteArray, around := AABB(), long_ago := false
 	var known := around.has_volume()
 	if not house.apply_edits(bytes, around if known else house.bounds(), long_ago or not known):
 		Log.warn(&"city", "house %s: unreadable cuts from the server" % id)
+
+
+## `parts` of house `id` come down, or are gone already when it doesn't stand yet or `long_ago`.
+func fall(id: String, parts: Array, long_ago := false) -> void:
+	if not houses.has(id):
+		for part: Dictionary in parts:
+			cut(id, part["edits"])
+	elif not houses[id].fall(parts, long_ago):
+		Log.warn(&"city", "house %s: unreadable fall from the server" % id)
 
 
 ## The cuts a blast of `radius` at `at` (world) makes: {house, edits, around} per house it

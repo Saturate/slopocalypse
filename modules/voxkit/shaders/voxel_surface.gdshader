@@ -8,6 +8,7 @@ uniform float detail : hint_range(0.0, 1.0) = 1.0;
 uniform int brick = -1;
 uniform int concrete = -1;
 uniform int plaster = -1;
+uniform int lath = -1;
 uniform int roof_tile = -1;
 uniform int wood = -1;
 
@@ -54,7 +55,7 @@ vec3 surface(vec2 p, int m, bool level) {
 		float pit = smoothstep(0.86, 0.95, noise(p * 34.0));
 		return vec3(-pit * 0.003 + fine * 0.0005, 0.9 + 0.16 * broad + 0.06 * (fine - 0.5) - 0.22 * pit, 0.88);
 	}
-	if (m == plaster) {
+	if (m == plaster || m == lath) {
 		float trowel = noise(p * vec2(7.0, 11.0));
 		float fine = noise(p * 130.0);
 		return vec3(trowel * 0.002 + fine * 0.0006, 0.95 + 0.08 * noise(p * 0.9) + 0.03 * (fine - 0.5), 0.93);

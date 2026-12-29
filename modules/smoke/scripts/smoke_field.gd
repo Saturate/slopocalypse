@@ -17,10 +17,12 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	add_to_group(&"sight_blockers")
 	EventBus.subscribe(&"explosion", _on_explosion)
+	EventBus.subscribe(&"smoke.wanted", _on_explosion)
 
 
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"explosion", _on_explosion)
+	EventBus.unsubscribe(&"smoke.wanted", _on_explosion)
 
 
 func _process(delta: float) -> void:
@@ -41,6 +43,7 @@ func advance(delta: float) -> void:
 		_end(v)
 
 
+## A blast, or another module asking for a plume (`smoke.wanted`: {position, kind}).
 func _on_explosion(p: Dictionary) -> void:
 	if not multiplayer.is_server():
 		return
