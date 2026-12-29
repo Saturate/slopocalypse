@@ -464,11 +464,14 @@ func _process_tick(delta: float) -> void:
 			_show_loading("")
 
 
-## The screen stays up until what is near the spawn is drawn, so nobody sees it pop in.
+## The screen stays up until what is near the player is drawn, so nobody sees it pop in. Near
+## where they are, not the spawn: someone coming back stands where they left.
 func _poll_drawing(delta: float) -> void:
 	_waited += delta
 	var reach := float((_data["loading"] as Dictionary)["distance"])
-	var share := (_voxels.drawn_share(_drawn_round, reach) + _scenery.drawn_share(_drawn_round, reach)) / 2.0
+	var own: Variant = VoxelWorld.own_spot_on_client(self)
+	var at: Vector3 = own if own is Vector3 else _drawn_round
+	var share := (_voxels.drawn_share(at, reach) + _scenery.drawn_share(at, reach)) / 2.0
 	if share < 1.0 and _waited < READY_TIMEOUT_SECONDS:
 		_show_loading("ground", maxf(share, _told_progress))
 		return

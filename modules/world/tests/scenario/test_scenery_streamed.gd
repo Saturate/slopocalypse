@@ -56,3 +56,21 @@ func test_a_chunk_stands_until_its_new_plan_is_ready() -> void:
 	var now := _scenery(false)
 	now.set_clearings([{"at": s.home, "radius": 80.0}])
 	assert_dict(_trees(s)).is_equal(_trees(now))
+
+
+func test_a_tree_felled_while_its_chunk_is_outdated_comes_down_with_the_new_plan() -> void:
+	var s := _scenery(true)
+	await _stream(s)
+	s.set_clearings([{"at": s.home, "radius": 60.0}])
+	var now := _scenery(false)
+	now.set_clearings([{"at": s.home, "radius": 60.0}])
+	var id := Vector2i(-1, 0)
+	for i: int in now.loaded_chunks():
+		if s.is_outdated(i) and not now.tree_record(Vector2i(i, 0)).is_empty():
+			id = Vector2i(i, 0)
+	assert_int(id.x).is_greater_equal(0)
+	s.fell_tree(id, Vector3.RIGHT, 1.0)
+	await _stream(s)
+	assert_vector(s.tree_record(id)["at"]).is_equal(now.tree_record(id)["at"])
+	assert_bool((s.tree_record(id)["trunk"] as CollisionShape3D).get_meta(&"stump", false)).is_true()
+	assert_bool((s.tree_record(Vector2i(id.x, 1))["trunk"] as CollisionShape3D).has_meta(&"stump") if not s.tree_record(Vector2i(id.x, 1)).is_empty() else false).is_false()

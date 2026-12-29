@@ -117,11 +117,26 @@ func server_blast(id: Vector2i, center: Vector3, radius: float) -> Dictionary:
 func bite(id: Vector2i, point: Vector3, from: Vector3) -> void:
 	if not visual or _felled.has(id):
 		return
+	VoxelDebris.burst(scatter, point, (from - point).normalized(), BARK, &"tree")
+	if scatter.is_outdated(id.x):
+		return
 	var local := _local(id, point)
 	var bites: Array = _bites.get(id, [])
 	bites.append(Vector4(local.x, local.y, local.z, BITE / _scale(id)))
 	_bites[id] = bites
-	VoxelDebris.burst(scatter, point, (from - point).normalized(), BARK, &"tree")
+
+
+## Drops the bites in chunk `chunk`'s trees, whose ids are about to mean other trees.
+func forget_bites(chunk: int) -> void:
+	for id: Vector2i in _bites.keys():
+		if id.x == chunk:
+			_bites.erase(id)
+
+
+## Drops the rebuild steps waiting for chunk `chunk`, which is going: they would carry on
+## against the trees of the one that takes its place, which queues its own.
+func drop_jobs(chunk: int) -> void:
+	_jobs = _jobs.filter(func(job: Dictionary) -> bool: return (job["id"] as Vector2i).x != chunk)
 
 
 ## Every machine: tree `id` is cut at `cut` (metres above its foot) and the top falls
@@ -134,7 +149,8 @@ func fell(id: Vector2i, direction: Vector3, cut: float, blast: Vector4 = Vector4
 	var since := Time.get_ticks_msec() - int(seconds_ago * 1000.0)
 	_felled[id] = {"direction": flat.normalized() if flat.length() > 0.01 else Vector3.FORWARD, "cut": cut, "blast": blast, "since": since}
 	_hits.erase(id)
-	if scatter.tree_record(id).is_empty():
+	# Its chunk takes it down when it is built.
+	if scatter.tree_record(id).is_empty() or scatter.is_outdated(id.x):
 		return
 	apply(id, seconds_ago <= 0.0)
 	if visual:

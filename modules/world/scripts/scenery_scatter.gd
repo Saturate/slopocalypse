@@ -13,7 +13,8 @@ extends Node3D
 @export_file("*.json") var config_path: String = "res://modules/world/data/world.json"
 
 ## Plans worked out at once: with every chunk's started together they took all the cores, and
-## the frame waited on them (a tuft's mesh took half a second, #522).
+## the frame waited on them (a tuft's mesh took half a second, #522). Without a screen there is
+## no grass to plan and no cap.
 const MAX_PLANS := 6
 const REQUIRED := {"seed": TYPE_FLOAT, "trees_per_hectare": TYPE_FLOAT, "rocks_per_hectare": TYPE_FLOAT, "grass_per_m2": TYPE_FLOAT, "clear_radius": TYPE_FLOAT, "max_steepness": TYPE_FLOAT, "grass_max_steepness": TYPE_FLOAT, "road_clearance": TYPE_FLOAT, "load_distance": TYPE_FLOAT, "collision_distance": TYPE_FLOAT, "grass_distance": TYPE_FLOAT, "tree_detail_distance": TYPE_FLOAT, "variants": TYPE_FLOAT, "tree_hits": TYPE_FLOAT, "tree_blast_reach": TYPE_FLOAT, "tree_fall_seconds": TYPE_FLOAT, "tree_collapse": TYPE_FLOAT, "tree_wither_seconds": TYPE_FLOAT, "build_budget_ms": TYPE_FLOAT, "site_clearance": TYPE_DICTIONARY, "power_clearance": TYPE_DICTIONARY, "camp_clearance": TYPE_FLOAT}
 
@@ -165,15 +166,27 @@ func drawn_share(point: Vector3, radius: float) -> float:
 		return 0.0
 	var have := 0
 	var all := 0
-	for i in _cols() * _rows():
-		if _nearest(i, [point]) <= radius:
-			all += 1
-			have += 1 if _chunks.has(i) and not _building.has(i) and not _outdated.has(i) else 0
+	var from := (Vector2(point.x - radius, point.z - radius) - _heights.extent().position) / CHUNK
+	var to := (Vector2(point.x + radius, point.z + radius) - _heights.extent().position) / CHUNK
+	for row in range(maxi(floori(from.y), 0), mini(floori(to.y), _rows() - 1) + 1):
+		for col in range(maxi(floori(from.x), 0), mini(floori(to.x), _cols() - 1) + 1):
+			var i := row * _cols() + col
+			if _nearest(i, [point]) <= radius:
+				all += 1
+				have += 1 if _chunks.has(i) and not _building.has(i) and not _outdated.has(i) else 0
 	return float(have) / maxi(all, 1)
+
+
+## Whether chunk `i` still shows its old plan. The server has the new one already, so what it
+## says about a tree by its id is about a tree that is not here yet.
+func is_outdated(i: int) -> bool:
+	return _outdated.has(i)
 
 
 ## Makes chunk `i` again from the clearings and yards as they are now.
 func _redo_chunk(i: int) -> void:
+	# A tree's id is its place in the plan, so with a new plan it can be another tree.
+	_damage.forget_bites(i)
 	if streamed:
 		_outdated[i] = true
 		return
@@ -243,7 +256,7 @@ func update_around(points: Array[Vector3], budget: float, threaded := false) -> 
 			built += 1
 			continue
 		if not _pending.has(i):
-			if _pending.size() < MAX_PLANS:
+			if not _visual or _pending.size() < MAX_PLANS:
 				_start_plan(i)
 			continue
 		if (stepped and Time.get_ticks_usec() >= deadline) or not WorkerThreadPool.is_task_completed(int(_pending[i]["task"])):
@@ -416,6 +429,7 @@ func _free_chunk(i: int) -> void:
 	_chunks.erase(i)
 	_building.erase(i)
 	_outdated.erase(i)
+	_damage.drop_jobs(i)
 	_trees.erase(i)
 	_tree_meshes.erase(i)
 	for p in ROADS_PER_CHUNK:

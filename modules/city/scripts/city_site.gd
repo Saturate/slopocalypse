@@ -113,11 +113,16 @@ func _process(_delta: float) -> void:
 	Prof.stop(&"city/site", t)
 
 
-## Everything at once (tests and tools).
-func build_all() -> void:
+## All of the ground now, for who shows the city straight away (the menu's backdrop).
+func lay_ground() -> void:
 	for step in _ground_steps:
 		step.call()
 	_ground_steps.clear()
+
+
+## Everything at once (tests and tools).
+func build_all() -> void:
+	lay_ground()
 	while not _queue.is_empty():
 		_put_up(_queue.pop_front())
 	for b in blocks_placed:
