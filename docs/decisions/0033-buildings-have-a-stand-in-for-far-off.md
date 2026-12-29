@@ -1,0 +1,26 @@
+# 0033. Buildings have a stand-in for far off, and another for their shadow
+
+Status: accepted
+Date: 2026-12-29
+Issue or PR: #365
+
+## Context
+
+A building is drawn from its voxels, rooms, stairs and furniture included, and the speckle in its walls keeps neighbouring faces from merging. The city came to 20 million triangles, drawn again for each shadow pass, and took most of the graphics card's time from anywhere it was in view.
+
+## Decision
+
+`VoxelChunkedMesh` has the mesher threads make two more meshes of a model that is not `editable`, once it is drawn:
+
+- Past `sections.far_distance` (voxkit.json) only the faces open to the air outside are drawn, with neighbours of about one colour merged into one face. Its glass is opaque, and set back a little so a lit window shows in front of it.
+- Nearer than that its shadow comes from a mesh of exactly the same walls without their colours, so sunlight still falls through the windows into the rooms.
+
+The stand-in's walls decide for the whole building when to change (`visibility_parent`). Sections measuring their own distance would change one by one and leave holes.
+
+Streets do the same with less: past `street_detail_distance` (city.json) only the surface from above, in lengths of about 10 m.
+
+## Consequences
+
+- Buildings that get shot at (`editable`) are drawn whole at any distance: a stand-in would have to be made again for every hole.
+- A model takes a little longer to load fully, and its stand-in stays in graphics memory beside it. The city's come to 0.8 million triangles.
+- A generator needs nothing extra for this; anything drawn through `VoxelChunkedMesh` gets it.

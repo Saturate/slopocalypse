@@ -608,6 +608,14 @@ impl VoxelModel {
         arrays_of(&mesh)
     }
 
+    /// `mesh_tops_bent` left straight.
+    #[func]
+    fn mesh_tops(&self, across: i64, along: i64) -> VarArray {
+        self.grid.as_ref().map_or_else(VarArray::new, |g| {
+            arrays_of(&g.mesh_tops(across.max(1) as usize, along.max(1) as usize))
+        })
+    }
+
     #[func]
     fn mesh_arrays(&mut self) -> VarArray {
         let Some(grid) = self.grid.as_mut() else {
@@ -629,6 +637,30 @@ impl VoxelModel {
         let levels = shading();
         grid.corners = levels.is_some();
         meshers::start(move || buffers_of(&grid.mesh(), levels))
+    }
+
+    /// Starts on the model as drawn from far off, on the mesher threads: job ids (as from
+    /// `mesh_start`) for its outside walls, for the glass in them, and for a mesh with only
+    /// its shadow to draw (see `mesh_far` and `mesh_shadow` in voxkit_core). Works on a copy,
+    /// so the model may be edited meanwhile. Empty when there is no model.
+    #[func]
+    fn mesh_far_start(&self) -> PackedInt64Array {
+        let Some(grid) = self.grid.as_ref() else {
+            return PackedInt64Array::new();
+        };
+        let levels = shading();
+        let grid = std::sync::Arc::new(grid.clone());
+        let shadow = std::sync::Arc::clone(&grid);
+        let (send, receive) = std::sync::mpsc::channel();
+        let walls = meshers::start(move || {
+            let (walls, glass) = grid.mesh_far(levels);
+            // The other job may have been dropped; then nobody wants the glass.
+            let _ = send.send(buffers_of(&glass, None));
+            buffers_of(&walls, None)
+        });
+        let glass = meshers::start(move || receive.recv().unwrap_or_default());
+        let shadow = meshers::start(move || buffers_of(&shadow.mesh_shadow(), None));
+        PackedInt64Array::from([walls, glass, shadow])
     }
 
     /// Whether job `id` is done (true for an unknown id, so nobody waits on it).

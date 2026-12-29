@@ -1,0 +1,70 @@
+extends GdUnitTestSuite
+## What a building looks like from far off (`VoxelChunkedMesh.show_far`).
+
+
+func _house() -> VoxelModel:
+	var model := VoxelModel.new()
+	model.setup(Vector3(12, 3, 3), 0.1)
+	model.fill_box(Vector3(-6, 0, -1.5), Vector3(6, 3, 1.5), Color(0.7, 0.3, 0.2), 0.1, 1)
+	model.carve_box(Vector3(-5.7, 0.3, -1.2), Vector3(5.7, 2.7, 1.2))
+	var glass := VoxMaterials.index_of("window_glass")
+	model.set_material(glass)
+	model.fill_box(Vector3(-0.5, 1, -1.6), Vector3(0.5, 2, -1.1), Color(0.5, 0.6, 0.7), 0.0, 1)
+	model.set_clear_materials(PackedInt32Array([glass]))
+	return model
+
+
+func _drawn(model: VoxelModel) -> VoxelChunkedMesh:
+	var mesh: VoxelChunkedMesh = auto_free(VoxelChunkedMesh.new())
+	mesh.layered = true
+	mesh.model = model
+	add_child(mesh)
+	mesh.refresh()
+	return mesh
+
+
+func _stand_in(mesh: VoxelChunkedMesh) -> void:
+	var arrays: Array[Array] = []
+	for job in mesh.model.mesh_far_start():
+		while not VoxelModel.mesh_ready(job):
+			await get_tree().process_frame
+		arrays.append(VoxelModel.mesh_take(job))
+	mesh.show_far(arrays[0], arrays[1], arrays[2])
+
+
+func test_every_section_changes_over_with_the_whole_house() -> void:
+	var mesh := _drawn(_house())
+	await _stand_in(mesh)
+	var far := mesh.get_node("Far") as MeshInstance3D
+	assert_float(far.visibility_range_begin).is_equal(VoxelChunkedMesh.far_distance())
+	var near := mesh.find_children("Section*", "", true, false) + mesh.find_children("Glass*", "", true, false)
+	assert_int(near.size()).is_greater(2)
+	for part: MeshInstance3D in near:
+		assert_object(part.get_node(part.visibility_parent)).is_same(far)
+		assert_int(part.cast_shadow).is_equal(GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+
+
+func test_the_house_drawn_again_keeps_one_stand_in() -> void:
+	var mesh := _drawn(_house())
+	await _stand_in(mesh)
+	await _stand_in(mesh)
+	await get_tree().process_frame
+	# Walls, panes and shadow.
+	assert_int(mesh.get_child_count() - mesh.part_count()).is_equal(3)
+
+
+func test_a_house_freed_while_its_stand_in_is_meshed_leaves_no_job() -> void:
+	var mesh := _drawn(_house())
+	mesh._far_jobs = mesh.model.mesh_far_start()
+	var jobs := mesh._far_jobs.duplicate()
+	remove_child(mesh)
+	for job in jobs:
+		assert_array(VoxelModel.mesh_take(job)).is_empty()
+
+
+func test_a_new_model_drops_the_old_ones_stand_in() -> void:
+	var mesh := _drawn(_house())
+	await _stand_in(mesh)
+	mesh.model = _house()
+	await get_tree().process_frame
+	assert_int(mesh.get_child_count()).is_equal(0)

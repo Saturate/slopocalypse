@@ -1,6 +1,7 @@
 {
   "sections": {
-    "editable_chunks": 1
+    "editable_chunks": 1,
+    "far_distance": 90
   },
   "corner_shading": {
     "on": true,
