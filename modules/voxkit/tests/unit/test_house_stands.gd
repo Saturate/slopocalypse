@@ -6,6 +6,15 @@ const STRENGTH := 100
 const WARN := 80
 
 
+## Cuts `falls` out of `model`: how many kilos that was.
+func _take_out(model: VoxelModel, falls: Array) -> float:
+	var kilos := 0.0
+	for piece: Dictionary in falls:
+		kilos += float(piece["kilos"])
+		assert_bool(model.apply_edits(piece["edits"])).is_true()
+	return kilos
+
+
 func _what_falls(model: VoxelModel) -> Dictionary:
 	assert_bool(model.support_start(STRENGTH, WARN)).is_true()
 	while not model.support_ready():
@@ -93,9 +102,10 @@ func test_a_front_with_its_foot_blown_away_comes_down() -> void:
 	var cut := before - model.voxel_count()
 	var falls: Array = _what_falls(model)["falls"]
 	assert_int(falls.size()).is_greater(0)
-	for piece: Dictionary in falls:
-		assert_bool(model.apply_edits(piece["edits"])).is_true()
+	var fell := _take_out(model, falls)
 	# More than the hole itself comes down, and the house behind it stays.
 	assert_int(before - model.voxel_count()).is_greater(cut * 2)
 	assert_int(model.voxel_count()).is_greater(before / 2)
+	# The torn edge drops a few crumbs, and then it is over.
+	assert_float(_take_out(model, _what_falls(model)["falls"])).is_less(fell * 0.01)
 	assert_int((_what_falls(model)["falls"] as Array).size()).is_equal(0)

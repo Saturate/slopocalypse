@@ -1,16 +1,80 @@
 //! What falls (`support`), as edits every machine can apply: the server works a fall out, the
 //! rest only replay it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::edits::Edit;
-use crate::support::{MAX_CELL, Piece};
+use crate::edits::{Edit, dice, lumps};
+use crate::support::{Block, MAX_CELL, Piece};
 use crate::{EMPTY, Grid};
 
 const SIDE: u32 = MAX_CELL as u32;
+/// How many voxels a break reaches into what stays, at most.
+const TORN: u64 = 3;
+const TORN_SEED: u8 = 41;
+/// The noise (0 to 255) under which a break reaches in no voxels, and how much more for each.
+const SHALLOW: i64 = 90;
+const STEP: i64 = 30;
+/// Pieces smaller than this, in voxels, come off clean: crumbs would nibble on for ever.
+const TEARS_FROM: usize = 400;
 
 fn cell16(p: [u32; 3]) -> [i16; 3] {
     p.map(|v| i16::try_from(v).unwrap_or(i16::MAX))
+}
+
+/// Lets each of `pieces` tear some of what it breaks off from along, so walls and floors end
+/// raggedly and not where the sums were cut into cells. `tears` says which materials break like
+/// that. What a piece weighs and where its middle is stay as they were.
+pub fn tear(grid: &Grid, pieces: &mut [Piece], tears: impl Fn(u8) -> bool) {
+    let index = |p: [i64; 3]| grid.index(p[0] as usize, p[1] as usize, p[2] as usize);
+    let mut gone = vec![false; grid.cells.len()];
+    for p in pieces.iter().flat_map(Piece::cells) {
+        gone[index(p.map(i64::from))] = true;
+    }
+    for piece in pieces.iter_mut().filter(|p| p.voxels >= TEARS_FROM) {
+        let mut edge: Vec<[i64; 3]> = piece.cells().map(|p| p.map(i64::from)).collect();
+        let mut more: BTreeMap<[u32; 3], u64> = BTreeMap::new();
+        for depth in 1..=TORN {
+            let mut next = Vec::new();
+            for p in edge {
+                for (axis, way) in [(0, -1), (0, 1), (1, -1), (1, 1), (2, -1), (2, 1)] {
+                    let mut q = p;
+                    q[axis] += way;
+                    if grid.get(q[0], q[1], q[2]) == EMPTY || gone[index(q)] {
+                        continue;
+                    }
+                    let [x, y, z] = q.map(|v| v as usize);
+                    if reach(q) < depth || !tears(grid.material(x, y, z)) {
+                        continue;
+                    }
+                    gone[index(q)] = true;
+                    next.push(q);
+                    let q = q.map(|v| v as u32);
+                    let [i, j, k] = q.map(|v| v % SIDE);
+                    *more.entry(q.map(|v| v / SIDE * SIDE)).or_default() |=
+                        1 << ((j * SIDE + k) * SIDE + i);
+                    for (a, v) in q.into_iter().enumerate() {
+                        piece.lo[a] = piece.lo[a].min(v);
+                        piece.hi[a] = piece.hi[a].max(v + 1);
+                    }
+                    piece.voxels += 1;
+                }
+            }
+            edge = next;
+        }
+        for b in &mut piece.blocks {
+            b.mask |= more.remove(&b.at).unwrap_or(0);
+        }
+        piece
+            .blocks
+            .extend(more.into_iter().map(|(at, mask)| Block { at, mask }));
+    }
+}
+
+/// How far into what stays a break may come at `p`: the same all over a lump, nearly.
+fn reach(p: [i64; 3]) -> u64 {
+    let deep = (lumps(p.map(|v| v as usize), TORN_SEED) - SHALLOW).max(0) / STEP;
+    let rough = dice(p, TORN_SEED) & 1;
+    (deep + rough) as u64
 }
 
 /// Edits that take `piece` out of `grid` and nothing else. Coarse cells it holds everything of
@@ -219,6 +283,41 @@ mod tests {
         for p in gone {
             assert_eq!(g.get(p[0].into(), p[1].into(), p[2].into()), EMPTY);
         }
+    }
+
+    #[test]
+    fn a_break_is_ragged_the_same_for_everyone_and_leaves_what_does_not_tear() {
+        let mut g = wall();
+        g.fill_box([-2.7, 0.0, -0.5], [2.7, 0.5, 0.5], Op::Carve);
+        let clean = Structure::build(&g, &rules()).solve(100, 80).falls;
+        let torn = |tears: fn(u8) -> bool| {
+            let mut out = clean.clone();
+            tear(&g, &mut out, tears);
+            out
+        };
+        let cells = |ps: &[Piece]| ps.iter().flat_map(Piece::cells).collect::<BTreeSet<_>>();
+        let (before, after) = (cells(&clean), cells(&torn(|_| true)));
+        assert!(after.is_superset(&before) && after.len() > before.len());
+        assert_eq!(after, cells(&torn(|_| true)));
+        assert_eq!(cells(&torn(|_| false)), before);
+        for p in after.difference(&before) {
+            assert_ne!(g.get(p[0].into(), p[1].into(), p[2].into()), EMPTY);
+            let near = |a: usize, b: &[u32; 3]| p[a].abs_diff(b[a]) as u64;
+            assert!(
+                before
+                    .iter()
+                    .any(|b| near(0, b) + near(1, b) + near(2, b) <= TORN)
+            );
+        }
+        let depths: BTreeSet<u32> = (0..30)
+            .filter_map(|y| after.iter().filter(|p| p[1] == y).map(|p| p[0]).max())
+            .collect();
+        assert!(depths.len() > 1, "a straight edge: {depths:?}");
+        let mut left = g.clone();
+        for piece in &torn(|_| true) {
+            left.apply_edits(&cut(&g, piece));
+        }
+        assert_eq!(left.filled(), g.filled() - after.len());
     }
 
     fn slab(y: u32) -> Piece {

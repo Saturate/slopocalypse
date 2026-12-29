@@ -36,8 +36,8 @@ static var _config := {}
 ## each section then has a second, see-through mesh for them.
 var layered := false
 
-## The look of see-through voxels (glass): their own colour, mostly transparent, a little shine.
-static var _glass: StandardMaterial3D
+## The look of see-through voxels (glass): their own colour, mostly clear, with the sky in it.
+static var _glass: ShaderMaterial
 static var _surfaces: ShaderMaterial
 
 ## The stand-in's looks: walls, and glass as a pane against a dark room.
@@ -320,7 +320,14 @@ static func far_wall_material() -> StandardMaterial3D:
 ## front of it and leave no depth to keep it off them.
 static func far_glass_material() -> StandardMaterial3D:
 	if _far_glass == null:
-		_far_glass = glass_material().duplicate()
+		_far_glass = StandardMaterial3D.new()
+		_far_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_far_glass.vertex_color_use_as_albedo = true
+		_far_glass.vertex_color_is_srgb = true
+		_far_glass.metallic = 0.1
+		_far_glass.roughness = 0.08
+		_far_glass.metallic_specular = 0.8
+		_far_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_far_glass.albedo_color = Color(FAR_GLASS, FAR_GLASS, FAR_GLASS)
 		_far_glass.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
 		_far_glass.render_priority = Material.RENDER_PRIORITY_MIN
@@ -406,17 +413,10 @@ static func surface_material() -> ShaderMaterial:
 
 
 ## The see-through look: the voxels' own colour at about a third, with some shine, both sides.
-static func glass_material() -> StandardMaterial3D:
+static func glass_material() -> ShaderMaterial:
 	if _glass == null:
-		_glass = StandardMaterial3D.new()
-		_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_glass.vertex_color_use_as_albedo = true
-		_glass.vertex_color_is_srgb = true
-		_glass.albedo_color = Color(1.0, 1.0, 1.0, 0.32)
-		_glass.metallic = 0.1
-		_glass.roughness = 0.08
-		_glass.metallic_specular = 0.8
-		_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_glass = ShaderMaterial.new()
+		_glass.shader = load("res://modules/voxkit/shaders/glass.gdshader")
 	return _glass
 
 
