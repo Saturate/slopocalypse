@@ -1,3 +1,4 @@
+import { StringDecoder } from "node:string_decoder";
 import { spawn, spawnSync } from "node:child_process";
 import { platform } from "node:process";
 
@@ -67,19 +68,39 @@ export function run(cmd: string, args: readonly string[], opts: RunOptions): Pro
 		let timedOut = false;
 		let settled = false;
 		let exitCode: number | null = null;
-		const take = (d: Buffer): void => {
-			const text = d.toString();
+		const take = (text: string): void => {
+			if (text === "") return;
 			output += text;
 			opts.onOutput?.(text);
 		};
-		child.stdout.on("data", take);
-		child.stderr.on("data", take);
+		// The two streams are joined only at whole lines: an error arriving while the other stream
+		// was mid-line used to land behind it, where the log scan (line starts) never saw it (#555).
+		const streams = [child.stdout, child.stderr].map((stream) => {
+			const decoder = new StringDecoder("utf8");
+			const held = { decoder, text: "" };
+			stream.on("data", (d: Buffer) => {
+				held.text += decoder.write(d);
+				const end = held.text.lastIndexOf("\n") + 1;
+				take(held.text.slice(0, end));
+				held.text = held.text.slice(end);
+			});
+			return held;
+		});
+		const takeUnfinished = (): void => {
+			for (const held of streams) {
+				const rest = held.text + held.decoder.end();
+				held.text = "";
+				if (rest !== "" && output !== "" && !output.endsWith("\n")) take("\n");
+				take(rest);
+			}
+		};
 		const finish = (code: number | null): void => {
 			if (settled) return;
 			settled = true;
 			clearTimeout(timer);
 			clearTimeout(drain);
 			if (pid !== undefined) live.delete(pid);
+			takeUnfinished();
 			resolve({ code: code ?? -1, output, timedOut });
 		};
 		// A process outside the group (or a Windows orphan) can keep the pipes open after a kill;

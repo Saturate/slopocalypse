@@ -55,3 +55,25 @@ test("output is seen as it comes", async () => {
 	await run(process.execPath, ["-e", "console.log('one'); console.log('two')"], { cwd: ".", timeoutMs: 10_000, onOutput: (t) => seen.push(t) });
 	assert.match(seen.join(""), /one\ntwo/);
 });
+
+test("an error printed while the other stream is mid-line still starts a line of its own", async () => {
+	const script = `
+		process.stdout.write("half a line");
+		setTimeout(() => process.stderr.write("ERROR: boom\\n"), 150);
+		setTimeout(() => process.stdout.write(" and the rest\\nlast, unfinished"), 300);
+	`;
+	const seen: string[] = [];
+	const r = await run(process.execPath, ["-e", script], { cwd: ".", timeoutMs: 10_000, onOutput: (t) => seen.push(t) });
+	assert.deepEqual(r.output.split("\n"), ["ERROR: boom", "half a line and the rest", "last, unfinished"]);
+	assert.equal(seen.join(""), r.output);
+});
+
+test("a letter split between two chunks comes out whole", async () => {
+	const script = `
+		const b = Buffer.from("blå\\n");
+		process.stdout.write(b.subarray(0, 3));
+		setTimeout(() => process.stdout.write(b.subarray(3)), 150);
+	`;
+	const r = await run(process.execPath, ["-e", script], { cwd: ".", timeoutMs: 10_000 });
+	assert.equal(r.output, "blå\n");
+});
