@@ -60,7 +60,7 @@
     "crush_weight": 300.0,
     "crush_drop": 2.5,
     "dust_weight": 6000.0,
-    "most_dust": 4.0,
+    "most_dust": 6.0,
     "crumb_weight": 250.0,
     "rubble_weight": 1500.0,
     "rubble_reach": 4.0,

@@ -38,7 +38,7 @@ Office towers (`VoxOffice`) stand on `reinforced_concrete`: columns that bear tw
 - On an Apple M5 Pro, busy with other work, for 460,000 voxels: the first build and solve take 4 to 8 ms. Updating and solving after one hole takes 0.8 to 2.6 ms in the middle case; the worst of 200 was 11.3 ms, in plastered brick. Sixty holes along one front are worse, up to 20 ms for a hole, and a whole side gone takes up to 18 ms. A loft of solid brick took 40 ms. `support_times` prints these.
 - There is no tipping: a tower on a thin foot at its edge stands while the foot isn't crushed. What falls can tip as a body.
 - A cut that thins a wall inside one coarse cell, without going through, isn't noticed.
-- Tears follow the coarse cells, so edges are straight in steps of 0.6 m until something roughens them.
+- The sums are cut into coarse cells, so where a part comes off is straight in steps of 0.6 m. `falls::tear` hides it: each part of 400 voxels or more takes up to three voxels of what it broke off from along, in lumps, on the server before the cut is sent. Steel and rafters stay whole. What that leaves loose drops as crumbs in the next sum, and crumbs tear nothing, so it ends.
 - Buildings must be made so that they stand. City houses have cast landings, ceilings of lath, hollow lofts with the walls carried up from below, and chimneys on the stairwell's slab rafters under the tiles and steel beams over a gateway for that reason; `test_house_stands` and `test_city_stands` check every kind and the whole city. Furniture built into a model (only in the asset library) still drops its wall cupboards.
 
 ## In the game

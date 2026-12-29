@@ -5,7 +5,7 @@ extends Node
 const CONFIG := "res://modules/smoke/data/smoke.json"
 const REQUIRED := {
 	"wind": TYPE_ARRAY, "rise_speed": TYPE_FLOAT, "max_volumes": TYPE_FLOAT, "sight_block": TYPE_FLOAT,
-	"colour": TYPE_ARRAY, "soot": TYPE_ARRAY, "soot_seconds": TYPE_FLOAT, "cubes": TYPE_FLOAT, "thermal_share": TYPE_FLOAT,
+	"colour": TYPE_ARRAY, "soot": TYPE_ARRAY, "soot_seconds": TYPE_FLOAT, "puffs": TYPE_FLOAT, "thermal_share": TYPE_FLOAT,
 	"sources": TYPE_DICTIONARY,
 }
 

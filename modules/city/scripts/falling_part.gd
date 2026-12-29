@@ -117,6 +117,13 @@ func _process(delta: float) -> void:
 		queue_free()
 
 
+## Window frames, curtains and pipes on it come down with it.
+func take(details: ApartmentDetails) -> void:
+	var along := details.go_with(model, _rest)
+	if along != null:
+		add_child(along)
+
+
 ## Pieces of the slice `up` metres from the chunk's foot, thrown out where it lands.
 func _break_slice(up: float) -> void:
 	var house := (get_parent() as Node3D).global_transform

@@ -594,7 +594,7 @@ fn distance2(p: [usize; 3], centre: [i16; 3]) -> i64 {
 
 /// Smooth noise over the cells, 0 to 255, in lumps `LUMP` cells wide, in whole numbers so
 /// every machine gets the same.
-fn lumps(p: [usize; 3], seed: u8) -> i64 {
+pub(crate) fn lumps(p: [usize; 3], seed: u8) -> i64 {
     let p = p.map(|v| v as i64);
     let (base, part) = (p.map(|v| v / LUMP), p.map(|v| v % LUMP));
     let mut sum = 0;
@@ -615,7 +615,7 @@ fn lumps(p: [usize; 3], seed: u8) -> i64 {
 }
 
 /// 0 to 255 for a place, the same everywhere.
-fn dice(p: [i64; 3], seed: u8) -> i64 {
+pub(crate) fn dice(p: [i64; 3], seed: u8) -> i64 {
     let mut h = u32::from(seed).wrapping_mul(0x9E37_79B1) ^ 0x811C_9DC5;
     for v in p {
         h = (h ^ v as u32).wrapping_mul(0x85EB_CA6B);
