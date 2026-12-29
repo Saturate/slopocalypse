@@ -65,7 +65,8 @@ func _on_hour(p: Dictionary) -> void:
 
 func _on_player_spawned(p: Dictionary) -> void:
 	var player := p.get("player") as PlayerController
-	if player == null:
+	# Soldiers and civilians spawn as players do, and stay where they are put.
+	if player == null or bool(p.get("npc", false)):
 		return
 	var args := Net.session_args()
 	if bool(p.get("local", false)) and args.has(BOT_ARG):
