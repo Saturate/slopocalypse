@@ -3,5 +3,8 @@
   "depends_on": ["player", "voxkit"],
   "flag": "weapons",
   "debug_calls": ["rounds_in_flight"],
-  "entry": "weapons_module.gd"
+  "entry": "weapons_module.gd",
+  "settings": [
+    {"key": "shake_blasts", "type": "bool", "default": true, "label": "Screen shake from blasts", "order": 51}
+  ]
 }

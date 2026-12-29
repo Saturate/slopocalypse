@@ -1,6 +1,7 @@
 extends Node3D
 ## Capture setup (#629): one blast at several moments, a cell each, with a full-size PNG of
-## each beside the sheet. `--scene=noon` or `night`. It ends itself:
+## each beside the sheet. `--scene=noon` or `night`; `--on=grass` for one
+## on open ground from close by, with the crater it digs. It ends itself:
 ##   node tools/capture.ts --setup res://modules/weapons/capture/blast.gd
 ##     --out screenshots/blast-night.png --frames 100000 -- --scene=night
 
@@ -35,6 +36,12 @@ func _ready() -> void:
 	var at := terrain.road_point(30.0)
 	_camera.global_position = terrain.road_point(16.0) + Vector3.UP * 1.8
 	_camera.look_at(at + Vector3.UP * 1.5)
+	var on_grass := _option("on", "road") == "grass"
+	if on_grass:
+		var side := (terrain.road_point(31.0) - at).normalized().cross(Vector3.UP)
+		at = _on(terrain, at + side * 22.0)
+		_camera.global_position = _on(terrain, at + side.rotated(Vector3.UP, 0.8) * 11.0) + Vector3.UP * 3.4
+		_camera.look_at(at + Vector3.UP * 0.6)
 	(world.get_node("Scenery") as SceneryScatter).update_around([_camera.global_position], INF)
 	terrain.update_around([_camera.global_position], INF)
 	add_child(ExplosionEffects.new())
@@ -43,6 +50,8 @@ func _ready() -> void:
 	for i in LOAD_FRAMES:
 		await get_tree().process_frame
 	EventBus.publish(&"explosion", {"position": at, "radius": RADIUS, "source": null})
+	if on_grass:
+		terrain.server_dig(at, RADIUS)
 	var args := OS.get_cmdline_user_args()
 	var out := args[args.find("--out") + 1]
 	var sheet := Image.create(CELL.x * COLUMNS, CELL.y * ceili(float(MOMENTS.size()) / COLUMNS), false, Image.FORMAT_RGBA8)
@@ -71,3 +80,7 @@ func _option(key: String, fallback: String) -> String:
 		if arg.begins_with("--%s=" % key):
 			return arg.trim_prefix("--%s=" % key)
 	return fallback
+
+
+func _on(terrain: VoxelWorld, at: Vector3) -> Vector3:
+	return Vector3(at.x, terrain.ground_height(at.x, at.z), at.z)

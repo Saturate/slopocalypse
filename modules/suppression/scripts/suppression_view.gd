@@ -4,10 +4,10 @@ extends CanvasLayer
 ## their suppression, and each near miss gives the view a short shake (unless the "Screen
 ## shake under fire" setting is off). Under the HUD, so health, ammo and the crosshair stay
 ## readable; the middle of the screen is never touched and the edges never go fully black.
-## Purely what you see: the module sets `level` and calls `near_miss`. It owns the camera's
-## own rotation (aim turns the head above it), resetting it to zero once a shake is over.
+## Purely what you see: the module sets `level` and calls `near_miss`.
 
 const SETTING := "shake_under_fire"
+const SHAKE := &"suppression"
 ## Never a black screen, whatever the data says.
 const MAX_ALPHA := 0.95
 
@@ -21,9 +21,6 @@ var base_fov := 80.0
 
 var _canvas := Control.new()
 var _edges: GradientTexture2D
-var _shake_left := 0.0
-var _shake_strength := 0.0
-var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
@@ -64,10 +61,11 @@ func edge_alpha() -> float:
 
 ## A round just went past: shake, harder the more suppressed you already are.
 func near_miss() -> void:
-	if not bool(Settings.value(SETTING)):
+	if not bool(Settings.value(SETTING)) or not is_instance_valid(camera):
 		return
-	_shake_left = float(_shake_cfg().get("seconds", 0.25))
-	_shake_strength = deg_to_rad(float(_shake_cfg().get("degrees", 0.6))) * clampf(0.4 + 0.6 * level, 0.0, 1.0)
+	var shake := CameraShake.on(camera)
+	shake.base_fov = base_fov
+	shake.start(SHAKE, deg_to_rad(float(_shake_cfg().get("degrees", 0.6))) * clampf(0.4 + 0.6 * level, 0.0, 1.0), float(_shake_cfg().get("seconds", 0.25)))
 
 
 func _process(delta: float) -> void:
@@ -80,19 +78,9 @@ func _process_tick(delta: float) -> void:
 	_canvas.visible = level > 0.0
 	if level > 0.0:
 		_canvas.queue_redraw()
-	if camera == null or not is_instance_valid(camera):
-		return
 	# Switched off mid-shake: back to steady at once.
-	if _shake_left > 0.0 and not bool(Settings.value(SETTING)):
-		_shake_left = 0.0
-	if _shake_left <= 0.0:
-		if camera.rotation != Vector3.ZERO:
-			camera.rotation = Vector3.ZERO
-		return
-	_shake_left = maxf(_shake_left - delta, 0.0)
-	var fade := _shake_left / maxf(float(_shake_cfg().get("seconds", 0.25)), 0.01)
-	var amount := _shake_strength * fade * clampf(camera.fov / maxf(base_fov, 1.0), 0.0, 1.0)
-	camera.rotation = Vector3(_rng.randf_range(-amount, amount), _rng.randf_range(-amount, amount), _rng.randf_range(-amount, amount) * 0.5)
+	if is_instance_valid(camera) and not bool(Settings.value(SETTING)):
+		CameraShake.on(camera).stop(SHAKE)
 
 
 func _draw() -> void:
