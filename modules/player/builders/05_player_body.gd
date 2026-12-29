@@ -1,15 +1,14 @@
 extends SceneTree
-## Builds modules/player/scenes/player_body.tscn: a low-poly soldier with realistic
+## Builds modules/player/scenes/player_body.tscn: a soldier with realistic
 ## proportions as one skinned mesh on a Skeleton3D, with an AnimationPlayer of clips (idle,
 ## walk, run, crouch, slide, fall) and an AnimationTree that blends them. Bones use
 ## humanoid names (Hips, Spine, Chest, Shoulders, Head, UpperArm_R ...) so a rigged model
 ## from the art teammate can replace this. Feet at the origin, facing -Z, 1.8 m tall.
 ##
-## Low poly, not cartoon: a head about an eighth of the height, long legs, a torso no
-## wider than the shoulders, tapered faceted limbs and small bevels so edges stay crisp.
-## Gear (chest rig, pouches, knee pads) carries the soldier read; armour is worn over it.
+## Real proportions, not cartoon: a head about an eighth of the height, long legs, a torso no
+## wider than the shoulders. The shapes are swept along the bones (BodyParts, #705). Gear
+## (chest rig, pouches, knee pads) carries the soldier read; armour is worn over it.
 ##
-## Every part is weighted fully to one bone: rigid segments keep joints from smearing.
 ## Clips are generated from pose functions sampled over the cycle; grounded clips solve
 ## the hip height per key so the lower boot sole touches the ground.
 
@@ -31,8 +30,8 @@ const GLOVE := Color(0.14, 0.13, 0.12)
 const BOOT := Color(0.21, 0.17, 0.13)
 const SOLE := Color(0.09, 0.09, 0.09)
 const PAD := Color(0.2, 0.21, 0.18)
-## Faceted limbs: enough sides to read round at distance, few enough to stay low poly.
-const LIMB_SIDES := 7
+## Which of the seeded faces the body every soldier and player wears has.
+const FACE := 3
 
 const HIPS_HEIGHT := 1.0
 ## Leg chain: hip joint below the Hips bone, thigh length, knee to boot sole.
@@ -63,6 +62,12 @@ const FOREARM := 0.31
 ## is about 25 pixels tall at 30 m; this is the smallest band whose colour still shows there
 ## by day (2 to 3 pixels in a blind review of the armbands capture), so slimmer loses it.
 ## Starts clear of the shoulder cap so the two do not merge into one block.
+## How far an ankle bends, degrees.
+const TOES_DOWN := -30.0
+const TOES_UP := 48.0
+## How far the ball of the foot is ahead of the ankle, and the heel behind it.
+const BALL := 0.13
+const HEEL := 0.07
 const BAND_FROM := 0.08
 const BAND_TO := 0.23
 const BAND_WIDTH := 0.14
@@ -70,6 +75,7 @@ const R_ELBOW_POLE := Vector3(1.0, -1.0, 0.3)
 const L_ELBOW_POLE := Vector3(-0.6, -1.0, 0.0)
 
 var _skel: Skeleton3D
+var _cloth: StandardMaterial3D
 
 
 func _initialize() -> void:
@@ -146,90 +152,88 @@ func _build_bones() -> void:
 	for side in [["L", -1.0], ["R", 1.0]]:
 		_bone("UpperLeg_" + side[0], "Hips", _at(Vector3(side[1] * 0.1, -HIP_JOINT, 0)))
 		_bone("LowerLeg_" + side[0], "UpperLeg_" + side[0], _at(Vector3(0, -THIGH, 0)))
+		_bone("Foot_" + side[0], "LowerLeg_" + side[0], _at(Vector3(0, -BodyParts.ANKLE, 0)))
 
 
 func _build_mesh() -> void:
-	var st := LowPoly.begin()
-	_weight(st, "Hips")
-	_box(st, "Hips", Vector3(0.32, 0.2, 0.21), 0.02, Vector3(0, -0.02, 0), TROUSERS)
-	_box(st, "Hips", Vector3(0.34, 0.05, 0.23), 0.01, Vector3(0, 0.06, 0), STRAP)
-	for x in [-0.17, 0.17]:
-		_box(st, "Hips", Vector3(0.06, 0.1, 0.08), 0.01, Vector3(x, 0.02, -0.03), POUCH)
-
-	_weight(st, "Spine")
-	_box(st, "Spine", Vector3(0.3, 0.22, 0.19), 0.02, Vector3(0, 0.08, 0), SHIRT)
-
-	_weight(st, "Chest")
-	_box(st, "Chest", Vector3(0.36, 0.3, 0.23), 0.025, Vector3(0, 0.04, 0), SHIRT)
-	_box(st, "Chest", Vector3(0.38, 0.08, 0.19), 0.025, Vector3(0, 0.15, 0), SHIRT)
-	# A bare chest rig over the shirt: straps and pouches. Vests are worn on top (WornArmour), so
-	# nothing here may look like one.
-	for x in [-0.1, 0.1]:
-		_box(st, "Chest", Vector3(0.045, 0.03, 0.245), 0.008, Vector3(x, 0.185, 0), STRAP)
-		_box(st, "Chest", Vector3(0.045, 0.26, 0.012), 0.004, Vector3(x, 0.055, -0.119), STRAP)
-		_box(st, "Chest", Vector3(0.045, 0.26, 0.012), 0.004, Vector3(x, 0.055, 0.119), STRAP)
-	_box(st, "Chest", Vector3(0.372, 0.05, 0.242), 0.01, Vector3(0, -0.07, 0), VEST)
-	for x in [-0.085, 0.0, 0.085]:
-		_box(st, "Chest", Vector3(0.08, 0.14, 0.07), 0.01, Vector3(x, -0.07, -0.16), POUCH)
-	_box(st, "Chest", Vector3(0.2, 0.05, 0.2), 0.01, Vector3(0, 0.2, 0), SHIRT.darkened(0.1))
-	_tube(st, "Chest", 0.19, 0.29, 0.056, 0.05, SKIN)
-
-	_weight(st, "Head")
-	_box(st, "Head", Vector3(0.17, 0.21, 0.2), 0.03, Vector3(0, 0.1, -0.005), SKIN)
-	_box(st, "Head", Vector3(0.03, 0.045, 0.03), 0.006, Vector3(0, 0.07, -0.11), SKIN.darkened(0.12))
-	for x in [-0.036, 0.036]:
-		_box(st, "Head", Vector3(0.03, 0.014, 0.01), 0.002, Vector3(x, 0.095, -0.103), STRAP)
-	_box(st, "Head", Vector3(0.178, 0.1, 0.05), 0.012, Vector3(0, 0.115, 0.076), HAIR)
-	for x in [-0.083, 0.083]:
-		_box(st, "Head", Vector3(0.012, 0.06, 0.09), 0.003, Vector3(x, 0.125, 0.025), HAIR)
+	var parts := BodyParts.on(_skel)
+	var shape := parts.shape
+	parts.seat(TROUSERS, 1.0, 0.003)
+	parts.trunk(SHIRT, 1.0, 1.0, 0.007, 0.035)
+	parts.collar(SHIRT.darkened(0.1), Vector2(0.067, 0.064), 0.195, 0.248)
+	parts.neck(SKIN)
+	_kit(parts)
+	parts.head(SKIN, HAIR, FACE)
+	parts.shell(BodyParts.bare(HAIR), 0.006, 0.0012)
 	# A knit cap, close enough to the head to sit inside any helmet worn over it (WornArmour).
-	_box(st, "Head", Vector3(0.182, 0.075, 0.212), 0.03, Vector3(0, 0.183, -0.003), CAP)
-	_box(st, "Head", Vector3(0.19, 0.035, 0.22), 0.01, Vector3(0, 0.148, -0.003), CAP.darkened(0.2))
+	parts.shell(CAP, 0.0105, 0.0004, 0.0, 0.142)
+	parts.shell(CAP.darkened(0.2), 0.0145, 0.0006, 0.0, 0.14, 0.166)
+	for side: String in ["L", "R"]:
+		parts.leg(side, TROUSERS, 1.0, 0.007, -0.345)
+		parts.shoe(side, BOOT, SOLE, 0.085, STRAP)
+		var out := -1.0 if side == "L" else 1.0
+		shape.pad("UpperLeg_" + side, Vector3(0.034, 0.13, 0.1), 0.012, Vector3(out * 0.078, -0.2, 0.0), TROUSERS.darkened(0.08))
+		shape.pad("UpperLeg_" + side, Vector3(0.038, 0.035, 0.106), 0.01, Vector3(out * 0.079, -0.145, 0.0), TROUSERS.darkened(0.14))
+		# A knee pad: a shell with a ridge, and the strap that holds it.
+		shape.ball("LowerLeg_" + side, Vector3(0.05, 0.068, 0.028), Vector3(0, 0.0, -0.058), PAD, 14, 8)
+		shape.ball("LowerLeg_" + side, Vector3(0.03, 0.046, 0.022), Vector3(0, 0.0, -0.072), PAD.lightened(0.06), 12, 6)
+		parts.band("LowerLeg_" + side, STRAP, Vector2(0.064, 0.07), -0.045, 0.02, 2.0, 18)
+	var body := shape.mesh(_material()).get_mesh()
 
 	# The arms are their own mesh: in first person the player sees their own arms holding
 	# the rifle while the rest of the body only casts a shadow.
-	var arms := LowPoly.begin()
-	for side in ["R", "L"]:
-		_weight(arms, "UpperArm_" + side)
-		_tube(arms, "UpperArm_" + side, 0.0, UPPER_ARM, 0.055, 0.046, SHIRT)
-		_box(arms, "UpperArm_" + side, Vector3(0.11, 0.1, 0.11), 0.02, Vector3(0, 0.03, 0), SHIRT.darkened(0.08))
-		_weight(arms, "LowerArm_" + side)
-		_tube(arms, "LowerArm_" + side, 0.0, FOREARM - 0.02, 0.046, 0.039, SHIRT)
-		_weight(arms, "Hand_" + side)
-		_box(arms, "Hand_" + side, Vector3(0.09, 0.11, 0.06), 0.014, Vector3(0, 0.02, 0), GLOVE)
+	shape.clear()
+	for side: String in ["R", "L"]:
+		parts.sleeve(side, SHIRT, 1.0, 0.006)
+	# The right hand closes round the pistol grip, the left lies under the handguard.
+	parts.hand("R", BodyParts.bare(GLOVE), Vector3.LEFT, Vector3.BACK, 0.85, 0.022)
+	parts.hand("L", BodyParts.bare(GLOVE), Vector3.BACK, Vector3.LEFT, 0.6, 0.02)
+	var arms := shape.mesh(_material()).get_mesh()
 
-	# The armband is its own mesh so a uniform tint (a material override on Mesh and Arms)
-	# leaves it alone, and each body colours it by side (Armband).
-	var band := LowPoly.begin()
-	for side in ["R", "L"]:
-		_weight(band, "UpperArm_" + side)
-		_box(band, "UpperArm_" + side, Vector3(BAND_WIDTH, BAND_TO - BAND_FROM, BAND_WIDTH), 0.012, Vector3(0, (BAND_FROM + BAND_TO) * 0.5, 0), Color.WHITE)
-
-	for side in [["L", -1.0], ["R", 1.0]]:
-		var upper: String = "UpperLeg_" + side[0]
-		var lower: String = "LowerLeg_" + side[0]
-		_weight(st, upper)
-		_tube(st, upper, 0.0, -THIGH * 0.45, 0.092, 0.088, TROUSERS)
-		_tube(st, upper, -THIGH * 0.45, -THIGH, 0.088, 0.062, TROUSERS)
-		_box(st, upper, Vector3(0.03, 0.12, 0.1), 0.006, Vector3(side[1] * 0.075, -0.22, 0), TROUSERS.darkened(0.1))
-		_weight(st, lower)
-		_box(st, lower, Vector3(0.1, 0.11, 0.04), 0.012, Vector3(0, -0.01, -0.065), PAD)
-		_tube(st, lower, 0.0, -0.16, 0.06, 0.068, TROUSERS)
-		_tube(st, lower, -0.16, -0.39, 0.068, 0.047, TROUSERS)
-		_box(st, lower, Vector3(0.09, 0.12, 0.13), 0.015, Vector3(0, -0.43, 0.0), BOOT)
-		_box(st, lower, Vector3(0.088, 0.075, 0.13), 0.02, Vector3(0, -0.4575, -0.1), BOOT)
-		_box(st, lower, Vector3(0.095, 0.022, 0.25), 0.004, Vector3(0, -SHIN + 0.011, -0.045), SOLE)
+	# The armband is its own mesh so a uniform's tint leaves it alone, and each body colours
+	# it by side (Armband).
+	shape.clear()
+	for side: String in ["R", "L"]:
+		shape.sweep([
+			BodyShape.Ring.new("UpperArm_" + side, Vector3(0, BAND_FROM, 0), Vector2.ONE * (BAND_WIDTH / 2.0 - 0.005), Color.WHITE),
+			BodyShape.Ring.new("UpperArm_" + side, Vector3(0, BAND_FROM + 0.004, 0), Vector2.ONE * BAND_WIDTH / 2.0, Color.WHITE),
+			BodyShape.Ring.new("UpperArm_" + side, Vector3(0, BAND_TO - 0.004, 0), Vector2.ONE * BAND_WIDTH / 2.0, Color.WHITE),
+			BodyShape.Ring.new("UpperArm_" + side, Vector3(0, BAND_TO, 0), Vector2.ONE * (BAND_WIDTH / 2.0 - 0.005), Color.WHITE),
+		] as Array[BodyShape.Ring], 18)
+	var band := shape.mesh(_material()).get_mesh()
 
 	var skin := _skel.create_skin_from_rest_transforms()
-	var material := LowPoly.material(0.85)
-	StencilMarks.mark(material, StencilMarks.PERSON)
-	for part in [["Mesh", st], ["Arms", arms], ["Band", band]]:
+	for part: Array in [["Mesh", body], ["Arms", arms], ["Band", band]]:
 		var inst := MeshInstance3D.new()
 		inst.name = part[0]
-		inst.mesh = LowPoly.finish(part[1], material)
+		inst.mesh = part[1]
 		inst.skin = skin
 		inst.skeleton = NodePath("..")
 		_skel.add_child(inst)
+
+
+## A bare chest rig over the shirt: straps and pouches. Vests are worn on top (WornArmour), so
+## nothing here may look like one.
+func _kit(parts: BodyParts) -> void:
+	var shape := parts.shape
+	parts.band("Hips", STRAP, Vector2(0.17, 0.115), 0.052, 0.042)
+	shape.pad("Hips", Vector3(0.05, 0.036, 0.014), 0.004, Vector3(0, 0.052, -0.117), STRAP.lightened(0.12))
+	for side: float in [-1.0, 1.0]:
+		shape.pad("Hips", Vector3(0.05, 0.1, 0.085), 0.012, Vector3(side * 0.178, 0.02, -0.02), POUCH)
+		shape.pad("Hips", Vector3(0.056, 0.03, 0.092), 0.01, Vector3(side * 0.178, 0.062, -0.02), POUCH.darkened(0.12))
+		parts.strap(side * 0.098, 0.022, 1.21, 1.21, STRAP, 0.008)
+	parts.band("Chest", VEST, Vector2(0.18, 0.1205), -0.07, 0.048)
+	for x: float in [-0.088, 0.0, 0.088]:
+		shape.pad("Chest", Vector3(0.079, 0.135, 0.055), 0.012, Vector3(x, -0.075, -0.142), POUCH)
+		shape.pad("Chest", Vector3(0.083, 0.045, 0.061), 0.012, Vector3(x, -0.018, -0.143), POUCH.darkened(0.1))
+		shape.pad("Chest", Vector3(0.018, 0.04, 0.008), 0.003, Vector3(x, -0.04, -0.176), STRAP)
+
+
+func _material() -> StandardMaterial3D:
+	if _cloth == null:
+		_cloth = LowPoly.material(0.85)
+		StencilMarks.mark(_cloth, StencilMarks.PERSON)
+	return _cloth
 
 
 # --- Clips -------------------------------------------------------------------------------
@@ -265,7 +269,9 @@ func _stride(p: float, swing: float, knee_stance: float, knee_swing: float, lean
 		# Front at q = 0, back at q = PI: stance first (knee nearly straight), then the swing
 		# forward with the knee folded to clear the ground.
 		pose["UpperLeg_" + side[0]] = Vector3(swing * cos(q), 0, 0)
-		pose["LowerLeg_" + side[0]] = Vector3(-(knee_stance + knee_swing * maxf(0.0, -sin(q))), 0, 0)
+		var lifted := maxf(0.0, -sin(q))
+		pose["LowerLeg_" + side[0]] = Vector3(-(knee_stance + knee_swing * lifted), 0, 0)
+		pose["Foot_" + side[0]] = Vector3(lerpf(_flat_foot(pose, side[0], 0.7), -6.0, lifted), 0, 0)
 	# Hips turn with the forward leg, the chest turns back against them.
 	var hips_twist := twist * cos(TAU * p)
 	pose["Hips"] = Vector3(0, -hips_twist, 0)
@@ -286,13 +292,16 @@ func _crouch_walk(p: float) -> Dictionary:
 	for side in [["L", 0.0], ["R", 0.5]]:
 		var q := TAU * (p + float(side[1]))
 		pose["UpperLeg_" + side[0]] = Vector3(58 + 20 * cos(q), 0, 0)
-		pose["LowerLeg_" + side[0]] = Vector3(-(95 + 25 * maxf(0.0, -sin(q))), 0, 0)
+		var lifted := maxf(0.0, -sin(q))
+		pose["LowerLeg_" + side[0]] = Vector3(-(95 + 25 * lifted), 0, 0)
+		pose["Foot_" + side[0]] = Vector3(_flat_foot(pose, side[0], 1.0 - 0.4 * lifted), 0, 0)
 	return pose
 
 
 func _slide(_p: float) -> Dictionary:
 	# Leading leg out straight, the other folded under, leaning back into the slide.
 	return {"Spine": Vector3(28, 0, 0), "Chest": Vector3(8, 0, 0), "Head": Vector3(-30, 0, 0),
+		"Foot_L": Vector3(-12, 0, 0),
 		"UpperLeg_L": Vector3(70, 0, 0), "LowerLeg_L": Vector3(-5, 0, 0), "UpperLeg_R": Vector3(30, 0, 10), "LowerLeg_R": Vector3(-125, 0, 0)}
 
 
@@ -311,6 +320,7 @@ func _climb(p: float) -> Dictionary:
 func _fall(_p: float) -> Dictionary:
 	# Knees pulled up, feet off the ground: in the air, not mid-stride.
 	return {"Spine": Vector3(-10, 0, 0), "Head": Vector3(10, 0, 0), "airborne": true,
+		"Foot_L": Vector3(-18, 0, 0), "Foot_R": Vector3(-25, 0, 0),
 		"UpperLeg_L": Vector3(118, 0, -8), "LowerLeg_L": Vector3(-115, 0, 0), "UpperLeg_R": Vector3(95, 0, 8), "LowerLeg_R": Vector3(-100, 0, 0)}
 
 
@@ -320,7 +330,7 @@ func _clip(length: float, pose: Callable, loop: bool) -> Animation:
 	var anim := Animation.new()
 	anim.length = length
 	anim.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
-	var bones := ["Hips", "Spine", "Chest", "Shoulders", "Head", "UpperLeg_L", "LowerLeg_L", "UpperLeg_R", "LowerLeg_R"]
+	var bones := ["Hips", "Spine", "Chest", "Shoulders", "Head", "UpperLeg_L", "LowerLeg_L", "Foot_L", "UpperLeg_R", "LowerLeg_R", "Foot_R"]
 	var rot_tracks := {}
 	for bone: String in bones:
 		var t := anim.add_track(Animation.TYPE_ROTATION_3D)
@@ -335,6 +345,9 @@ func _clip(length: float, pose: Callable, loop: bool) -> Animation:
 		var at: Dictionary = pose.call(fmod(p, 1.0))
 		# Shoulders undo the torso's pitch so the rifle stays level (on the aim) whatever
 		# the legs and back do, then tip by the clip's carry angle.
+		for side: String in ["L", "R"]:
+			if not at.has("Foot_" + side):
+				at["Foot_" + side] = Vector3(_flat_foot(at, side, 1.0), 0, 0)
 		var torso := (at.get("Spine", Vector3.ZERO) as Vector3).x + (at.get("Chest", Vector3.ZERO) as Vector3).x
 		at["Shoulders"] = Vector3(-torso + float(at.get("carry", 0.0)), 0, 0)
 		for bone: String in bones:
@@ -347,13 +360,21 @@ func _clip(length: float, pose: Callable, loop: bool) -> Animation:
 	return anim
 
 
+## The ankle's pitch that lays the foot flat, or `share` of the way there, as far as one bends.
+func _flat_foot(pose: Dictionary, side: String, share: float) -> float:
+	var shin := (pose.get("UpperLeg_" + side, Vector3.ZERO) as Vector3).x + (pose.get("LowerLeg_" + side, Vector3.ZERO) as Vector3).x
+	return clampf(-shin * share, TOES_DOWN, TOES_UP)
+
+
 ## Hips height that puts the lower boot sole on the ground for this pose.
 func _grounded_hips(pose: Dictionary) -> float:
 	var drop := 0.0
 	for side in ["L", "R"]:
 		var thigh := deg_to_rad((pose.get("UpperLeg_" + side, Vector3.ZERO) as Vector3).x)
-		var knee := deg_to_rad((pose.get("LowerLeg_" + side, Vector3.ZERO) as Vector3).x)
-		drop = maxf(drop, HIP_JOINT + THIGH * cos(thigh) + SHIN * cos(thigh + knee))
+		var shin := thigh + deg_to_rad((pose.get("LowerLeg_" + side, Vector3.ZERO) as Vector3).x)
+		var foot := shin + deg_to_rad((pose.get("Foot_" + side, Vector3.ZERO) as Vector3).x)
+		var under := (SHIN - BodyParts.ANKLE) * cos(foot) + maxf(-BALL * sin(foot), HEEL * sin(foot))
+		drop = maxf(drop, HIP_JOINT + THIGH * cos(thigh) + BodyParts.ANKLE * cos(shin) + under)
 	return drop
 
 
@@ -438,24 +459,3 @@ func _along(dir: Vector3) -> Basis:
 	var d := dir.normalized()
 	var up := Vector3.UP if absf(d.y) < 0.95 else Vector3.FORWARD
 	return Basis.looking_at(d, up) * Basis(Vector3.RIGHT, -PI / 2.0)
-
-
-## Every vertex added from here on moves with `bone` alone.
-func _weight(st: SurfaceTool, bone: String) -> void:
-	st.set_bones(PackedInt32Array([_skel.find_bone(bone), 0, 0, 0]))
-	st.set_weights(PackedFloat32Array([1.0, 0.0, 0.0, 0.0]))
-
-
-## A box placed in `bone`'s rest space.
-func _box(st: SurfaceTool, bone: String, size: Vector3, bevel: float, offset: Vector3, colour: Color) -> void:
-	var xf := _skel.get_bone_global_rest(_skel.find_bone(bone)) * _at(offset)
-	LowPoly.chamfer_box(st, size, bevel, xf, colour)
-
-
-## A faceted, tapered tube along `bone`'s Y axis from `from_y` to `to_y`, in bone space.
-func _tube(st: SurfaceTool, bone: String, from_y: float, to_y: float, r_from: float, r_to: float, colour: Color) -> void:
-	var xf := _skel.get_bone_global_rest(_skel.find_bone(bone)) * _at(Vector3(0, (from_y + to_y) * 0.5, 0))
-	# The cylinder's first radius is at its lower end.
-	var low_r := r_from if from_y < to_y else r_to
-	var high_r := r_to if from_y < to_y else r_from
-	LowPoly.cylinder(st, low_r, absf(to_y - from_y), LIMB_SIDES, xf, colour, high_r)

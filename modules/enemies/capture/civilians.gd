@@ -1,8 +1,8 @@
 extends Node3D
 ## Capture setup (#416): people of the city on paving in the sun. One view every 60 frames: six
 ## standing, seen from the front and from behind, six more, a row walking past, the same row
-## running, two cowering, and a soldier between two of them for contrast.
-## `--frames 420 --sheet 7`.
+## running, two cowering, three close up twice, and a soldier between two of them for contrast.
+## `--frames 540 --sheet 9`.
 
 const ENEMIES := "res://modules/enemies/enemies_module.gd"
 const WEAPONS := "res://modules/weapons/weapons_module.gd"
@@ -89,6 +89,8 @@ func _process(_delta: float) -> void:
 				person.intent().sprint = view == 4
 			var middle := (_walkers[2].global_position + _walkers[3].global_position) / 2.0
 			_camera.look_at_from_position(middle + Vector3(0.8, 0.6, 6.0), middle + Vector3(0.0, 0.0, 0.0))
+		6: _camera.look_at_from_position(Vector3(-1.55, 1.62, 1.75), Vector3(-1.75, 1.35, 0.0))
+		7: _camera.look_at_from_position(Vector3(1.55, 1.62, 31.75), Vector3(1.75, 1.35, 30.0))
 		5: _camera.look_at_from_position(Vector3(0.8, 1.3, 93.2), Vector3(0.0, 0.7, 90.0))
 		_: _camera.look_at_from_position(Vector3(0.3, 1.4, 123.8), Vector3(0.0, 0.95, 120.0))
 	_ticks += 1

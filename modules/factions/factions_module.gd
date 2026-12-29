@@ -55,6 +55,11 @@ func info(id: String) -> Dictionary:
 	return rules.info(id)
 
 
+## The uniform tints of the factions that have one, [r, g, b] each.
+func tints() -> Array:
+	return rules.ids().map(func(id: String) -> Array: return rules.info(id).get("tint", [])).filter(func(tint: Array) -> bool: return not tint.is_empty())
+
+
 func guard_faction() -> String:
 	return str(rules.data["guard_faction"])
 

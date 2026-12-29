@@ -55,3 +55,21 @@ func test_cowering_puts_the_hands_to_the_head() -> void:
 	var cower := PlayerBodyAnimator.hanging_hands(0.0, 0.0, 1.0)
 	assert_float((cower[&"R"] as Vector3).y).is_greater(0.1)
 	assert_float((cower[&"R"] as Vector3).x).is_equal_approx(-(cower[&"L"] as Vector3).x, 0.001)
+
+
+func test_the_wardrobe_makes_every_look_and_tells_what_it_is_made_of() -> void:
+	var told: Array[Dictionary] = []
+	var hear := func(p: Dictionary) -> void: told.append(p)
+	EventBus.subscribe(&"player.look_made", hear)
+	var looks: BodyWardrobe = auto_free(BodyWardrobe.new())
+	looks.wardrobe = _wardrobe
+	looks.tints = [[0.3, 0.3, 0.3], [0.3, 0.3, 0.3], [0.5, 0.4, 0.3]]
+	add_child(looks)
+	var until := Time.get_ticks_msec() + 20000
+	while is_instance_valid(looks) and not looks.is_queued_for_deletion() and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	EventBus.unsubscribe(&"player.look_made", hear)
+	assert_int(told.size()).is_equal(2 + int(_wardrobe["looks"]))
+	for p in told:
+		for part in BodyWardrobe.WORN:
+			assert_array(p["arrays"][part]).is_not_empty()
