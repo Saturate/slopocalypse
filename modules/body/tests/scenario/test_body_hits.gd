@@ -17,6 +17,8 @@ func before_test() -> void:
 	add_child(_module)
 	_module.set_physics_process(false)
 	_shooter = _person(91, &"players")
+	# Each gun rolls its spread from its own seed: enough at 6 m to miss an arm now and then.
+	_shooter.aim_spread_multiplier = 0.0
 	_rifle = (load(RIFLE) as PackedScene).instantiate()
 	_rifle.holder = _shooter
 	_shooter.get_node("Head/Camera").add_child(_rifle)
