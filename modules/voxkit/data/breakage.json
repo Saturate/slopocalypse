@@ -31,6 +31,7 @@
     "mortar": {"mortar_bit": 1},
     "concrete": {"concrete_slab": 1, "concrete_chunk": 4, "concrete_bit": 5, "steel_bar": 1},
     "plaster": {"plaster_flake": 5, "half_brick": 2, "mortar_bit": 2},
+    "lath": {"plaster_flake": 5, "sliver": 3, "splinter": 2},
     "roof_tile": {"tile_shard": 1},
     "sheet_metal": {"sheet_strip": 1},
     "window_glass": {"glass_bit": 1},

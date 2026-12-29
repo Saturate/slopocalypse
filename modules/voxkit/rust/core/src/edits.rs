@@ -42,6 +42,8 @@ pub enum Edit {
     /// Empty every piece wholly inside the box that touches nothing reaching out of it: what a
     /// cut left hanging in the air. The grid's floor holds.
     CutAdrift { lo: [i16; 3], hi: [i16; 3] },
+    /// Empty the cells `mask` names in the 4 x 4 x 4 from `at`: bit `(y * 4 + z) * 4 + x`.
+    CutBlock { at: [i16; 3], mask: u64 },
 }
 
 const CUT_SPHERE: u8 = 1;
@@ -52,6 +54,7 @@ const CUT_LOOSE: u8 = 5;
 const TEAR: u8 = 6;
 const SCORCH: u8 = 7;
 const CUT_ADRIFT: u8 = 8;
+const CUT_BLOCK: u8 = 9;
 
 /// How wide the lumps of a torn edge and the patches of soot are, in cells.
 const LUMP: i64 = 3;
@@ -126,6 +129,11 @@ impl Edit {
                 put_cell(out, lo);
                 put_cell(out, hi);
             }
+            Edit::CutBlock { at, mask } => {
+                out.push(CUT_BLOCK);
+                put_cell(out, at);
+                out.extend_from_slice(&mask.to_le_bytes());
+            }
         }
     }
 
@@ -177,6 +185,10 @@ impl Edit {
                     lo: r.cell().ok_or(bad)?,
                     hi: r.cell().ok_or(bad)?,
                 },
+                CUT_BLOCK => Edit::CutBlock {
+                    at: r.cell().ok_or(bad)?,
+                    mask: r.u64().ok_or(bad)?,
+                },
                 _ => return Err(bad),
             };
             out.push(edit);
@@ -210,6 +222,9 @@ impl Reader<'_> {
         let s = self.bytes.get(self.at..self.at + n)?;
         self.at += n;
         Some(s)
+    }
+    fn u64(&mut self) -> Option<u64> {
+        Some(u64::from_le_bytes(self.take(8)?.try_into().ok()?))
     }
     fn u8(&mut self) -> Option<u8> {
         Some(self.take(1)?[0])
@@ -447,6 +462,15 @@ impl Grid {
                     self.write(x, y, z, burnt, self.material(x, y, z));
                 }
             }
+            Edit::CutBlock { at, mask } => {
+                for bit in (0..64).filter(|bit| mask >> bit & 1 == 1) {
+                    let step = [bit & 3, bit >> 4, (bit >> 2) & 3];
+                    let p = [0, 1, 2].map(|a| i64::from(at[a]) + step[a]);
+                    if self.get(p[0], p[1], p[2]) != EMPTY {
+                        self.write(p[0] as usize, p[1] as usize, p[2] as usize, EMPTY, 0);
+                    }
+                }
+            }
             Edit::CutAdrift { lo, hi } => {
                 for [x, y, z] in self.adrift(self.clip(lo, hi)) {
                     self.write(x, y, z, EMPTY, 0);
@@ -676,6 +700,10 @@ mod tests {
             Edit::CutAdrift {
                 lo: [-1, 0, 2],
                 hi: [30, 31, 32],
+            },
+            Edit::CutBlock {
+                at: [-4, 0, 32],
+                mask: 0x8000_0000_0000_0001,
             },
         ];
         for e in edits {

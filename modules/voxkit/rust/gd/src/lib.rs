@@ -41,6 +41,8 @@ struct VoxelModel {
     /// Multiplies every fill's colour jitter: 0 gives flat colours, 1 what the generator asked.
     #[init(val = 1.0)]
     jitter_scale: f32,
+    /// How the model stands up, once `support_start` asked.
+    standing: standing::Standing,
     base: Base<RefCounted>,
 }
 
@@ -350,6 +352,7 @@ impl VoxelModel {
             seed as u32,
         ) {
             let model = Gd::from_init_fn(|base| VoxelModel {
+                standing: Default::default(),
                 base,
                 grid: Some(f.grid),
                 jitter_scale: self.jitter_scale,
@@ -389,6 +392,45 @@ impl VoxelModel {
             g.apply_edits(&edits);
         }
         true
+    }
+
+    /// What each material carries, for every model, in the order of `materials.json`: density,
+    /// then the weight standing on it, hanging from it and handed on sideways, in kilograms
+    /// per square metre (docs/decisions/0036).
+    #[func]
+    fn set_material_strengths(values: PackedInt32Array) {
+        standing::set_materials(values.as_slice());
+    }
+
+    /// Starts working out, on a thread of its own, what of the model nothing holds up any
+    /// more: cells changed since the last time are read here first. False while an earlier one
+    /// is still out, and without materials or a model.
+    #[func]
+    fn support_start(&mut self, strength: i64, warn: i64) -> bool {
+        self.grid
+            .as_mut()
+            .is_some_and(|g| self.standing.start(g, strength, warn))
+    }
+
+    /// Whether `support_take` has something to give.
+    #[func]
+    fn support_ready(&self) -> bool {
+        self.standing.ready()
+    }
+
+    /// What `support_start` found, once: `falls` and `strained`, pieces heaviest first, each
+    /// `{edits, box, centre, kilos}` in the model's space; `edits` take it out;
+    /// and `unfinished`, true when it was too much to work out and nothing falls. Empty while
+    /// it is still working.
+    #[func]
+    fn support_take(&mut self) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        if let (Some(grid), Some(found)) = (self.grid.as_ref(), self.standing.take()) {
+            out.set("unfinished", found.unfinished);
+            out.set("falls", &standing::pieces(grid, &found.falls));
+            out.set("strained", &standing::pieces(grid, &found.strained));
+        }
+        out
     }
 
     /// How many edits `bytes` holds, or -1 when they don't read as edits.
@@ -759,6 +801,7 @@ impl VoxelModel {
         };
         let (copy, at) = grid.copy_box(v3(min), v3(max));
         let model = Gd::from_init_fn(|base| VoxelModel {
+            standing: Default::default(),
             base,
             grid: Some(copy),
             jitter_scale: self.jitter_scale,
@@ -948,9 +991,11 @@ fn buffers_of(mesh: &Mesh, levels: Option<[f32; 4]>) -> Buffers {
 }
 
 fn encode(e: Edit) -> PackedByteArray {
-    let mut out = Vec::new();
-    e.encode(&mut out);
-    PackedByteArray::from(out.as_slice())
+    encode_all(&[e])
+}
+
+fn encode_all(edits: &[Edit]) -> PackedByteArray {
+    PackedByteArray::from(voxkit_core::edits::encode_all(edits).as_slice())
 }
 
 /// Cell coordinates as the edits carry them; models never reach `i16::MAX` cells a side.
@@ -964,3 +1009,4 @@ fn colour_of(c: Color) -> Colour {
 
 mod ground;
 mod meshers;
+mod standing;

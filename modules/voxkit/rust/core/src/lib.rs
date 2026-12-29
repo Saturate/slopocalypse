@@ -8,6 +8,7 @@
 //! wall a decimetre or more).
 
 pub mod edits;
+pub mod falls;
 pub mod heightfield;
 pub mod support;
 pub mod ways;
@@ -50,6 +51,8 @@ pub struct Grid {
     partial: Option<Partial>,
     /// Darken face corners by how many cells crowd them (see `corner_level`).
     pub corners: bool,
+    /// The box round every cell changed since `take_touched`, `hi` exclusive.
+    touched: Option<([usize; 3], [usize; 3])>,
 }
 
 /// One piece of a `Grid::fracture`: its cells as their own grid, where that grid's origin sits
@@ -212,6 +215,7 @@ impl Grid {
             kept: Vec::new(),
             partial: None,
             corners: false,
+            touched: None,
         }
         .with_sections()
     }
@@ -701,7 +705,23 @@ impl Grid {
             return;
         }
         self.cells[i] = c;
-        self.mark_round([x, y, z]);
+        let p = [x, y, z];
+        self.touch(p, p.map(|v| v + 1));
+        self.mark_round(p);
+    }
+
+    /// Counts the box as changed, for `take_touched`.
+    pub fn touch(&mut self, lo: [usize; 3], hi: [usize; 3]) {
+        let (l, h) = self.touched.unwrap_or((lo, hi));
+        self.touched = Some((
+            [0, 1, 2].map(|a| l[a].min(lo[a])),
+            [0, 1, 2].map(|a| h[a].max(hi[a])),
+        ));
+    }
+
+    /// The box round every cell filled, emptied or recoloured since the last call, if any.
+    pub fn take_touched(&mut self) -> Option<([usize; 3], [usize; 3])> {
+        self.touched.take()
     }
 
     /// Marks what a changed cell at `p` needs meshed again.
@@ -1062,6 +1082,7 @@ impl Grid {
             kept: Vec::new(),
             partial: None,
             corners: self.corners,
+            touched: None,
         };
         let (here, there) = (self.origin(), grid.origin());
         SectionCopy {
@@ -1124,6 +1145,11 @@ impl Grid {
             0.0,
             -(self.nz as f32) * self.voxel / 2.0,
         ]
+    }
+
+    /// The low corner of cell (0, 0, 0) in model space.
+    pub fn corner(&self) -> [f32; 3] {
+        self.origin()
     }
 
     /// Centre of a cell in model space.
