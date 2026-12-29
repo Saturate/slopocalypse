@@ -1,0 +1,24 @@
+{
+  "seconds": 0.05,
+  "at_once": 24,
+  "brightness": 2.0,
+  "calibres": {
+    "5.56x45": 1.0,
+    "7.62x51": 1.4,
+    "9x19": 0.6,
+    "5.7x28": 0.65,
+    ".50 AE": 1.1,
+    ".357 Magnum": 0.95
+  },
+  "devices": {
+    "muz_flash": 0.65,
+    "muz_supp": 0.2,
+    "muz_pistol_supp": 0.2
+  },
+  "light": {
+    "metres": 6.0,
+    "energy_night": 1.2,
+    "energy_noon": 0.25,
+    "colour": [1.0, 0.5, 0.3]
+  }
+}
