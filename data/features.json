@@ -31,6 +31,7 @@
     "gore": true,
     "armour": true,
     "body": true,
+    "food": true,
     "benchmark": true,
     "wires": true,
     "power": true,

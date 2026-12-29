@@ -39,6 +39,9 @@ const SELL_PLATE := Color(UiPalette.INK, 0.88)
 ## of that kind you pick up; a granted buy arrives within a round trip.
 const PENDING_SECONDS := 5.0
 
+## Said of what the trader will not buy.
+const NOT_WANTED := "The trader won't take this"
+
 var trader: Node
 var peer := 0
 
@@ -436,8 +439,8 @@ func _fill_detail() -> void:
 		_stats.add_child(_label(("%d tokens, up to %d" if tokens() >= int(repair["tokens"]) else "%d tokens (you have %d)") % [repair["tokens"], repair["most"] if tokens() >= int(repair["tokens"]) else tokens()], 17, TEXT if tokens() >= int(repair["tokens"]) else UiPalette.BAD))
 	var price := int(_detail["price"])
 	if bool(_detail["selling"]):
-		_price.text = "Trader pays %d tokens" % price
-		_price.add_theme_color_override(&"font_color", UiPalette.GOOD)
+		_price.text = "Trader pays %d tokens" % price if price > 0 else NOT_WANTED
+		_price.add_theme_color_override(&"font_color", UiPalette.GOOD if price > 0 else DIM)
 	elif can_afford(str(_detail["item"])):
 		_price.text = "Costs %d tokens" % price
 		_price.add_theme_color_override(&"font_color", ACCENT)
@@ -659,7 +662,7 @@ func _draw_good(tile: Control, item: String) -> void:
 		tile.draw_rect(Rect2(Vector2.ONE * GridPainter.GAP, Vector2(size * CELL) - Vector2.ONE * GridPainter.GAP * 2), UiPalette.STEEL_SUNK)
 	GridPainter.draw_tile(tile, inventory, {"item": item}, Vector2.ZERO, size.x, size.y, CELL, 1.0 if afford else UNAFFORDABLE_ALPHA)
 	var price := str(int(trader.call(&"price_of", item)))
-	GridPainter.draw_tag(tile, Vector2.ZERO, size.x, size.y, CELL, price, ACCENT if afford else Color(DIM, 0.6))
+	GridPainter.draw_tag(tile, Vector2.ZERO, size.x, size.y, CELL, price, ACCENT if afford else UiPalette.BAD)
 	if item == _hover:
 		tile.draw_rect(Rect2(Vector2.ZERO, tile.size).grow(-GridPainter.GAP), ACCENT, false, 2.0)
 	if inventory.call(&"item_icon_pending", item):
@@ -697,7 +700,8 @@ func _draw_overlay() -> void:
 		_overlay.draw_rect(box, SELL_FILL_HOT if hot else SELL_FILL)
 		_overlay.draw_rect(box, ACCENT, false, 2.0)
 		var font := _overlay.get_theme_default_font()
-		var text := "Sell for %d tokens" % int(trader.call(&"sell_price", str(_drag["item"])))
+		var pays := _worth(str(_drag["item"]), int(_drag["uid"]))
+		var text := "Sell for %d tokens" % pays if pays > 0 else NOT_WANTED
 		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, UiPalette.HEADING)
 		# On a dark plate at the top of the goods: over the pictures the words would get lost.
 		var plate := Rect2(Vector2(box.get_center().x - text_size.x / 2.0, box.position.y + box.size.y * 0.25) - Vector2(12.0, 6.0), text_size + Vector2(24.0, 12.0))
@@ -901,14 +905,18 @@ func _offer_for(placed: Dictionary) -> String:
 		return _offer_of(item)
 	var key := "%s#%d" % [item, data.hash()]
 	if not _offers.has(key):
-		_offers[key] = str(_worth(item, int(placed["uid"])))
+		_offers[key] = _offer_text(_worth(item, int(placed["uid"])))
 	return _offers[key]
 
 
 func _offer_of(item: String) -> String:
 	if not _offers.has(item):
-		_offers[item] = str(int(trader.call(&"sell_price", item)))
+		_offers[item] = _offer_text(int(trader.call(&"sell_price", item)))
 	return _offers[item]
+
+
+static func _offer_text(tokens: int) -> String:
+	return str(tokens) if tokens > 0 else "-"
 
 
 func _label(text: String, size: int, colour: Color) -> Label:

@@ -303,3 +303,15 @@ func test_a_burst_ends_on_time_between_thinks() -> void:
 	await _until(func() -> bool: return not enemy.intent().fire, 1.0)
 	assert_bool(enemy.intent().fire).is_false()
 	assert_float(brain._burst_pause).is_greater(0.0)
+
+
+func test_a_soldier_doubled_over_holds_its_fire() -> void:
+	var enemy := await _soldier()
+	var brain := _brain(enemy)
+	brain.set(&"_burst_left", 5.0)
+	enemy.intent().fire = true
+	brain.call(&"_carry_on", 0.01)
+	assert_bool(enemy.intent().fire).is_true()
+	enemy.limits.retching = true
+	brain.call(&"_carry_on", 0.01)
+	assert_bool(enemy.intent().fire).is_false()

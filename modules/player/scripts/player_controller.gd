@@ -324,7 +324,7 @@ func _process_tick(delta: float) -> void:
 
 func _wants_sprint() -> bool:
 	# Firing or aiming interrupts sprinting, as does moving anywhere but forward.
-	return limits.can_sprint and not limits.crawling and _intent.sprint and _intent.move.y > 0.0 and not _intent.fire and not _intent.aim
+	return limits.can_sprint and not limits.exhausted and not limits.crawling and _intent.sprint and _intent.move.y > 0.0 and not _intent.fire and not _intent.aim
 
 
 func _step_normal(delta: float) -> void:
@@ -397,7 +397,7 @@ func _step_normal(delta: float) -> void:
 			build = config["sprint_acceleration"]
 	if _intent.aim:
 		speed *= float(config["ads_speed_multiplier"])
-	speed *= carry_speed_multiplier * worn_speed_multiplier * limits.speed
+	speed *= carry_speed_multiplier * worn_speed_multiplier * limits.speed * limits.pace
 	if swimming:
 		speed = float(config["walk_speed"]) * float(config["swim_speed"])
 	elif depth > float(config["wade_depth"]):

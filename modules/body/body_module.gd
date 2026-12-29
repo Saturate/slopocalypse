@@ -419,6 +419,31 @@ func server_land(player: PlayerController, speed: float) -> void:
 			health.server_apply_damage(over * float(falls["damage_per_speed"]), null, StringName(leg), BodyRules.FALL)
 
 
+## Server: how much faster than usual `player`'s wounds use up food and water.
+func server_drain_of(player: PlayerController) -> float:
+	var model := model_of(player)
+	return float(BodyRules.effects(model.body, config)["drain"]) if model != null else 1.0
+
+
+## Server: takes `player`'s pain away for `seconds`, as painkillers do.
+func server_dull_pain(player: PlayerController, seconds: float) -> void:
+	var model := model_of(player)
+	if model != null:
+		model.body["painkillers"] = maxf(float(model.body["painkillers"]), seconds)
+		model.restless = true
+
+
+## Server: whether `player` is treating someone: their hands are full.
+func server_is_treating(player: PlayerController) -> bool:
+	return _treating.is_treating(player)
+
+
+## How many signs stand beside the health bar for `peer`, so others can stand after them.
+func signs_shown(peer: int) -> int:
+	var body := body_of(peer)
+	return BodyScreen.all_signs(body).size() if not body.is_empty() else 0
+
+
 ## Server: `player`'s body for their save, and back from it. Someone saved with nothing left in
 ## a vital part keeps the body their health gave them: nobody is restored dead.
 func server_body_fields(player: PlayerController) -> Dictionary:

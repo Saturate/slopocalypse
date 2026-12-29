@@ -36,6 +36,8 @@ const SUPPLY_SECONDS := 1.0
 var _data: Dictionary = {}
 ## Item id -> {size, kind, grid}, for the gear rules.
 var _defs: Dictionary = {}
+## Loot tables other modules added, by the table they are rolled beside.
+var _extra_loot: Dictionary[String, Array] = {}
 ## Server: peer id -> InventoryGear.
 var _grids: Dictionary = {}
 var _next_uid := 1
@@ -88,11 +90,7 @@ func _ready() -> void:
 	var parsed: Variant = Data.load_json(ITEMS)
 	_data = parsed if parsed is Dictionary else {}
 	var items: Dictionary = _data.get("items", {})
-	for id: String in items:
-		var def: Dictionary = items[id]
-		_defs[id] = {"size": def.get("size", [1, 1]), "kind": def.get("kind", ""), "grid": def.get("grid", null)}
-		if def.get("grid", null) == null:
-			(_defs[id] as Dictionary).erase("grid")
+	_define(items)
 	_mine = _new_grid()
 	# Loot on the ground is created by the server and replicated, like the car.
 	_loot_spawner.name = "LootSpawner"
@@ -127,6 +125,32 @@ func _ready() -> void:
 		add_child(_icons)
 
 
+func _define(items: Dictionary) -> void:
+	for id: String in items:
+		var def: Dictionary = items[id]
+		_defs[id] = {"size": def.get("size", [1, 1]), "kind": def.get("kind", ""), "grid": def.get("grid", null)}
+		if def.get("grid", null) == null:
+			(_defs[id] as Dictionary).erase("grid")
+
+
+## Everywhere, while modules load: a module brings its own items: `items`, `kinds` and
+## `categories` as items.json has them, and `loot`, tables rolled on top of the ones of the
+## same name (`crates`, `npc_loot`, `reward_loot`). They go when the module goes.
+func add_items(brought: Dictionary) -> void:
+	var items: Dictionary = (brought.get("items", {}) as Dictionary).duplicate()
+	for id: String in items.keys():
+		if _defs.has(id):
+			Log.error(&"inventory", "item '%s' is brought twice; keeping the first" % id)
+			items.erase(id)
+	(_data["items"] as Dictionary).merge(items)
+	_define(items)
+	for section: String in ["kinds", "categories"]:
+		(_data.get_or_add(section, {}) as Dictionary).merge(brought.get(section, {}))
+	for table: String in brought.get("loot", {}):
+		(_extra_loot.get_or_add(table, []) as Array).append(brought["loot"][table])
+	_mine = _new_grid()
+
+
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"player.spawned", _on_player_spawned)
 	EventBus.unsubscribe(&"player.interact", _on_player_interact)
@@ -146,7 +170,7 @@ func item_info(item: String) -> Dictionary:
 
 ## A fresh 3D model of `item` (its own voxel model, or one another module supplies for it,
 ## e.g. a gun part), or null if it has none.
-func item_model(item: String) -> Node3D:
+func item_model(item: String, data: Dictionary = {}) -> Node3D:
 	var own := str(item_info(item).get("model", ""))
 	var kind := VoxGear.kind_of(own)
 	if kind >= 0:
@@ -164,6 +188,12 @@ func item_model(item: String) -> Node3D:
 	var limb := VoxLimb.MODELS.find(own.trim_suffix("_soldier"))
 	if limb >= 0:
 		return _voxel_model(VoxLimb.new(), {"kind": limb, "cloth": int(own.ends_with("_soldier")), "seed": 1})
+	var food := VoxFood.kind_of(own)
+	if food >= 0:
+		var uses := float(item_info(item).get("uses", 1.0))
+		var meal := _voxel_model(VoxFood.new(), {"kind": food, "seed": 1, "left": float(data.get("uses", uses)) / uses})
+		meal.set_meta(&"icon_front", true)
+		return meal
 	var ask := {"item": item, "model": null}
 	EventBus.publish(&"inventory.item_model", ask)
 	return ask["model"] as Node3D
@@ -468,7 +498,7 @@ func _full_rounds(item: String) -> Array:
 ## Server: gives `peer` a roll on `reward_loot` (a mission paid out), with found contents;
 ## what does not fit lands at their feet rather than vanishing.
 func server_give_reward(peer: int) -> void:
-	for item: String in _roll(_data.get("reward_loot", {})):
+	for item: String in _roll_all("reward_loot"):
 		var data := rolled_data(item, "loot")
 		if server_give(peer, item, data):
 			continue
@@ -898,7 +928,7 @@ func server_clear_spoiled(now: float) -> void:
 
 ## Whether `model` (an item's `model`) is one this module makes itself.
 static func has_own_model(model: String) -> bool:
-	return VoxGear.kind_of(model) >= 0 or VoxAmmo.round_of(model).x >= 0 or VoxMedical.kind_of(model) >= 0 or VoxLimb.MODELS.has(model.trim_suffix("_soldier"))
+	return VoxGear.kind_of(model) >= 0 or VoxAmmo.round_of(model).x >= 0 or VoxMedical.kind_of(model) >= 0 or VoxFood.kind_of(model) >= 0 or VoxLimb.MODELS.has(model.trim_suffix("_soldier"))
 
 
 func _make_loot(data: Variant) -> Node:
@@ -918,7 +948,7 @@ func _make_loot(data: Variant) -> Node:
 	# Gear with its own model lies on the ground as that model.
 	var own_model := str(def.get("model", ""))
 	if DisplayServer.get_name() != "headless" and has_own_model(own_model):
-		var model := item_model(item)
+		var model := item_model(item, info.get("data", {}))
 		if model != null:
 			loot.set_visual(model)
 	# Other modules (weapons) may dress it with the real model.
@@ -1166,7 +1196,7 @@ func _on_enemy_died(p: Dictionary) -> void:
 
 ## Item ids for an enemy's pockets: a few rolls on the weighted loot table.
 func _roll_loot() -> Array:
-	return _roll(_data.get("npc_loot", {}))
+	return _roll_all("npc_loot")
 
 
 ## Server: everything the dead carried stays on their body where they fell, for anyone to
@@ -1240,7 +1270,7 @@ func server_spawn_crate(at: Vector3) -> LootCrate:
 	_loot_count += 1
 	var crate: LootCrate = _crate_spawner.spawn({"index": _loot_count, "position": at})
 	var id := _new_container(crate, _crate_grid())
-	_fill(_containers[id], _roll(_crates_data()), [], "loot")
+	_fill(_containers[id], _roll_all("crates"), [], "loot")
 	_crates.append(crate)
 	return crate
 
@@ -1260,7 +1290,7 @@ func server_spawn_mission_crate(at: Vector3, items: Array) -> LootCrate:
 
 ## A roll of crate loot (item ids) from the crate table, for crates other modules place.
 func roll_crate_loot() -> Array:
-	return _roll(_crates_data())
+	return _roll_all("crates")
 
 
 ## Server: removes a crate or body and whatever is still in it.
@@ -1636,18 +1666,27 @@ func server_use(peer: int, item: String) -> bool:
 ## Server: spends one of the `uses` an `item` is good for, from the one most used up; the last
 ## use takes the item. False when they have none.
 func server_spend_use(peer: int, item: String, uses: int) -> bool:
+	var most_used := server_most_used(peer, item, uses)
+	return not most_used.is_empty() and server_set_uses(peer, int(most_used["uid"]), int(most_used["left"]) - 1)
+
+
+## Server: the `item` they carry with the fewest of its `uses` left, `{uid, left}`, or {}.
+func server_most_used(peer: int, item: String, uses: int) -> Dictionary:
 	var best := {}
 	for placed: Dictionary in _carried(peer, func(p: Dictionary) -> bool: return str(p["item"]) == item):
 		var left := int(item_data(int(placed["uid"])).get("uses", uses))
 		if best.is_empty() or left < int(best["left"]):
 			best = {"uid": int(placed["uid"]), "left": left}
-	if best.is_empty():
-		return false
-	if int(best["left"]) <= 1:
-		return not server_take_uid(peer, int(best["uid"])).is_empty()
-	var data := item_data(int(best["uid"])).duplicate(true)
-	data["uses"] = int(best["left"]) - 1
-	server_set_item_data(peer, int(best["uid"]), data)
+	return best
+
+
+## Server: leaves `left` uses in the item `uid`; none takes it away.
+func server_set_uses(peer: int, uid: int, left: int) -> bool:
+	if left <= 0:
+		return not server_take_uid(peer, uid).is_empty()
+	var data := item_data(uid).duplicate(true)
+	data["uses"] = left
+	server_set_item_data(peer, uid, data)
 	return true
 
 
@@ -1719,7 +1758,7 @@ func _physics_tick(delta: float) -> void:
 			_crate_refill.erase(crate)
 			var grid := _grid_of_container(crate)
 			if grid != null and grid.is_empty():
-				_fill(grid, _roll(_crates_data()), [], "loot")
+				_fill(grid, _roll_all("crates"), [], "loot")
 			_container_changed(int(crate.get_meta(&"container", -1)))
 	for id: int in _body_left.keys():
 		_body_left[id] = float(_body_left[id]) - delta
@@ -1729,6 +1768,14 @@ func _physics_tick(delta: float) -> void:
 	for peer: int in _viewers.keys():
 		if _session(peer) == null:
 			server_close(peer)
+
+
+## A roll on the table `named` in items.json, and on what other modules put beside it.
+func _roll_all(named: String) -> Array:
+	var out := _roll(_data.get(named, {}))
+	for table: Dictionary in _extra_loot.get(named, []):
+		out.append_array(_roll(table))
+	return out
 
 
 ## Item ids from a loot table `{rolls: [min, max], items: {id: weight}}`.

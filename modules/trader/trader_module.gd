@@ -14,6 +14,8 @@ const FACING := 0.6
 
 var config: Dictionary = {}
 var _stall: TraderStall
+## The goods and tabs with what other modules bring, once they have all loaded.
+var _goods: Dictionary = {}
 
 
 func _ready() -> void:
@@ -35,14 +37,22 @@ func _exit_tree() -> void:
 
 ## The stock: `[{item, price}]`.
 func stock() -> Array:
-	return config.get("stock", [])
+	return _all_goods()["stock"]
+
+
+## Other modules add to `stock` and `tabs` through `trader.stocking`, asked once.
+func _all_goods() -> Dictionary:
+	if _goods.is_empty():
+		_goods = {"stock": (config.get("stock", []) as Array).duplicate(), "tabs": (config.get("tabs", []) as Array).duplicate()}
+		EventBus.publish(&"trader.stocking", _goods)
+	return _goods
 
 
 ## The trade screen's tabs over the goods, `[{category, label}]` (categories from the
 ## inventory's item data). A tab of category `all` shows everything; the last tab also holds
 ## goods whose category no tab names.
 func tabs() -> Array:
-	return config.get("tabs", [])
+	return _all_goods()["tabs"]
 
 
 ## What a purchase of `item` comes with: the stock entry's `count` for rounds (a box of
@@ -70,6 +80,8 @@ func price_of(item: String) -> int:
 
 ## What the trader pays for an item.
 func sell_price(item: String) -> int:
+	if not str(appraise(item, {})["refused"]).is_empty():
+		return 0
 	return maxi(1, int(round(price_of(item) * float(config.get("sell_share", 0.5)))))
 
 
@@ -84,16 +96,20 @@ func sell_value(item: String, held: int) -> int:
 
 
 ## What a module says about one item as it is, by `data` (how worn it is): `share` of its
-## price, and `tokens` and `mended` (its data afterwards) when it can be repaired.
+## price, `tokens` and `mended` (its data afterwards) when it can be repaired, and `refused`
+## when the trader will not have it.
 func appraise(item: String, data: Dictionary) -> Dictionary:
-	var ask := {"item": item, "data": data, "share": 1.0, "tokens": 0, "mended": {}}
+	var ask := {"item": item, "data": data, "share": 1.0, "tokens": 0, "mended": {}, "refused": ""}
 	EventBus.publish(&"trader.appraise", ask)
 	return ask
 
 
 ## What `held` of `item` with this `data` sells for: worn things for less.
 func worn_value(item: String, held: int, data: Dictionary) -> int:
-	return maxi(1, roundi(sell_value(item, held) * float(appraise(item, data)["share"])))
+	var offer := appraise(item, data)
+	if not str(offer["refused"]).is_empty():
+		return 0
+	return maxi(1, roundi(sell_value(item, held) * float(offer["share"])))
 
 
 ## What the rounds loaded in a magazine or gun sell for, by the round as loose ones do.
@@ -215,6 +231,10 @@ func server_sell(peer: int, uid: int) -> bool:
 	var inventory := get_tree().get_first_node_in_group(&"inventory_api")
 	if missions == null or inventory == null or not _near(_player_of(peer)):
 		EventBus.publish(&"trader.refused", {"peer": peer, "uid": uid, "reason": "not at the stall"})
+		return false
+	var no := str(appraise(str(inventory.call(&"item_of", peer, uid)), inventory.call(&"data_of", uid))["refused"])
+	if not no.is_empty():
+		EventBus.publish(&"trader.refused", {"peer": peer, "uid": uid, "reason": no})
 		return false
 	var held := int(inventory.call(&"count_of", uid))
 	var loaded: Array = (inventory.call(&"rounds_of", uid) as Array).duplicate()

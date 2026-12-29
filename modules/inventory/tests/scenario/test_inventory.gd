@@ -109,3 +109,13 @@ func test_a_bolt_action_goes_into_an_empty_pack_and_comes_back_out() -> void:
 	assert_int(gear.items("backpack").filter(func(i: Dictionary) -> bool: return i["item"] == "gun_bolt").size()).is_equal(2)
 	assert_bool(_module.call(&"server_take", 11, "gun_bolt")).is_true()
 	assert_int(_module.call(&"count", 11, "gun_bolt")).is_equal(1)
+
+
+func test_an_item_brought_twice_keeps_the_first() -> void:
+	var before: Dictionary = (_module.call(&"item_info", "medkit") as Dictionary).duplicate()
+	Log.begin_capture()
+	_module.call(&"add_items", {"items": {"medkit": {"name": "Other", "size": [4, 4], "kind": "med"}}})
+	var said: Array = Log.end_capture()
+	assert_int(said.size()).is_equal(1)
+	assert_dict(_module.call(&"item_info", "medkit")).is_equal(before)
+	assert_array((_module.get(&"_defs") as Dictionary)["medkit"]["size"]).is_equal(before["size"])
