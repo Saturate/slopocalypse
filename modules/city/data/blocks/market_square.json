@@ -257,10 +257,11 @@
    "yaw": 0
   },
   {
-   "generator": "VoxLeafTree",
+   "generator": "VoxTree",
    "params": {
     "seed": 70,
-    "height": 7.0
+    "kind": 2.0,
+    "tall": 0.3
    },
    "at": [
     -14,
@@ -270,10 +271,11 @@
    "yaw": 0
   },
   {
-   "generator": "VoxLeafTree",
+   "generator": "VoxTree",
    "params": {
     "seed": 71,
-    "height": 7.0
+    "kind": 2.0,
+    "tall": 0.3
    },
    "at": [
     14,
@@ -283,10 +285,11 @@
    "yaw": 90
   },
   {
-   "generator": "VoxLeafTree",
+   "generator": "VoxTree",
    "params": {
     "seed": 72,
-    "height": 7.0
+    "kind": 2.0,
+    "tall": 0.3
    },
    "at": [
     -14,
@@ -296,10 +299,11 @@
    "yaw": 180
   },
   {
-   "generator": "VoxLeafTree",
+   "generator": "VoxTree",
    "params": {
     "seed": 73,
-    "height": 7.0
+    "kind": 2.0,
+    "tall": 0.3
    },
    "at": [
     14,

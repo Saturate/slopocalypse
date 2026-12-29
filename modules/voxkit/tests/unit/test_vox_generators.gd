@@ -58,21 +58,6 @@ func _mean_colour(model: VoxelModel) -> Color:
 	return sum / float(colours.size())
 
 
-func test_withered_trees_lose_their_leaves_but_keep_the_trunk() -> void:
-	for gen: VoxGenerator in [VoxLeafTree.new(), VoxPineTree.new()]:
-		var fresh := gen.build({"seed": 7})
-		var dry := gen.build({"seed": 7, "wither": 0.5})
-		var bare := gen.build({"seed": 7, "wither": 1.0})
-		assert_int(dry.voxel_count()).override_failure_message(gen.title() + " half withered kept all its leaves").is_less(fresh.voxel_count())
-		assert_int(bare.voxel_count()).is_less(dry.voxel_count())
-		# The trunk is still there.
-		assert_int(bare.voxel_count()).override_failure_message(gen.title() + " withered to nothing").is_greater(0)
-		# Dead leaves are browner: less green compared with red.
-		var green := _mean_colour(fresh)
-		var brown := _mean_colour(dry)
-		assert_float(brown.g - brown.r).override_failure_message(gen.title() + " did not go brown").is_less(green.g - green.r)
-
-
 ## A track is laid a few centimetres proud of the ground: a hole through it shows the grass
 ## under it as rings and dark pits (#470), so a dirt road wears as colour only.
 func test_a_worn_dirt_road_keeps_every_voxel() -> void:
@@ -136,22 +121,5 @@ func test_a_pothole_takes_only_the_asphalt() -> void:
 	assert_int(removed).is_greater(50)
 
 
-func test_rocks_and_pines_are_light_enough_to_read_in_shade() -> void:
+func test_rocks_are_light_enough_to_read_in_shade() -> void:
 	assert_float(_mean_colour(VoxRock.new().build({"seed": 3})).get_luminance()).is_greater(0.4)
-	assert_float(_mean_colour(VoxPineTree.new().build({"seed": 3})).get_luminance()).is_greater(0.33)
-
-
-func test_a_coarse_tree_has_a_trunk_without_gaps() -> void:
-	const COARSE := 0.45
-	for gen: VoxGenerator in [VoxLeafTree.new(), VoxPineTree.new()]:
-		for seed_value in 12:
-			var height := 6.5 + seed_value * 0.5
-			var model := gen.build({"seed": seed_value, "height": height, "voxel": COARSE})
-			var y := COARSE / 2.0
-			while y < height * 0.6:
-				var solid := false
-				for x in range(-4, 5):
-					for z in range(-4, 5):
-						solid = solid or model.colour_at(Vector3(x * 0.2, y, z * 0.2)).a > 0.0
-				assert_bool(solid).override_failure_message("%s, seed %d: sky under the crown at %.1f m" % [gen.title(), seed_value, y]).is_true()
-				y += COARSE

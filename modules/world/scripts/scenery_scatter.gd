@@ -16,15 +16,13 @@ extends Node3D
 ## the frame waited on them (#522). Without a screen there is no
 ## frame to keep and no cap.
 const MAX_PLANS := 6
-const REQUIRED := {"seed": TYPE_FLOAT, "trees_per_hectare": TYPE_FLOAT, "rocks_per_hectare": TYPE_FLOAT, "clear_radius": TYPE_FLOAT, "max_steepness": TYPE_FLOAT, "road_clearance": TYPE_FLOAT, "load_distance": TYPE_FLOAT, "collision_distance": TYPE_FLOAT, "tree_detail_distance": TYPE_FLOAT, "road_detail_distance": TYPE_FLOAT, "variants": TYPE_FLOAT, "tree_hits": TYPE_FLOAT, "tree_blast_reach": TYPE_FLOAT, "tree_fall_seconds": TYPE_FLOAT, "tree_collapse": TYPE_FLOAT, "tree_wither_seconds": TYPE_FLOAT, "build_budget_ms": TYPE_FLOAT, "site_clearance": TYPE_DICTIONARY, "power_clearance": TYPE_DICTIONARY, "camp_clearance": TYPE_FLOAT}
+const REQUIRED := {"seed": TYPE_FLOAT, "trees_per_hectare": TYPE_FLOAT, "rocks_per_hectare": TYPE_FLOAT, "clear_radius": TYPE_FLOAT, "max_steepness": TYPE_FLOAT, "road_clearance": TYPE_FLOAT, "load_distance": TYPE_FLOAT, "collision_distance": TYPE_FLOAT, "tree_detail_distance": TYPE_FLOAT, "road_detail_distance": TYPE_FLOAT, "variants": TYPE_FLOAT, "pines": TYPE_ARRAY, "leaf_trees": TYPE_ARRAY, "tree_hits": TYPE_FLOAT, "tree_blast_reach": TYPE_FLOAT, "tree_fall_seconds": TYPE_FLOAT, "tree_collapse": TYPE_FLOAT, "tree_wither_seconds": TYPE_FLOAT, "build_budget_ms": TYPE_FLOAT, "site_clearance": TYPE_DICTIONARY, "power_clearance": TYPE_DICTIONARY, "camp_clearance": TYPE_FLOAT}
 
 const CHUNK := 64.0
 ## Chunks split across the width into cells, so distance culling works per cell.
 const CELL := 64.0
 ## Longest road face before it is bent, in metres.
 const ROAD_BEND_STEP := 1.0
-const TREE_NEAR_VOXEL := 0.15
-const TREE_FAR_VOXEL := 0.45
 const ROCK_VOXEL := 0.1
 const ROAD_VOXEL := 0.1
 ## A road far off is flat faces this many voxels across and along it, narrow enough to keep its
@@ -64,7 +62,7 @@ var _chunks: Dictionary[int, Node3D] = {}
 ## Circles kept free of trees, rocks and grass (where another module puts buildings), as
 ## (x, z, radius).
 var _clearings: Array[Vector3] = []
-## Variant lists per kind: {near: Mesh, far: Mesh, height, trunk} for trees,
+## Variant lists: {kind, near: Mesh, far: Mesh, height, trunk, crown, shape: TreeShape} for trees,
 ## {mesh: Mesh, shape: Shape3D, top} for rocks.
 var _pines: Array[Dictionary] = []
 var _leafs: Array[Dictionary] = []
@@ -463,27 +461,24 @@ func _make_variants() -> void:
 		var mesh := VoxGenerator.to_mesh(rock.build(p))
 		var top := mesh.get_aabb().end.y
 		_rocks.append({"mesh": mesh, "shape": mesh.create_convex_shape(true, true), "top": top})
-		_pines.append(_tree(VoxPineTree.new(), {"seed": _seed + 100 + v, "height": 8.0 + v * 1.3}))
-		_leafs.append(_tree(VoxLeafTree.new(), {"seed": _seed + 300 + v, "height": 6.5 + v * 1.0}))
+	for named: String in _cfg["pines"]:
+		_pines.append(_tree(named, _seed + 100 + _pines.size()))
+	for named: String in _cfg["leaf_trees"]:
+		_leafs.append(_tree(named, _seed + 300 + _leafs.size()))
 
 
-func _tree(gen: VoxGenerator, p: Dictionary) -> Dictionary:
-	var values := gen.with_defaults(p)
-	var h := float(values["height"])
-	# Crown as (centre height, radius, length) for the sight blocker.
-	var crown := Vector3(h * 0.6, float(values.get("width", 0.3)) * h * 0.8, h * 0.75)
-	if values.has("crown"):
-		var size := float(values["crown"])
-		crown = Vector3(h - size * 0.45, size * 0.8, size * 1.4)
-	var out := {"height": h, "trunk": float(values["trunk"]), "crown": crown}
+## A kind of tree as it stands in the woods. Which one stands where is the server's plan as much
+## as everyone's, so every machine grows it; only a client draws it.
+func _tree(named: String, seed_value: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var shape := TreeShape.grow(named, seed_value, rng.randf())
+	var out := {"kind": named, "height": shape.height, "trunk": shape.trunk, "crown": shape.crown(), "shape": shape}
 	if _visual:
-		values["voxel"] = TREE_NEAR_VOXEL
-		out["near"] = VoxGenerator.to_mesh(gen.build(values))
-		# For rebuilding one tree on its own when it is cut down.
-		out["gen"] = gen
-		out["values"] = values.duplicate()
-		values["voxel"] = TREE_FAR_VOXEL
-		out["far"] = VoxGenerator.to_mesh(gen.build(values))
+		var detail := float(_cfg["tree_detail_distance"])
+		var seen := float(_cfg["load_distance"])
+		out["near"] = TreeLook.faded(shape.whole(false), false, detail, seen)
+		out["far"] = TreeLook.faded(shape.whole(true), true, detail, seen)
 	return out
 
 
@@ -719,10 +714,13 @@ func _add_instances(node: Node3D, key: Array, transforms: Array) -> Array:
 		return []
 	var tree: Dictionary = (_pines if kind == "pine" else _leafs)[v]
 	var near := _multimesh(node, tree["near"], transforms, [], centre)
-	near.visibility_range_end = detail
+	# Each tree changes over by its own distance, in the shader; the nodes are only left out
+	# where none of theirs can show.
+	var reach := CELL * sqrt(0.5) + TreeLook.BLEND
+	near.visibility_range_end = detail + reach
 	var far := _multimesh(node, tree["far"], transforms, [], centre)
-	far.visibility_range_begin = detail
-	far.visibility_range_end = float(_cfg["load_distance"]) + CHUNK
+	far.visibility_range_begin = maxf(detail - reach, 0.0)
+	far.visibility_range_end = float(_cfg["load_distance"]) + reach
 	return [near, far]
 
 
@@ -857,7 +855,7 @@ func tree_record(id: Vector2i) -> Dictionary:
 	return (_trees[id.x] as Array)[id.y]
 
 
-## The generator, its values and meshes for the kind of tree `id` is.
+## The shape and meshes of the kind of tree `id` is.
 func tree_variant(id: Vector2i) -> Dictionary:
 	var tree := tree_record(id)
 	return ((_pines if tree["kind"] == "pine" else _leafs) as Array)[int(tree["v"])]
