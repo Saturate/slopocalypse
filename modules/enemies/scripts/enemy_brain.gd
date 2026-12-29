@@ -43,6 +43,10 @@ enum State { PATROL, FIGHT, CHASE }
 
 ## How high on a player to aim and to check sight against: the chest.
 const CHEST := 1.3
+## How long, in physics ticks, and how far someone moves before the grass they are in is
+## looked up again.
+const GRASS_TICKS := 15
+const GRASS_STEP := 0.5
 ## Soldiers set their sights in steps of this many metres.
 const LEAD_STEP := 10.0
 ## Close enough to a patrol point to count as there.
@@ -112,6 +116,9 @@ var _rng := RandomNumberGenerator.new()
 var _yaw := 0.0
 var _pitch := 0.0
 var _seen_for := 0.0
+## Player's instance id -> physics tick this soldier last heard them fire, or their round
+## pass.
+var _gave_away: Dictionary[int, int] = {}
 var _lost_for := 0.0
 var _goal := Vector3.ZERO
 var _pause := 0.0
@@ -610,10 +617,58 @@ func _find_target() -> Node3D:
 		# Something already being fought is tracked all round, not only ahead.
 		if player != target and not in_cone(eye, _yaw, chest, cone):
 			continue
-		if _sees(player, eye, best_d):
+		if _sees(player, eye, minf(best_d, _spot_range(player, eye))):
 			best = player
 			best_d = eye.distance_to(chest)
 	return best
+
+
+## Metres `who` can be made out from `eye`: the whole sight range, less for a player down in
+## tall grass. Someone it is already fighting is followed further, and firing gives them away.
+func _spot_range(who: Node3D, eye: Vector3) -> float:
+	var full := float(config["sight_range"])
+	var cfg: Dictionary = config.get("grass", {})
+	if cfg.is_empty() or not who.is_in_group(&"players") or not who.has_method(&"height"):
+		return full
+	var fired := int(_gave_away.get(who.get_instance_id(), -1))
+	if fired >= 0 and Engine.get_physics_frames() - fired < float(cfg["fired_seconds"]) * Engine.physics_ticks_per_second:
+		return full
+	var near := float(cfg["tracked_range"] if who == target and state == State.FIGHT else cfg["hidden_range"])
+	var away := eye - who.global_position
+	var tall := float(who.call(&"height"))
+	if away.length() <= near or away.length() > full + CHEST or tall > float(cfg["low_metres"]):
+		return full
+	var down := rad_to_deg(asin(clampf(away.normalized().y, -1.0, 1.0)))
+	var share := _grass_over(who) / tall
+	return spot_range(share, down, near, full, cfg)
+
+
+## How far off someone with `share` of their height in grass is made out, by an eye looking
+## `down` degrees at them: `full` metres up to share_from, `near` from share_hidden on.
+## Looking down between the two look_down_degrees it hides less and less, then nothing.
+static func spot_range(share: float, down: float, near: float, full: float, cfg: Dictionary) -> float:
+	var hidden := clampf(inverse_lerp(float(cfg["share_from"]), float(cfg["share_hidden"]), share), 0.0, 1.0)
+	var steep: Array = cfg["look_down_degrees"]
+	hidden *= 1.0 - clampf(inverse_lerp(float(steep[0]), float(steep[1]), down), 0.0, 1.0)
+	return lerpf(full, near, hidden)
+
+
+## Metres of grass over `who`'s feet, from whatever in the `sight_cover` group knows
+## (`grass_cover(feet)`), kept on them so a squad looks it up once.
+func _grass_over(who: Node3D) -> float:
+	var tick := Engine.get_physics_frames()
+	var feet := who.global_position
+	var kept: Dictionary = who.get_meta(&"grass_over", {})
+	if not kept.is_empty() and tick - int(kept["tick"]) < GRASS_TICKS and (kept["at"] as Vector3).distance_to(feet) < GRASS_STEP:
+		return kept["metres"]
+	var t := Prof.start()
+	var metres := 0.0
+	for cover in get_tree().get_nodes_in_group(&"sight_cover"):
+		if cover.has_method(&"grass_cover"):
+			metres = maxf(metres, float(cover.call(&"grass_cover", feet)))
+	who.set_meta(&"grass_over", {"tick": tick, "at": feet, "metres": metres})
+	Prof.stop(&"enemies/grass", t)
+	return metres
 
 
 ## Whether it sees `who` (a living, hostile foe) from `eye` within `reach` metres.
@@ -664,6 +719,7 @@ func _on_shot_heard(p: Dictionary) -> void:
 		return
 	if body.global_position.distance_to(shooter.global_position) > float(config["hearing_range"]):
 		return
+	_gave_away[shooter.get_instance_id()] = Engine.get_physics_frames()
 	if target == null or state == State.PATROL:
 		target = shooter
 		last_seen = shooter.global_position
@@ -684,6 +740,7 @@ func _on_near_miss(p: Dictionary) -> void:
 		return
 	suppression += float(sup.get("per_shot", 0.25))
 	_since_shot_at = 0.0
+	_gave_away[shooter.get_instance_id()] = Engine.get_physics_frames()
 	var new_foe := target == null
 	if new_foe:
 		target = shooter

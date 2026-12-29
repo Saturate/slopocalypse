@@ -133,6 +133,21 @@ func _height_at(x: float, z: float, digs: Array, clearings: Array[Vector3], yard
 	return lerpf(kept, stands, smoothstep(ROAD_GAP, float(_cfg["verge"]), road))
 
 
+## Metres of grass someone at (x, z) can hide in, thin grass counting for less: what `bake`
+## draws there, for a server that draws nothing. `level`, `digs`, `clearings` and `yards` as
+## for `bake`.
+func cover_at(x: float, z: float, level: Callable, digs: Array, clearings: Array[Vector3], yards: Array[Rect2]) -> float:
+	var thick := _thickness(x, z)
+	if thick <= 0.02:
+		return 0.0
+	var here := float(level.call(x, z))
+	var slope := Vector2(float(level.call(x + 1.0, z)) - here, float(level.call(x, z + 1.0)) - here).length()
+	if slope > float(_cfg["max_steepness"]) and _heights.road_edge_distance(x, z) > BANK:
+		return 0.0
+	var burnt := scorched(x, z, digs, float(_cfg["scorch"]), _uneven.get_noise_2d(x * 3.0, z * 3.0) * RAGGED)
+	return _height_at(x, z, digs, clearings, yards) * thick * lerpf(1.0, STUBBLE, burnt)
+
+
 ## Those of `digs` big enough to scorch what is round them.
 static func scorchers(digs: Array) -> Array:
 	return digs.filter(func(d: Vector4) -> bool: return d.w >= SCORCH_FROM)
@@ -177,6 +192,9 @@ func _country(origin: Vector2) -> Array[Vector2]:
 		for i in range(0, SIDE, BIOME_STEP):
 			var x := origin.x + i * STEP
 			var z := origin.y + j * STEP
-			var thick := 1.0 - _biomes.forest(x, z) * 0.8 - _biomes.rock(x, z) * 0.6 - _biomes.sand(x, z)
-			out.append(Vector2(_biomes.dry(x, z), clampf(thick, 0.0, 1.0)))
+			out.append(Vector2(_biomes.dry(x, z), _thickness(x, z)))
 	return out
+
+
+func _thickness(x: float, z: float) -> float:
+	return clampf(1.0 - _biomes.forest(x, z) * 0.8 - _biomes.rock(x, z) * 0.6 - _biomes.sand(x, z), 0.0, 1.0)

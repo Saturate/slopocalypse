@@ -22,6 +22,16 @@
   "walk_speed_share": 0.55,
   "sight_range": 70.0,
   "sight_cone_degrees": 120.0,
+  "grass": {
+    "_comment": "Server: a player down in tall grass is harder to spot (#329). The share of their height in the grass counts: up to share_from it does nothing, from share_hidden on they are only made out within hidden_range metres (tracked_range by a soldier already fighting them), and in between it falls from sight_range. Nobody taller than low_metres hides (standing is 1.8, crouched 1.1, crawling 0.7). Looked at from above it hides less from the first of look_down_degrees (on flat ground a soldier 12 m off looks down 8) and not at all from the second. Firing gives them away for fired_seconds to every soldier who hears it or whose head the round passes.",
+    "low_metres": 1.4,
+    "share_from": 0.45,
+    "share_hidden": 0.65,
+    "hidden_range": 12.0,
+    "tracked_range": 25.0,
+    "look_down_degrees": [10.0, 30.0],
+    "fired_seconds": 4.0
+  },
   "hearing_range": 45.0,
   "reaction_seconds": 1.0,
   "aim_error_degrees": [

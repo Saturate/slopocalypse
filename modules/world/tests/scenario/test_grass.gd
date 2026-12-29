@@ -208,3 +208,17 @@ func test_a_crater_over_the_edge_of_a_tile_is_known_on_the_other_side() -> void:
 	world.call(&"server_dig", Vector3(edge + 3.0, float(world.call(&"ground_height", edge + 3.0, home.z)), home.z), 2.5)
 	var now: Dictionary = world.call(&"ground_now", Vector2(edge - 2.0, home.z))
 	assert_int((now["digs"] as Array).size()).is_equal(1)
+
+
+func test_the_cover_a_server_works_out_is_the_grass_clients_draw() -> void:
+	var middle := _meadow()
+	var none: Array[Vector3] = []
+	var no_yards: Array[Rect2] = []
+	var digs := [Vector4(middle.x, 1.0, middle.y, 2.5)]
+	var image: Image = _bake(_cell_of(middle), digs)["image"]
+	var corner := Vector2(_cell_of(middle)) * GrassMap.CELL
+	for j in range(0, GrassMap.SIDE, GrassMap.BIOME_STEP):
+		for i in range(0, GrassMap.SIDE, GrassMap.BIOME_STEP):
+			var at := corner + Vector2(i, j) * GrassMap.STEP
+			var drawn := image.get_pixel(i, j)
+			assert_float(_maps().cover_at(at.x, at.y, _shape.height_at, digs, none, no_yards)).is_equal_approx(drawn.g * drawn.a, 0.01)
