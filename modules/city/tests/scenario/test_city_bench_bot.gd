@@ -28,3 +28,26 @@ func test_the_bench_walker_cannot_be_killed() -> void:
 func test_without_the_bench_walk_players_can_be_killed() -> void:
 	var player := _spawn(PackedStringArray(["--start=city"]))
 	assert_bool(HealthComponent.find_on(player).invulnerable).is_false()
+
+
+func test_soldiers_stay_where_they_are_put_and_can_be_killed() -> void:
+	var moved: Array[Node] = []
+	var note := func(p: Dictionary) -> void: moved.append(p["player"])
+	EventBus.subscribe(&"player.move_requested", note)
+	Net.extra_args = PackedStringArray(["--start=city", "--bot=city"])
+	var city: Node = auto_free((load(CITY) as GDScript).new())
+	add_child(city)
+	var site: CitySite = auto_free(CitySite.new())
+	site.config = Data.load_json("res://modules/city/data/city.json")
+	add_child(site)
+	city.set(&"site", site)
+	var people: Array[PlayerController] = []
+	for npc: bool in [false, true]:
+		var person: PlayerController = auto_free((load(PLAYER) as PackedScene).instantiate())
+		add_child(person)
+		EventBus.publish(&"player.spawned", {"player": person, "local": false, "npc": npc})
+		people.append(person)
+	await get_tree().process_frame
+	EventBus.unsubscribe(&"player.move_requested", note)
+	assert_array(moved).contains_exactly([people[0]])
+	assert_bool(HealthComponent.find_on(people[1]).invulnerable).is_false()
