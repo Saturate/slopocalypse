@@ -1,0 +1,15 @@
+{
+  "stomach": 0.5,
+  "chest": 0.64,
+  "arms": 0.45,
+  "torso_half_width": 0.2,
+  "middles": {
+    "head": [0.0, 0.92],
+    "chest": [0.0, 0.73],
+    "stomach": [0.0, 0.57],
+    "left_arm": [-0.27, 0.65],
+    "right_arm": [0.27, 0.65],
+    "left_leg": [-0.1, 0.25],
+    "right_leg": [0.1, 0.25]
+  }
+}

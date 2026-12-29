@@ -16,7 +16,8 @@ use std::collections::BTreeMap;
 /// 7: each player's kill stats (`player_stats`, a counter per key).
 /// 8: ground loot and crate items carry their own data too (`data`: a stack's count, a
 /// magazine's rounds; docs/decisions/0023).
-pub const SCHEMA_VERSION: i64 = 8;
+/// 9: each player's body in parts (`player_body`, a number per field of a part).
+pub const SCHEMA_VERSION: i64 = 9;
 pub const MAX_NAME_CHARS: usize = 16;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -47,6 +48,9 @@ pub struct PlayerSave {
     pub standing: BTreeMap<String, f64>,
     /// Kill stats: counter name ("kills.soldier.militia", "longest_kill") -> value.
     pub stats: BTreeMap<String, f64>,
+    /// The body in parts: field ("left_arm.health", "painkillers") -> value. Empty: sound as
+    /// far as `health` says.
+    pub body: BTreeMap<String, f64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -288,6 +292,20 @@ impl Store {
             tx.execute_batch("PRAGMA user_version = 8;")?;
             tx.commit()?;
         }
+        if version < 9 {
+            // Older files have none: everyone's parts are as hurt as their health says.
+            db.execute_batch(
+                "BEGIN;
+                CREATE TABLE player_body (
+                    player TEXT NOT NULL COLLATE NOCASE REFERENCES players(name) ON DELETE CASCADE,
+                    field TEXT NOT NULL,
+                    value REAL NOT NULL,
+                    PRIMARY KEY (player, field)
+                );
+                PRAGMA user_version = 9;
+                COMMIT;",
+            )?;
+        }
         Ok(Store { db })
     }
 
@@ -333,6 +351,7 @@ impl Store {
         tx.execute("DELETE FROM player_builds WHERE player = ?1", [name])?;
         tx.execute("DELETE FROM player_standing WHERE player = ?1", [name])?;
         tx.execute("DELETE FROM player_stats WHERE player = ?1", [name])?;
+        tx.execute("DELETE FROM player_body WHERE player = ?1", [name])?;
         {
             let mut add = tx.prepare(
                 "INSERT INTO player_items (player, item, x, y, rotated, container, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -366,6 +385,11 @@ impl Store {
                 tx.prepare("INSERT INTO player_stats (player, stat, value) VALUES (?1, ?2, ?3)")?;
             for (stat, value) in &save.stats {
                 count.execute(params![name, stat, value.max(0.0)])?;
+            }
+            let mut part =
+                tx.prepare("INSERT INTO player_body (player, field, value) VALUES (?1, ?2, ?3)")?;
+            for (field, value) in &save.body {
+                part.execute(params![name, field, value.max(0.0)])?;
             }
         }
         tx.commit()?;
@@ -440,6 +464,14 @@ impl Store {
                 Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?))
             })?
             .collect::<rusqlite::Result<BTreeMap<_, _>>>()?;
+        let mut body_q = self
+            .db
+            .prepare("SELECT field, value FROM player_body WHERE player = ?1")?;
+        let body = body_q
+            .query_map([name], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?))
+            })?
+            .collect::<rusqlite::Result<BTreeMap<_, _>>>()?;
         Ok(Some(PlayerSave {
             health,
             tokens,
@@ -448,6 +480,7 @@ impl Store {
             builds,
             standing,
             stats,
+            body,
         }))
     }
 
@@ -600,6 +633,7 @@ mod tests {
                 ("kills.soldier".into(), 7.0),
                 ("longest_kill".into(), 212.5),
             ]),
+            body: BTreeMap::from([("left_leg.gone".into(), 1.0), ("chest.health".into(), 40.5)]),
         }
     }
 

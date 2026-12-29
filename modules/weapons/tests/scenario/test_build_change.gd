@@ -94,3 +94,11 @@ func test_a_pistol_build_goes_in_the_secondary_slot() -> void:
 	var pistol := player.get_node("Head/Camera/Weapon_secondary") as HitscanWeapon
 	assert_float(float(pistol.stats["magazine"])).is_equal(21.0)
 	assert_str(_module.call(&"build_of", 13, "primary")["receiver"]).is_equal("rcv_ar")
+
+
+func test_someone_with_one_arm_can_only_draw_the_sidearm() -> void:
+	var player := _spawn(12)
+	player.limits.one_handed = true
+	player.intent().weapon_slot = 0
+	_module.call(&"_physics_process", 1.0 / 60.0)
+	assert_str(str(player.get_meta(&"drawn"))).is_equal("secondary")

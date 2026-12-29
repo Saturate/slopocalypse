@@ -180,3 +180,15 @@ func test_someone_in_a_car_leaves_no_head_behind() -> void:
 	(guard.get_node("Shape") as CollisionShape3D).disabled = true
 	await _shoot_at(guard, head)
 	assert_float(_health(guard).health).is_equal(_health(guard).max_health)
+
+
+func test_the_box_is_on_the_drawn_head_of_someone_crawling() -> void:
+	for pitch: float in [0.0, 0.3, -0.2]:
+		var guard := await _guard(false, 0, pitch)
+		guard.limits.crawling = true
+		for i in 60:
+			await get_tree().process_frame
+		var at := await _drawn_and_server(guard)
+		var inverse := guard.global_transform.affine_inverse()
+		assert_float(at[0].distance_to(at[1])).override_failure_message("ARM pitch %s: drawn %s, box %s" % [pitch, inverse * at[0], inverse * at[1]]).is_less(FOLLOW)
+		guard.queue_free()

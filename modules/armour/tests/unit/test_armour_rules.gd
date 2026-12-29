@@ -48,13 +48,6 @@ func test_the_roll_decides_between() -> void:
 	assert_int(ArmourRules.hit(25.0, FMJ, 2.0, 1.0, 0.51, RULES)["result"]).is_equal(ArmourRules.Result.STOPPED)
 
 
-func test_zones_by_height() -> void:
-	var zones := {"stomach": 0.5, "chest": 0.64}
-	assert_str(ArmourRules.zone_at(0.2, zones)).is_equal("legs")
-	assert_str(ArmourRules.zone_at(0.55, zones)).is_equal("stomach")
-	assert_str(ArmourRules.zone_at(0.8, zones)).is_equal("chest")
-
-
 func test_each_repair_costs_tokens_and_lowers_the_maximum() -> void:
 	var rules := {"tokens_per_point": 0.4, "max_lost": 0.12}
 	var fixed := ArmourRules.repair(10.0, 60.0, 3.0, rules)

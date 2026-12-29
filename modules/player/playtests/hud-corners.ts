@@ -40,7 +40,7 @@ export default playtest({ title: "HUD corners: key rows over the health number, 
 		await s.look("Ana", yaw, -0.45);
 		await sleep(500);
 		await ana.screenshot("fresh-ground", {
-			expect: "Bottom left: a health number (100) standing on a thin bar, and above it, clearly separate and not touching it, a row of key hints (key caps with Medkit x1, Charge x2, Set off) and above that a glowstick hint. Nothing in the bottom-left overlaps. Bottom right: the ammo count (like 45 / 45) with a calibre line above it. All of it bright over brown dirt.",
+			expect: "Bottom left: a health number (100) standing on a thin bar, and above it, clearly separate and not touching it, a row of key hints (key caps with First aid x1, Charge x2, Set off) and above that a glowstick hint. Nothing in the bottom-left overlaps. Bottom right: the ammo count (like 45 / 45) with a calibre line above it. All of it bright over brown dirt.",
 		});
 	});
 

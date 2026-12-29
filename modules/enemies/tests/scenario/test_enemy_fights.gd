@@ -470,3 +470,14 @@ func test_a_soldier_on_a_ladder_climbs_down_to_fight() -> void:
 			break
 	Ladders.remove(owner)
 	assert_bool(down).is_true()
+
+
+func test_a_soldier_who_loses_an_arm_gives_up() -> void:
+	_player.global_position = Vector3(0, 0.1, -15)
+	var enemy := await _enemy_at(Vector3(0, 0, 0))
+	var brain := enemy.get_node("Brain") as EnemyBrain
+	await _frames(60)
+	assert_bool(brain.surrendered).is_false()
+	enemy.limits.one_handed = true
+	await _frames(60)
+	assert_bool(brain.surrendered).is_true()

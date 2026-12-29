@@ -6,7 +6,7 @@ extends Node
 ## to draw it and to slow them down by it.
 
 const CONFIG := "res://modules/armour/data/armour.json"
-const REQUIRED := {"items": TYPE_DICTIONARY, "rules": TYPE_DICTIONARY, "zones": TYPE_DICTIONARY, "repair": TYPE_DICTIONARY, "soldiers": TYPE_DICTIONARY}
+const REQUIRED := {"items": TYPE_DICTIONARY, "rules": TYPE_DICTIONARY, "repair": TYPE_DICTIONARY, "soldiers": TYPE_DICTIONARY}
 ## How much of its worn depth a vest on the ground keeps.
 const EMPTY_VEST_DEPTH := 0.35
 ## How far (radians) the arm that held the handguard falls open on a body in a vest: ragdoll
@@ -91,7 +91,7 @@ func _on_hit_body(ask: Dictionary) -> void:
 	if not multiplayer.is_server() or target == null or inventory == null or not target.has_meta(&"peer_id"):
 		return
 	var peer := int(target.get_meta(&"peer_id"))
-	var zone := "head" if bool(ask.get("headshot", false)) else ArmourRules.zone_at(_height_share(target, ask["point"]), config["zones"])
+	var zone := str(ask.get("part", BodyZones.CHEST))
 	for slot in SLOTS:
 		var worn: Dictionary = inventory.call(&"slot_item", peer, slot)
 		var kind := piece(str(worn.get("item", "")))
@@ -107,12 +107,6 @@ func _on_hit_body(ask: Dictionary) -> void:
 		data["most"] = now["most"]
 		inventory.call(&"server_set_item_data", peer, int(worn["uid"]), data, peer > 0)
 		return
-
-
-static func _height_share(target: Node3D, point: Vector3) -> float:
-	var body := target as PlayerController
-	var tall := body.height() if body != null else 1.8
-	return (point.y - target.global_position.y) / maxf(tall, 0.1)
 
 
 # --- Who wears what -----------------------------------------------------------------------

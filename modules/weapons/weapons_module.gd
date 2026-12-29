@@ -790,6 +790,8 @@ func _physics_tick(_delta: float) -> void:
 				intent.weapon_slot = 0
 			if intent.consume_weapon_2():
 				intent.weapon_slot = 1
+			if player.limits.one_handed:
+				intent.weapon_slot = 1
 		var slot := drawn_slot(player)
 		if player.get_meta(&"drawn", "") != slot:
 			_draw(player, slot)

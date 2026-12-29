@@ -230,7 +230,7 @@ func _draw_hud() -> void:
 		var fade := float(arc["left"]) / DAMAGE_ARC_SECONDS
 		_draw_hurt_arc(c, a, fade, int(arc["armour"]))
 	if _reload_for >= 0.0 and _weapon != null:
-		var share := clampf(_reload_for / maxf(float(_weapon.stats.get("reload_seconds", 1.0)), 0.01), 0.0, 1.0)
+		var share := clampf(_reload_for / maxf(float(_weapon.stats.get("reload_seconds", 1.0)) * (local_player.limits.handling if local_player != null else 1.0), 0.01), 0.0, 1.0)
 		# Loading a round at a time, the bar is how full the cylinder is.
 		if _weapon.round_by_round:
 			share = clampf(float(_weapon.ammo()) / maxf(float(magazine_size()), 1.0), 0.0, 1.0)

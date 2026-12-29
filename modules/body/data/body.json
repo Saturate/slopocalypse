@@ -1,0 +1,42 @@
+{
+  "parts": { "head": 35.0, "chest": 85.0, "stomach": 70.0, "left_arm": 60.0, "right_arm": 60.0, "left_leg": 65.0, "right_leg": 65.0 },
+  "vital": ["head", "chest"],
+  "overflow": 0.7,
+  "wounds": {
+    "light_from": 8.0,
+    "light_chance": 0.4,
+    "heavy_from": 25.0,
+    "heavy_chance": 0.3,
+    "fracture_from": 30.0,
+    "fracture_chance": 0.35,
+    "pain_from": 10.0,
+    "pain_seconds": 40.0
+  },
+  "bleeding": { "light_per_second": 0.4, "heavy_per_second": 1.6, "light_stops_after": 60.0 },
+  "blast_on_limbs": 1.4,
+  "falls": { "safe_speed": 11.0, "damage_per_speed": 6.0, "broken_leg_safe_speed": 3.5 },
+  "sever": { "round_from": 60.0, "chance": 0.35 },
+  "surgery": { "max_loss": 0.25, "health_share": 0.3, "self_time": 2.0 },
+  "painkiller_seconds": 180.0,
+  "treating": { "reach": 2.2, "still_speed": 0.6 },
+  "limb_decay_minutes": 15.0,
+  "treatments": {
+    "medkit": { "does": "first_aid", "seconds": 4.0, "heal": 0.5, "uses": 3.0 },
+    "bandage": { "does": "bandage", "seconds": 2.5, "uses": 1.0 },
+    "tourniquet": { "does": "tourniquet", "seconds": 1.5, "uses": 1.0 },
+    "hemostatic": { "does": "hemostatic", "seconds": 3.0, "uses": 1.0 },
+    "splint": { "does": "splint", "seconds": 5.0, "uses": 1.0 },
+    "painkillers": { "does": "painkillers", "seconds": 2.0, "uses": 4.0 },
+    "surgery_kit": { "does": "surgery", "seconds": 12.0, "uses": 1.0 }
+  },
+  "effects": {
+    "arm_sway": 2.0,
+    "arm_handling": 1.6,
+    "fracture_sway": 2.5,
+    "pain_sway": 1.4,
+    "leg_speed": 0.5,
+    "fracture_speed": 0.7,
+    "crawl_speed": 0.6,
+    "stomach_drain": 2.0
+  }
+}

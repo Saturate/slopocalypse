@@ -158,6 +158,12 @@ func item_model(item: String) -> Node3D:
 		var box := MeshInstance3D.new()
 		box.mesh = VoxGenerator.to_mesh(VoxAmmo.new().build({"calibre": round.x, "type": round.y, "seed": 1}))
 		return box
+	var medical := VoxMedical.kind_of(own)
+	if medical >= 0:
+		return _voxel_model(VoxMedical.new(), {"kind": medical, "seed": 1})
+	var limb := VoxLimb.MODELS.find(own.trim_suffix("_soldier"))
+	if limb >= 0:
+		return _voxel_model(VoxLimb.new(), {"kind": limb, "cloth": int(own.ends_with("_soldier")), "seed": 1})
 	var ask := {"item": item, "model": null}
 	EventBus.publish(&"inventory.item_model", ask)
 	return ask["model"] as Node3D
@@ -165,6 +171,12 @@ func item_model(item: String) -> Node3D:
 
 ## Client: the item's picture for its tile, or null until it is rendered (or if it has no
 ## model).
+static func _voxel_model(gen: VoxGenerator, values: Dictionary) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = VoxGenerator.to_mesh(gen.build(values))
+	return mesh
+
+
 func item_icon(item: String) -> Texture2D:
 	return _icons.icon(item) if _icons != null else null
 
@@ -559,7 +571,7 @@ func server_combine(peer: int, from: int, onto: int) -> bool:
 			_set_count(from, int(after[0]))
 		_send(peer)
 		return true
-	_loading[peer] = {"from": from, "onto": onto, "unload": kind == "unload", "left": _load_seconds()}
+	_loading[peer] = {"from": from, "onto": onto, "unload": kind == "unload", "left": _load_seconds(peer)}
 	return true
 
 
@@ -607,8 +619,9 @@ func _load_step(peer: int, job: Dictionary) -> bool:
 
 
 ## Seconds per round loaded or unloaded; never so short that a tweak empties a stack at once.
-func _load_seconds() -> float:
-	return maxf(0.05, float((_data.get("ammo", {}) as Dictionary).get("load_seconds_per_round", 0.25)))
+func _load_seconds(peer: int) -> float:
+	var player := _player_of(peer) as PlayerController
+	return (player.limits.handling if player != null else 1.0) * maxf(0.05, float((_data.get("ammo", {}) as Dictionary).get("load_seconds_per_round", 0.25)))
 
 
 func _set_count(uid: int, held: int) -> void:
@@ -871,6 +884,23 @@ func server_spawn_loot(item: String, at: Vector3, data: Dictionary = {}) -> Loot
 
 
 ## Runs on the server and, through the spawner, on every client.
+## Server: the same, on the ground under `at`.
+func server_drop_loot(item: String, at: Vector3, data: Dictionary = {}) -> LootItem:
+	return server_spawn_loot(item, _on_ground(at), data)
+
+
+## Server: takes away loot on the ground that has spoiled by `now` (`spoils_at` in its data).
+func server_clear_spoiled(now: float) -> void:
+	for child in get_children():
+		if child is LootItem and float((child.get_meta(&"data", {}) as Dictionary).get("spoils_at", INF)) <= now:
+			child.queue_free()
+
+
+## Whether `model` (an item's `model`) is one this module makes itself.
+static func has_own_model(model: String) -> bool:
+	return VoxGear.kind_of(model) >= 0 or VoxAmmo.round_of(model).x >= 0 or VoxMedical.kind_of(model) >= 0 or VoxLimb.MODELS.has(model.trim_suffix("_soldier"))
+
+
 func _make_loot(data: Variant) -> Node:
 	var info: Dictionary = data
 	var item := str(info["item"])
@@ -887,7 +917,7 @@ func _make_loot(data: Variant) -> Node:
 	loot.rotation.y = float(int(info["index"]) * 37 % 360) * PI / 180.0
 	# Gear with its own model lies on the ground as that model.
 	var own_model := str(def.get("model", ""))
-	if DisplayServer.get_name() != "headless" and (VoxGear.kind_of(own_model) >= 0 or VoxAmmo.round_of(own_model).x >= 0):
+	if DisplayServer.get_name() != "headless" and has_own_model(own_model):
 		var model := item_model(item)
 		if model != null:
 			loot.set_visual(model)
@@ -1588,9 +1618,11 @@ func server_use(peer: int, item: String) -> bool:
 	if use.has("event"):
 		if count(peer, item) <= 0:
 			return false
-		var ask := {"peer": peer, "item": item, "used": false}
+		var ask := {"peer": peer, "item": item, "used": false, "handled": false}
 		EventBus.publish(StringName(str(use["event"])), ask)
-		return bool(ask["used"])
+		# A medkit still heals when no module looks after bodies.
+		if bool(ask["used"]) or bool(ask["handled"]) or not use.has("heal"):
+			return bool(ask["used"])
 	var health := player.get_node_or_null("Health") as HealthComponent
 	if health == null or health.health >= health.max_health or _healing.has(player):
 		return false
@@ -1601,7 +1633,38 @@ func server_use(peer: int, item: String) -> bool:
 	return true
 
 
+## Server: spends one of the `uses` an `item` is good for, from the one most used up; the last
+## use takes the item. False when they have none.
+func server_spend_use(peer: int, item: String, uses: int) -> bool:
+	var best := {}
+	for placed: Dictionary in _carried(peer, func(p: Dictionary) -> bool: return str(p["item"]) == item):
+		var left := int(item_data(int(placed["uid"])).get("uses", uses))
+		if best.is_empty() or left < int(best["left"]):
+			best = {"uid": int(placed["uid"]), "left": left}
+	if best.is_empty():
+		return false
+	if int(best["left"]) <= 1:
+		return not server_take_uid(peer, int(best["uid"])).is_empty()
+	var data := item_data(int(best["uid"])).duplicate(true)
+	data["uses"] = int(best["left"]) - 1
+	server_set_item_data(peer, int(best["uid"]), data)
+	return true
+
+
+## Server: the uid of the first `item` they carry whose data passes `keep`, or -1.
+func server_find(peer: int, item: String, keep: Callable) -> int:
+	for placed: Dictionary in _carried(peer, func(p: Dictionary) -> bool: return str(p["item"]) == item):
+		if bool(keep.call(item_data(int(placed["uid"])))):
+			return int(placed["uid"])
+	return -1
+
+
 func request_use(item: String) -> void:
+	# A module may ask for more than the item (which part of whom to treat).
+	var ask := {"item": item, "asked": false}
+	EventBus.publish(&"inventory.using", ask)
+	if bool(ask["asked"]):
+		return
 	if multiplayer.is_server():
 		server_use(multiplayer.get_unique_id(), item)
 	else:
@@ -1627,7 +1690,7 @@ func _physics_tick(delta: float) -> void:
 		var job: Dictionary = _loading[peer]
 		job["left"] = float(job["left"]) - delta
 		while float(job["left"]) <= 0.0 and _loading.has(peer):
-			job["left"] = float(job["left"]) + _load_seconds()
+			job["left"] = float(job["left"]) + _load_seconds(peer)
 			if not _load_step(peer, job):
 				_loading.erase(peer)
 	_supply_left -= delta
@@ -1709,9 +1772,10 @@ func _on_ground(at: Vector3) -> Vector3:
 	var query := PhysicsRayQueryParameters3D.create(Vector3(at.x, from_y, at.z), at + Vector3.DOWN * 40.0, PhysicsLayers.SOLID)
 	query.collide_with_areas = false
 	var exclude: Array[RID] = []
-	for node: Node in get_tree().get_nodes_in_group(&"players"):
-		if node is CollisionObject3D:
-			exclude.append((node as CollisionObject3D).get_rid())
+	for group: StringName in [&"players", &"enemies", &"civilians"]:
+		for node: Node in get_tree().get_nodes_in_group(group):
+			if node is CollisionObject3D:
+				exclude.append((node as CollisionObject3D).get_rid())
 	query.exclude = exclude
 	var hit := world.direct_space_state.intersect_ray(query)
 	if not hit.is_empty():

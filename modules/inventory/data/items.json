@@ -84,7 +84,13 @@
       "ammo_9mm_ap": 1,
       "ammo_9mm_hp": 1,
       "ammo_57_ap": 1,
-      "ammo_357_jsp": 1
+      "ammo_357_jsp": 1,
+      "bandage": 5,
+      "painkillers": 3,
+      "tourniquet": 2,
+      "splint": 2,
+      "hemostatic": 2,
+      "surgery_kit": 1
     }
   },
   "loot": [
@@ -206,11 +212,19 @@
       "armour_1": 2,
       "armour_2": 2,
       "armour_3": 1,
-      "helmet_light": 2
+      "helmet_light": 2,
+      "bandage": 8,
+      "painkillers": 5,
+      "tourniquet": 4,
+      "splint": 4,
+      "hemostatic": 3,
+      "surgery_kit": 2
     }
   },
   "starting_kit": [
     "medkit",
+    "bandage",
+    "tourniquet",
     "breach_charge",
     "breach_charge",
     "opt_scope_4x",
@@ -661,19 +675,148 @@
       "about": "Explosive for doors and walls. G places it, T sets it off."
     },
     "medkit": {
-      "name": "Field medkit",
-      "short": "Medkit",
+      "name": "First-aid kit",
+      "short": "First aid",
       "size": [
         1,
         1
       ],
       "kind": "med",
-      "model": "medkit",
+      "model": "first_aid",
       "use": {
+        "event": "body.treat",
         "heal": 60.0,
         "seconds": 3.0
       },
-      "about": "Heals you over a few seconds. Right click it to use."
+      "about": "Heals hurt parts and stops light bleeding. Good for a few uses; does nothing for a destroyed part."
+    },
+    "bandage": {
+      "name": "Bandage",
+      "short": "Bandage",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "med",
+      "model": "bandage",
+      "use": {
+        "event": "body.treat"
+      },
+      "about": "Stops light bleeding, or replaces a tourniquet."
+    },
+    "tourniquet": {
+      "name": "Tourniquet",
+      "short": "Tourniq.",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "med",
+      "model": "tourniquet",
+      "use": {
+        "event": "body.treat"
+      },
+      "about": "Holds heavy bleeding on an arm or leg. The limb is no use until a bandage replaces it."
+    },
+    "hemostatic": {
+      "name": "Hemostatic dressing",
+      "short": "Hemostat",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "med",
+      "model": "hemostatic",
+      "use": {
+        "event": "body.treat"
+      },
+      "about": "Stops any bleeding, light or heavy."
+    },
+    "splint": {
+      "name": "Splint",
+      "short": "Splint",
+      "size": [
+        1,
+        2
+      ],
+      "kind": "med",
+      "model": "splint",
+      "use": {
+        "event": "body.treat"
+      },
+      "about": "Mends a broken arm or leg."
+    },
+    "painkillers": {
+      "name": "Painkillers",
+      "short": "Painkill.",
+      "size": [
+        1,
+        1
+      ],
+      "kind": "med",
+      "model": "painkillers",
+      "use": {
+        "event": "body.treat"
+      },
+      "about": "Takes the pain away for a while and lets you sprint on a broken leg."
+    },
+    "surgery_kit": {
+      "name": "Surgery kit",
+      "short": "Surgery",
+      "size": [
+        2,
+        1
+      ],
+      "kind": "med",
+      "model": "surgery_kit",
+      "use": {
+        "event": "body.treat"
+      },
+      "about": "Repairs a destroyed part, or puts a severed limb back on if you have it. Stand still."
+    },
+    "limb_arm": {
+      "name": "Severed arm",
+      "short": "Arm",
+      "size": [
+        1,
+        2
+      ],
+      "kind": "med",
+      "model": "limb_arm",
+      "about": "A surgery kit can put it back on its owner while it is fresh."
+    },
+    "limb_arm_soldier": {
+      "name": "Severed arm",
+      "short": "Arm",
+      "size": [
+        1,
+        2
+      ],
+      "kind": "med",
+      "model": "limb_arm_soldier",
+      "about": "Not one of yours."
+    },
+    "limb_leg": {
+      "name": "Severed leg",
+      "short": "Leg",
+      "size": [
+        1,
+        2
+      ],
+      "kind": "med",
+      "model": "limb_leg",
+      "about": "A surgery kit can put it back on its owner while it is fresh."
+    },
+    "limb_leg_soldier": {
+      "name": "Severed leg",
+      "short": "Leg",
+      "size": [
+        1,
+        2
+      ],
+      "kind": "med",
+      "model": "limb_leg_soldier",
+      "about": "Not one of yours."
     },
     "gun_rocket": {
       "name": "Rocket launcher (one rocket a load)",
@@ -1340,7 +1483,13 @@
       "ammo_57": 1,
       "ammo_50ae": 1,
       "ammo_357": 1,
-      "medkit": 2
+      "medkit": 2,
+      "bandage": 2,
+      "painkillers": 1,
+      "tourniquet": 1,
+      "splint": 1,
+      "hemostatic": 1,
+      "surgery_kit": 1
     }
   }
 }

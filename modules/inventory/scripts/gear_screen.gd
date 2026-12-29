@@ -282,7 +282,13 @@ func _release(global: Vector2) -> void:
 			_dragging = {}
 			_refresh()
 		else:
-			drop_outside()
+			var ask := {"item": _dragging["placed"]["item"], "theirs": _dragging["theirs"], "at": global, "handled": false}
+			EventBus.publish(&"inventory.dropped_at", ask)
+			if bool(ask["handled"]):
+				_dragging = {}
+				_refresh()
+			else:
+				drop_outside()
 		return
 	drop_on(hit["theirs"], hit["place"])
 
@@ -386,6 +392,8 @@ func _build_ui() -> void:
 		gear_panel.gear_source = _gear.bind(theirs)
 		side.add_child(gear_panel)
 		_panels.append(gear_panel)
+	# Other modules add their own columns (a body beside the gear).
+	EventBus.publish(&"inventory.screen_built", {"screen": self, "sides": sides, "two_sided": _two_sided()})
 	_info = _label("", 16, TEXT)
 	_info.custom_minimum_size.y = 24
 	col.add_child(_info)

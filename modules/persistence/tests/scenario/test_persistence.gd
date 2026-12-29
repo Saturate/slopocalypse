@@ -262,3 +262,26 @@ func test_a_new_player_starts_with_the_starting_tokens_and_a_save_keeps_its_own(
 	_spawn(74)
 	assert_bool(_saves.call(&"server_admit", 74, "Rookie", "key-r")).is_true()
 	assert_int(missions.call(&"server_tokens_of", 74)).is_equal(0)
+
+
+func test_wounds_come_back_with_the_player() -> void:
+	var bodies: Node = auto_free((load("res://modules/body/body_module.gd") as GDScript).new())
+	add_child(bodies)
+	bodies.set_physics_process(false)
+	var first := _spawn(87)
+	EventBus.publish(&"player.spawned", {"player": first, "local": false})
+	assert_bool(_saves.call(&"server_admit", 87, "Limper", "key-l")).is_true()
+	bodies.call(&"server_hurt", first, "left_leg", 200.0, "other")
+	var model := bodies.call(&"model_of", first) as BodyModel
+	model.body["parts"]["left_leg"]["gone"] = true
+	model.body["parts"]["left_leg"]["bleeding"] = BodyRules.Bleeding.HEAVY
+	var left := (first.get_node("Health") as HealthComponent).health
+	_leave(87, first)
+	var again := _spawn(88)
+	EventBus.publish(&"player.spawned", {"player": again, "local": false})
+	assert_bool(_saves.call(&"server_admit", 88, "Limper", "key-l")).is_true()
+	var leg: Dictionary = bodies.call(&"server_body", again)["parts"]["left_leg"]
+	assert_bool(leg["gone"]).is_true()
+	assert_int(leg["bleeding"]).is_equal(BodyRules.Bleeding.HEAVY)
+	assert_float(leg["health"]).is_equal(0.0)
+	assert_float((again.get_node("Health") as HealthComponent).health).is_equal_approx(left, 0.01)
