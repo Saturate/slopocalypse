@@ -48,6 +48,11 @@ var buildings: Array[CityBuilding] = []
 var blocks_placed: Array[CityBlockNode] = []
 
 var _queue: Array[Dictionary] = []
+## Every apartment block that stands and can be cut, by an id alike on every instance: "b<n>"
+## for the nth generated one, "h<block>.<piece>" for one in a hand-made block.
+var houses: Dictionary[String, CityBuilding] = {}
+## House id -> cuts that came before it was put up.
+var _early_cuts: Dictionary[String, PackedByteArray] = {}
 var _body := RID()
 var _shapes: Array[RID] = []
 var _visual := DisplayServer.get_name() != "headless"
@@ -91,6 +96,8 @@ func _ready() -> void:
 		node.lit_windows = config.get("lit_windows", {})
 		var centre: Vector2 = h["centre"]
 		node.transform = Transform3D(Basis(Vector3.UP, float(h["yaw"])), Vector3(centre.x, KERB, centre.y))
+		var number := blocks_placed.size()
+		node.house_stands.connect(func(piece: int, house: CityBuilding) -> void: _stands("h%d.%d" % [number, piece], house))
 		add_child(node)
 		blocks_placed.append(node)
 	Prof.stop(&"city/site_ready", t)
@@ -187,6 +194,43 @@ func _put_up(b: Dictionary) -> void:
 	building.transform = Transform3D(Basis(Vector3.UP, float(b["yaw"])), Vector3(foot.get_center().x, KERB, foot.get_center().y))
 	add_child(building)
 	buildings.append(building)
+	_stands("b%d" % (buildings.size() - 1), building)
+
+
+func _stands(id: String, house: CityBuilding) -> void:
+	houses[id] = house
+	if _early_cuts.has(id):
+		house.apply_edits(_early_cuts[id], house.bounds())
+		_early_cuts.erase(id)
+
+
+## Cuts `bytes` out of house `id`, `around` (its own space) holding all of it, or anywhere in
+## it when that is empty; kept for when the house stands if it doesn't yet.
+func cut(id: String, bytes: PackedByteArray, around := AABB()) -> void:
+	if not houses.has(id):
+		var early: PackedByteArray = _early_cuts.get(id, PackedByteArray())
+		early.append_array(bytes)
+		_early_cuts[id] = early
+		return
+	var house := houses[id]
+	if not house.apply_edits(bytes, around if around.has_volume() else house.bounds()):
+		Log.warn(&"city", "house %s: unreadable cuts from the server" % id)
+
+
+## The cuts a blast of `radius` at `at` (world) makes: {house, edits, around} per house it
+## reaches.
+func blast_cuts(at: Vector3, radius: float, blast: Dictionary, rng: RandomNumberGenerator) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var reach := BuildingBlast.reach(radius, blast)
+	for id in houses:
+		var building := houses[id]
+		var local := building.global_transform.affine_inverse() * at
+		if not building.bounds().grow(reach).has_point(local):
+			continue
+		var edits := BuildingBlast.edits(building, local, radius, blast, rng)
+		if not edits.is_empty():
+			out.append({"house": id, "edits": edits, "around": AABB(local, Vector3.ZERO).grow(reach)})
+	return out
 
 
 func _box(centre: Vector3, size: Vector3) -> void:

@@ -15,7 +15,7 @@ const REQUIRED := {
 	"crossing_width": TYPE_FLOAT, "crossing_setback": TYPE_FLOAT, "zebra_stripe": TYPE_FLOAT, "lamp_spacing": TYPE_FLOAT,
 	"lamp_inset": TYPE_FLOAT, "tree_spacing": TYPE_FLOAT, "tree_inset": TYPE_FLOAT, "tree_street_width": TYPE_FLOAT,
 	"tree_height": TYPE_FLOAT, "tree_crown": TYPE_FLOAT, "tree_trunk": TYPE_FLOAT, "door_clear": TYPE_FLOAT,
-	"spot_nudge": TYPE_FLOAT, "builds_per_frame": TYPE_FLOAT, "street_detail_distance": TYPE_FLOAT,
+	"blast": TYPE_DICTIONARY, "spot_nudge": TYPE_FLOAT, "builds_per_frame": TYPE_FLOAT, "street_detail_distance": TYPE_FLOAT,
 }
 ## Clearing circles over the footprint are this far apart.
 const CLEARING_STEP := 20.0
@@ -34,11 +34,15 @@ var civilians: CityCivilians
 ## Players (server) and bots (local) that arrived before the city stood, for when it does.
 var _waiting_players: Array[Node3D] = []
 var _waiting_bots: Array[CityBot] = []
+## Client: holes that arrived before the city stood, in order.
+var _missed: Array[Dictionary] = []
+## Server: how ragged each hole comes out.
+var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
 	var data: Variant = Data.load_json(CONFIG)
-	if not (data is Dictionary and Data.require(CONFIG, data, REQUIRED)):
+	if not (data is Dictionary and Data.require(CONFIG, data, REQUIRED) and Data.require(CONFIG + " blast", data["blast"], BuildingBlast.REQUIRED)):
 		return
 	config = data
 	var lit: Dictionary = config.get("lit_windows", {})
@@ -50,6 +54,9 @@ func _ready() -> void:
 	EventBus.subscribe(&"world.ready", _on_world_ready)
 	EventBus.subscribe(&"player.spawned", _on_player_spawned)
 	EventBus.subscribe(&"player.respawned", _on_player_respawned)
+	EventBus.subscribe(&"explosion", _on_explosion)
+	EventBus.subscribe(&"city.building_cut", _on_building_cut)
+	Net.peer_joined.connect(_on_peer_joined)
 
 
 func _exit_tree() -> void:
@@ -57,6 +64,42 @@ func _exit_tree() -> void:
 	EventBus.unsubscribe(&"world.ready", _on_world_ready)
 	EventBus.unsubscribe(&"player.spawned", _on_player_spawned)
 	EventBus.unsubscribe(&"player.respawned", _on_player_respawned)
+	EventBus.unsubscribe(&"explosion", _on_explosion)
+	EventBus.unsubscribe(&"city.building_cut", _on_building_cut)
+	if Net.peer_joined.is_connected(_on_peer_joined):
+		Net.peer_joined.disconnect(_on_peer_joined)
+
+
+## Server: a blast tears holes in the buildings it reaches.
+func _on_explosion(p: Dictionary) -> void:
+	if site == null or not multiplayer.is_server() or not p.has("position"):
+		return
+	for cut: Dictionary in site.blast_cuts(p["position"], float(p.get("radius", 2.0)), config["blast"], _rng):
+		Net.server_broadcast(&"city.building_cut", cut)
+
+
+## Everywhere: the server cut a building. A client still loading keeps it for when its city
+## stands.
+func _on_building_cut(p: Dictionary) -> void:
+	if site == null:
+		_missed.append(p)
+	else:
+		site.cut(p["house"], p["edits"], p["around"])
+
+
+## Server: who joins later gets every hole made so far.
+func _on_peer_joined(peer: int) -> void:
+	if site == null or not multiplayer.is_server() or not multiplayer.get_peers().has(peer):
+		return
+	for id in site.houses:
+		var edits := site.houses[id].edits()
+		if not edits.is_empty():
+			_catch_up.rpc_id(peer, id, edits)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _catch_up(house: String, edits: PackedByteArray) -> void:
+	_on_building_cut({"house": house, "edits": edits, "around": AABB()})
 
 
 func _on_hour(p: Dictionary) -> void:
@@ -146,6 +189,9 @@ func place(where: Transform3D) -> void:
 	site.config = config
 	site.transform = where
 	add_child(site)
+	for cut in _missed:
+		site.cut(cut["house"], cut["edits"], cut["around"])
+	_missed.clear()
 	if multiplayer.is_server():
 		garrison = CityGarrison.new()
 		garrison.name = "Garrison"

@@ -7,6 +7,7 @@
     "glass_bits": {"count": 45, "size": 0.04, "speed": 2.0, "speed_jitter": 0.5, "angle_jitter_degrees": 40, "spin_max": 12, "lifetime_seconds": 1.2},
     "building_chip": {"count": 3, "size": 0.06, "speed": 2.5, "speed_jitter": 0.3, "angle_jitter_degrees": 25, "spin_max": 8, "lifetime_seconds": 1.2},
     "dust": {"count": 4, "size": 0.03, "speed": 1.0, "speed_jitter": 0.5, "angle_jitter_degrees": 40, "spin_max": 4, "lifetime_seconds": 0.6},
+    "city_wall": {"count": 14, "size": 0.15, "speed": 5.0, "speed_jitter": 0.5, "angle_jitter_degrees": 40, "spin_max": 9, "lifetime_seconds": 1.8},
     "crater": {"count": 40, "count_min": 2, "count_per_m2": 10, "speed": 3.0, "speed_per_metre": 2.5, "speed_jitter": 0.3, "angle_jitter_degrees": 20, "spin_max": 8, "lifetime_seconds": 1.6},
     "tree": {"count": 6, "speed": 3.0, "speed_jitter": 0.3, "angle_jitter_degrees": 20, "spin_max": 8, "lifetime_seconds": 1.6},
     "tree_cut": {"count": 12, "speed": 4.0, "speed_jitter": 0.3, "angle_jitter_degrees": 20, "spin_max": 8, "lifetime_seconds": 1.6},

@@ -28,8 +28,8 @@ func test_vary_keys_change_per_placement_but_not_per_run() -> void:
 	var paints := func(n: CityBlockNode) -> Array:
 		var out: Array = []
 		for piece in n.pieces:
-			if piece.generator == "VoxShed":
-				out.append(piece.params["paint"])
+			if piece is VoxPiece and (piece as VoxPiece).generator == "VoxShed":
+				out.append((piece as VoxPiece).params["paint"])
 		return out
 	var a: Array = paints.call(_node(1))
 	var b: Array = paints.call(_node(1))
