@@ -70,6 +70,11 @@ static func add_to(building: Node3D, params: Dictionary, config: Dictionary) -> 
 	lights.name = "WindowLights"
 	lights.show_windows(roll(params, config))
 	building.add_child(lights)
+	# Not before the walls round them, or the panes glow in mid-air.
+	var walls := building.get_node_or_null(^"Mesh") as VoxelChunkedMesh
+	if walls != null and walls.is_drawing():
+		lights.hide()
+		walls.drawn.connect(lights.show)
 
 
 ## The windows of the block `params` describes that light up: `VoxApartment.windows` entries

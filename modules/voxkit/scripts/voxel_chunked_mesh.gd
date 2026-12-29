@@ -11,6 +11,9 @@ extends Node3D
 ## instance per section rather than one surface per section, because an `ArrayMesh` surface
 ## cannot be replaced on its own.
 
+## A model drawn with `refresh_gradually` is all there.
+signal drawn
+
 const CONFIG := "res://modules/voxkit/data/voxkit.json"
 ## Editable section size when the data leaves it out.
 const FALLBACK_EDITABLE_CHUNKS := 1
@@ -31,6 +34,9 @@ var layered := false
 ## The look of see-through voxels (glass): their own colour, mostly transparent, a little shine.
 static var _glass: StandardMaterial3D
 
+## Everything still drawing a section at a time (`refresh_gradually`), all in the tree.
+static var _drawing: Array[VoxelChunkedMesh] = []
+static var _drawn_frame := -1
 ## Whether the section size has been set on the model yet.
 var _sized := false
 ## Section id -> its mesh instance (sections with nothing to draw have none).
@@ -41,6 +47,75 @@ var _clear_parts: Dictionary[int, MeshInstance3D] = {}
 
 ## Rebuilds the sections changed since the last refresh. Returns how many it rebuilt.
 func refresh() -> int:
+	var rebuilt := _rebuild(func() -> Dictionary: return model.remesh_dirty_sections())
+	_finish()
+	return rebuilt
+
+
+## Draws the model a section at a time as `FrameBudget` allows, for one nobody is waiting to
+## see change: a whole building at once took a quarter of a second. Of all the models drawing
+## like this the one nearest the camera goes first. A `refresh()` meanwhile draws the rest
+## with it. Not for one replacing something that stands: its walls would be gone for a while.
+func refresh_gradually() -> void:
+	if not FrameBudget.limited:
+		refresh()
+		return
+	if not _drawing.has(self):
+		_drawing.append(self)
+	set_process(true)
+
+
+## Whether sections are still to come (`drawn` fires when the last is in).
+func is_drawing() -> bool:
+	return _drawing.has(self)
+
+
+## Draws everything still drawing gradually now, for tools that put a place up at once.
+static func finish_all() -> void:
+	for mesh: VoxelChunkedMesh in _drawing.duplicate():
+		mesh.refresh()
+
+
+func _ready() -> void:
+	set_process(is_drawing())
+
+
+func _exit_tree() -> void:
+	_drawing.erase(self)
+
+
+## The first of them to run in a frame draws for all.
+func _process(_delta: float) -> void:
+	var frame := Engine.get_process_frames()
+	if frame == _drawn_frame:
+		return
+	_drawn_frame = frame
+	var camera := get_viewport().get_camera_3d()
+	while not _drawing.is_empty() and FrameBudget.open(&"mesh_sections"):
+		var next := _nearest(camera.global_position if camera != null else global_position)
+		if next._rebuild(func() -> Dictionary: return next.model.remesh_next_section()) == 0:
+			next._finish()
+
+
+static func _nearest(to: Vector3) -> VoxelChunkedMesh:
+	var best: VoxelChunkedMesh = null
+	var best_d := INF
+	for mesh in _drawing:
+		var d := mesh.global_position.distance_squared_to(to)
+		if best == null or d < best_d:
+			best = mesh
+			best_d = d
+	return best
+
+
+func _finish() -> void:
+	set_process(false)
+	if is_drawing():
+		_drawing.erase(self)
+		drawn.emit()
+
+
+func _rebuild(remesh: Callable) -> int:
 	if model == null:
 		return 0
 	VoxShading.ensure()
@@ -48,7 +123,7 @@ func refresh() -> int:
 		model.set_section_chunks(editable_chunks())
 	_sized = true
 	var t := Prof.start()
-	var rebuilt: Dictionary = model.remesh_dirty_sections()
+	var rebuilt: Dictionary = remesh.call()
 	for key: Variant in rebuilt:
 		var id := int(key)
 		var pair: Array = rebuilt[key]
