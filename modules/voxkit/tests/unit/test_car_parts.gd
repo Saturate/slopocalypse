@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 ## the same for the same seed.
 
 ## One car with its five wheels, seen from close by.
-const TRIANGLE_BUDGET := 42000
+const TRIANGLE_BUDGET := 43000
 const WHEELS: Array[StringName] = [&"WheelFL", &"WheelFR", &"WheelRL", &"WheelRR"]
 
 

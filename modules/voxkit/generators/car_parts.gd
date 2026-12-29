@@ -30,7 +30,16 @@ const JERRYCAN := Color(0.27, 0.32, 0.18)
 const SKIRT := SILL + 0.07
 ## Where the bed's boards lie.
 const BED := SILL + 0.27
+## How thick the bed's sides and the tailgate are.
+const BED_SIDE := 0.05
 const HEADLIGHT := 0.105
+## An arch is this much wider than its wheel all round, and stands this far above it: a wheel
+## pushed up to the end of its springs, turned as far as it goes, stays clear of the edge.
+const ARCH_ROOM := 0.11
+const ARCH_LIFT := 0.12
+## The most an arch leaves of the panel above it.
+const ARCH_BELOW_BELT := 0.1
+const ARCH_STEPS := 28
 ## How long a bumper's swept-back ends are, and how far back the front one's go.
 const BUMPER_END := 0.3
 const BUMPER_SWEEP := 0.13
@@ -41,8 +50,9 @@ var wheel_x: float
 var wheel_z: float
 var radius: float
 var tyre: float
-## Radius of the wheel arches.
+## Radius of the wheel arches, and the height of the middle they are drawn round.
 var arch: float
+var arch_y: float
 ## Front and back of the cab, as the collision's cab box has them.
 var cab_front: float
 var cab_back: float
@@ -69,13 +79,14 @@ func _init(values: Dictionary) -> void:
 	wheel_z = values["wheel_z"]
 	radius = values["wheel_radius"]
 	tyre = values["wheel_width"]
-	arch = minf(radius + 0.1, BELT - 0.08 - radius)
+	arch = minf(radius + ARCH_ROOM, BELT - ARCH_BELOW_BELT - radius)
+	arch_y = radius + clampf(BELT - ARCH_BELOW_BELT - radius - arch, 0.0, ARCH_LIFT)
 	cab_front = VoxCar.cab_front(values)
 	cab_back = VoxCar.cab_back(values)
 	door_front = minf(cab_front - 0.06, wheel_z - arch - 0.09)
 	door_back = cab_back + 0.13
 	paint = VoxCar.PAINT[int(values["paint"])]
-	nose_drop = minf(0.1, (BELT - radius - arch) * 0.4)
+	nose_drop = minf(0.1, (BELT - arch_y - arch) * 0.75)
 	# Homemade: one door came off another car.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(values["seed"])
@@ -119,10 +130,14 @@ func _part(out: Array[Dictionary], part_name: StringName, origin: Vector3, make:
 ## How far out the side is at height `y` of its outline, before the nose narrows it.
 func _side_out(y: float) -> float:
 	if y > BELT:
-		# The cab leans in, a little more towards the roof.
-		var up := y - BELT
-		return hw - 0.075 - up * 0.13 - up * up * 0.1
+		return cab_half_width(hw, y)
 	return _wing_out(y)
+
+
+## Half the cab's width at height `y`: it leans in, a little more towards the roof.
+static func cab_half_width(half: float, y: float) -> float:
+	var up := y - BELT
+	return half - 0.075 - up * 0.13 - up * up * 0.1
 
 
 func _wing_out(y: float) -> float:
@@ -147,7 +162,13 @@ func _wing(q: Vector2, side: int) -> Vector3:
 	var ahead := clampf((q.x - cab_front) / (hl - cab_front), 0.0, 1.0)
 	var out := _wing_out(q.y) - 0.05 * ahead * ahead
 	out -= 0.02 * pow(clampf((-q.x - hl + 0.6) / 0.6, 0.0, 1.0), 2.0)
-	return Vector3(side * out, q.y - _drop(q.x) * smoothstep(radius + arch + 0.02, BELT, q.y), q.x)
+	return Vector3(side * out, q.y - _drop(q.x) * smoothstep(_level_to(q.x), BELT, q.y), q.x)
+
+
+## Below this height at `z` a wing's drop leaves it where it is, so the arch stays round: just
+## over the arch, and lower away from it, where there is more panel to take up the slope.
+func _level_to(z: float) -> float:
+	return arch_y + arch + 0.02 - pow(z - wheel_z, 2.0) / (2.0 * arch)
 
 
 ## How far the wings and the bonnet between them have come down at `z` along the car.
@@ -169,13 +190,13 @@ func _quarter(m: PanelMesh, side: int, z0: float, z1: float, at: float, depth: f
 	var half := minf(arch, (z1 - z0) / 2.0 - 0.06)
 	var middle := clampf(at, z0 + 0.05 + half, z1 - 0.05 - half)
 	# The shortest cars leave a stub too small for an arch to reach above the skirt.
-	var arched := half > SKIRT - radius + 0.03
+	var arched := half > absf(SKIRT - arch_y) + 0.03
 	var outline := PackedVector2Array([Vector2(z0, SKIRT)])
 	if arched:
-		var low := asin(clampf((SKIRT - radius) / half, -1.0, 1.0))
-		for i in 19:
-			var a := lerpf(PI - low, low, i / 18.0)
-			outline.append(Vector2(middle, radius) + Vector2(cos(a), sin(a)) * half)
+		var low := asin(clampf((SKIRT - arch_y) / half, -1.0, 1.0))
+		for i in ARCH_STEPS + 1:
+			var a := lerpf(PI - low, low, float(i) / ARCH_STEPS)
+			outline.append(Vector2(middle, arch_y) + Vector2(cos(a), sin(a)) * half)
 	outline.append_array([Vector2(z1, SKIRT), Vector2(z1, BELT), Vector2(z0, BELT)])
 	var cuts := _side_cuts(BELT)
 	cuts.append_array(PanelMesh.columns([z0 + (z1 - z0) * 0.25, middle, z0 + (z1 - z0) * 0.75, z1 - 0.12] as Array[float]))
@@ -191,12 +212,12 @@ func _arch_trim(m: PanelMesh, side: int, at: float, half: float) -> void:
 	var from := hw - 0.05
 	var reach := maxf(wheel_x + tyre / 2.0 + 0.025 - from, 0.06)
 	var path := PackedVector3Array()
-	var low := asin(clampf((SKIRT - 0.03 - radius) / half, -1.0, 1.0))
-	for i in 17:
-		var a := lerpf(low, PI - low, i / 16.0)
-		path.append(Vector3(side * from, radius + sin(a) * (half - 0.004), at + cos(a) * (half - 0.004)))
+	var low := asin(clampf((SKIRT - 0.03 - arch_y) / half, -1.0, 1.0))
+	for i in ARCH_STEPS + 1:
+		var a := lerpf(low, PI - low, float(i) / ARCH_STEPS)
+		path.append(Vector3(side * from, arch_y + sin(a) * (half - 0.004), at + cos(a) * (half - 0.004)))
 	# Which way is out from the arch depends on the side the path is seen from.
-	var up := 1.0 if (path[1] - path[0]).cross(out).dot(path[0] - Vector3(path[0].x, radius, at)) > 0.0 else -1.0
+	var up := 1.0 if (path[1] - path[0]).cross(out).dot(path[0] - Vector3(path[0].x, arch_y, at)) > 0.0 else -1.0
 	m.use(PanelMesh.PLASTIC, TRIM)
 	var profile := PackedVector2Array([Vector2(0.0, 0.0), Vector2(reach - 0.006, -0.004), Vector2(reach, 0.002), Vector2(reach, 0.016), Vector2(reach - 0.012, 0.03), Vector2(0.066, 0.058), Vector2(0.0, 0.062)])
 	for i in profile.size():
@@ -205,13 +226,13 @@ func _arch_trim(m: PanelMesh, side: int, at: float, half: float) -> void:
 	m.use(PanelMesh.STEEL, BARE)
 	for i in 7:
 		var a := lerpf(low + 0.12, PI - low - 0.12, i / 6.0)
-		m.bolt(Vector3(side * (from + 0.062), radius + sin(a) * (half + 0.046), at + cos(a) * (half + 0.046)), Vector3(side * 0.8, sin(a) * 0.6, cos(a) * 0.6), 0.008)
-	var inner := maxf(wheel_x - tyre / 2.0 - 0.22, 0.2)
+		m.bolt(Vector3(side * (from + 0.062), arch_y + sin(a) * (half + 0.046), at + cos(a) * (half + 0.046)), Vector3(side * 0.8, sin(a) * 0.6, cos(a) * 0.6), 0.008)
+	var inner := _well_inside()
 	m.use(PanelMesh.DARK_METAL, TRIM)
-	m.frame = Transform3D(Basis.IDENTITY, Vector3(0.0, radius, at))
+	m.frame = Transform3D(Basis.IDENTITY, Vector3(0.0, arch_y, at))
 	var deep := half + 0.015
 	# Ends level with the panels' lower edge on both sides.
-	var round_to := acos(clampf((SKIRT - 0.02 - radius) / deep, -1.0, 1.0))
+	var round_to := acos(clampf((SKIRT - 0.02 - arch_y) / deep, -1.0, 1.0))
 	var well := PackedVector2Array([Vector2(deep, side * inner), Vector2(deep, side * (hw - 0.03))])
 	for turned_in: bool in [false, true]:
 		var profile_in := well.duplicate()
@@ -232,7 +253,12 @@ func _tub(m: PanelMesh) -> void:
 	var tail := -hl + 0.1
 	for side: int in [1, -1]:
 		_quarter(m, side, door_front + GAP, nose, wheel_z, 0.016)
-		_quarter(m, side, tail, cab_back - GAP, -wheel_z, 0.045)
+		# Closes the space between the front flare's end and the bumper.
+		var flare := wheel_z + arch + 0.03
+		if nose - 0.04 - flare > 0.01:
+			m.use(PanelMesh.PLASTIC, TRIM)
+			m.box(Vector3(side * (hw - 0.062), SKIRT, (flare + nose - 0.04) / 2.0), Vector3(0.11, 0.07, nose - 0.04 - flare), 0.008)
+		_quarter(m, side, tail, cab_back - GAP, -wheel_z, BED_SIDE - 0.005)
 		# Sill rail under the door, and a step made of tube outside it.
 		var from := door_front + 0.01
 		var to := cab_back + 0.01
@@ -272,7 +298,7 @@ func _tub(m: PanelMesh) -> void:
 
 ## What shows through the grille and the arches, and once the bonnet is off.
 func _engine(m: PanelMesh) -> void:
-	var front := hl - 0.24
+	var front := hl - 0.215
 	var back := door_front + 0.12
 	m.use(PanelMesh.DARK_METAL, Color(0.06, 0.06, 0.065))
 	m.box(Vector3(0.0, 0.8, front), Vector3(hw * 2.0 - 0.18, 0.5, 0.05), 0.006)
@@ -285,14 +311,30 @@ func _engine(m: PanelMesh) -> void:
 func _bed(m: PanelMesh) -> void:
 	var z0 := -hl + 0.13
 	var z1 := cab_back - 0.02
+	var well := _well_inside()
+	_boards(m, -well, well, z0, z1, 7)
+	# The wheels come up through the rest of it, so there are only corners left there.
+	var clear := arch + 0.02
+	for side: int in [1, -1]:
+		for corner: Vector2 in [Vector2(z0, -wheel_z - clear), Vector2(-wheel_z + clear, z1)]:
+			if corner.y - corner.x > 0.03:
+				_boards(m, minf(side * well, side * (hw - 0.065)), maxf(side * well, side * (hw - 0.065)), corner.x, corner.y, 2)
+
+
+## Planks along the bed on a sheet of steel.
+func _boards(m: PanelMesh, x0: float, x1: float, z0: float, z1: float, count: int) -> void:
+	var middle := (z0 + z1) / 2.0
 	m.use(PanelMesh.DARK_METAL, FRAME)
-	m.box(Vector3(0.0, BED - 0.055, (z0 + z1) / 2.0), Vector3(hw * 2.0 - 0.12, 0.05, z1 - z0), 0.005)
-	m.use(PanelMesh.WOOD, PLANK)
-	var boards := 9
-	var wide := (hw * 2.0 - 0.13) / boards
-	for i in boards:
+	m.box(Vector3((x0 + x1) / 2.0, BED - 0.055, middle), Vector3(x1 - x0, 0.05, z1 - z0), 0.005)
+	var wide := (x1 - x0) / count
+	for i in count:
 		m.use(PanelMesh.WOOD, PLANK.darkened(0.12 * float((i * 5) % 3)))
-		m.box(Vector3(-hw + 0.065 + wide * (i + 0.5), BED - 0.015, (z0 + z1) / 2.0), Vector3(wide - 0.007, 0.03, z1 - z0), 0.004)
+		m.box(Vector3(x0 + wide * (i + 0.5), BED - 0.015, middle), Vector3(wide - 0.007, 0.03, z1 - z0), 0.004)
+
+
+## How far in from the car's side a wheel's well reaches, measured from the middle of the car.
+func _well_inside() -> float:
+	return maxf(wheel_x - tyre / 2.0 - 0.22, 0.2)
 
 
 ## The front between the wings: round holes for the lamps and an opening with bars for air.
@@ -380,7 +422,11 @@ func _roof_face(q: Vector2, eave: float) -> Vector3:
 
 ## How far forward the windscreen is at height `y`.
 func _screen_line(y: float) -> float:
-	return cab_front + 0.15 - (y - BELT) * 0.6
+	return screen_line(cab_front, y)
+
+
+static func screen_line(front: float, y: float) -> float:
+	return front + 0.15 - (y - BELT) * 0.6
 
 
 ## A point of the windscreen: `q` is across and height; it bows out in the middle.

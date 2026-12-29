@@ -32,8 +32,8 @@ func _initialize() -> void:
 
 	# Two boxes: the body tub and the cab on it (VoxCar's sill, belt and roof heights).
 	_box(root, "Shape", Vector3(width, VoxCar.BELT - VoxCar.SILL, length), Vector3(0.0, ground_y + (VoxCar.SILL + VoxCar.BELT) / 2.0, 0.0))
-	var cab_front := length / 2.0 - 1.25
-	var cab_len := 1.55
+	var cab_front := VoxCar.cab_front(cfg)
+	var cab_len := cab_front - VoxCar.cab_back(cfg)
 	_box(root, "CabShape", Vector3(width - 0.12, VoxCar.ROOF - VoxCar.BELT, cab_len), Vector3(0.0, ground_y + (VoxCar.BELT + VoxCar.ROOF) / 2.0, cab_front - cab_len / 2.0))
 
 	# The body's parts and the wheels are made at runtime on clients (CarLooks), not saved here.
