@@ -6,6 +6,11 @@
     "seed": 1.0,
     "kill_depth": 40.0
   },
+  "loading": {
+    "_comment": "What a player's own game does behind the loading screen (#522): budget_ms: milliseconds a frame may spend on the ground and as many on the scenery (each has its own smaller build_budget_ms once you play); distance: metres round the spawn that must be drawn before the screen goes, the rest comes in while you play (keep it under scatter.load_distance, or it waits for scenery that never comes).",
+    "budget_ms": 25.0,
+    "distance": 200.0
+  },
   "camp": {
     "_comment": "The players' camp (#420) on the map's camp pad (the recipe's settlements.camp.size): a square fence fence metres out from the pad's middle on every side, with a gate gate metres wide where the highway leaves. spots: where things stand inside it, in metres from the pad's middle, at [x, z] with x to the right as you face the gate and z toward the gate; toward [x, z] is the way each one faces (the board's and the stall's fronts, the hut's door; the cars' noses point the opposite way, so [0, -1] noses them at the gate; the players' car stands in line with the gate so it drives straight out). Players spawn and respawn at respawn; hut size is its floor [across, deep]. The tests hold every spot inside the fence and the fence on the pad; the pad must be at least 2 x (fence + 1) metres a side. Server and clients must have the same camp: each lays it out itself, nothing is sent.",
     "fence": 12.0,

@@ -124,6 +124,14 @@ var _lane_margin := 2.0
 ## over from the voxel ground: short of the edge, so no gap opens between them.
 const FAR_STEP := 16.0
 const FAR_CUT := 0.85
+## Set before it enters the tree: nothing is built right away, everything streams in over the
+## frames that follow (a client behind its loading screen, #522).
+var streamed := false
+## Milliseconds a frame may spend building while this is over 0, instead of `build_budget_ms`.
+var rush_ms := 0.0
+var _far: FarLand
+var _far_task := -1
+var _far_arrays: Array = []
 ## See `sea_depth_limit`.
 var _sea_depth_limit := INF
 
@@ -188,12 +196,36 @@ func _ready() -> void:
 		view.config = world.get("water", {})
 		add_child(view)
 		flooded.connect(view.add_puddle)
-		var far := FarLand.new()
-		far.name = "FarLand"
-		far.build(heights, FAR_STEP, float(_cfg["load_distance"]) * FAR_CUT, func(x: float, z: float) -> Color: return _colour_at(x, z, [], []))
-		add_child(far)
+		_far = FarLand.new()
+		_far.name = "FarLand"
+		add_child(_far)
+		_far_task = WorkerThreadPool.add_task(func() -> void: _far_arrays = FarLand.arrays_of(heights, FAR_STEP, func(x: float, z: float) -> Color: return _colour_at(x, z, [], [])), true, "distant land")
+	if streamed:
+		return
+	_take_far(true)
 	# The spawn is solid before anyone arrives.
 	update_around([home], INF)
+
+
+## Shows the distant land once its worker is done with it, or waits for it with `now`.
+func _take_far(now := false) -> void:
+	if _far_task < 0 or not (now or WorkerThreadPool.is_task_completed(_far_task)):
+		return
+	WorkerThreadPool.wait_for_task_completion(_far_task)
+	_far_task = -1
+	_far.put(_far_arrays, float(_cfg["load_distance"]) * FAR_CUT)
+	_far_arrays = []
+
+
+## How much of the visible ground within `radius` of `point` is drawn, 0 to 1.
+func drawn_share(point: Vector3, radius: float) -> float:
+	if heights == null:
+		return 0.0
+	var near := _tiles_near([point], radius)
+	var have := 0 if _far_task >= 0 else 1
+	for key: Vector2i in near:
+		have += 1 if _tiles.has(key) else 0
+	return float(have) / (near.size() + 1)
 
 
 func _process(_delta: float) -> void:
@@ -205,7 +237,8 @@ func _process(_delta: float) -> void:
 func _process_tick(_delta: float) -> void:
 	if heights == null:
 		return
-	update_around(_focus_points(), float(_cfg["build_budget_ms"]), true)
+	_take_far()
+	update_around(_focus_points(), rush_ms if rush_ms > 0.0 else float(_cfg["build_budget_ms"]), true)
 	_follow_sun()
 
 
@@ -712,6 +745,9 @@ func _base_samples(key: Vector2i) -> PackedFloat32Array:
 
 func _exit_tree() -> void:
 	# Tasks read this node's terrain; none may outlive it.
+	if _far_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_far_task)
+		_far_task = -1
 	for job: Dictionary in _base_jobs.values():
 		WorkerThreadPool.wait_for_task_completion(int(job["task"]))
 	_base_jobs.clear()
