@@ -6,6 +6,8 @@ const CITY := "res://modules/city/city_module.gd"
 const FIRST_AT := 60
 const EVERY := 6
 const ENDS_AT := 470
+## Down in the street, the dust gone.
+const CLOSE_AT := 1000
 
 var _city: Node = (load(CITY) as GDScript).new()
 var _smoke: Node = (load("res://modules/smoke/smoke_module.gd") as GDScript).new()
@@ -61,6 +63,10 @@ func _process(_delta: float) -> void:
 		var took := (now - _last) / 1000.0
 		if took > 18.0:
 			_told.append("%d frame took %.1f ms" % [_frame, took])
+			var zones := Prof.take()
+			for zone: String in zones:
+				if float(zones[zone]["max_ms"]) > 2.0:
+					_told.append("    %s %.1f" % [zone, zones[zone]["max_ms"]])
 		_worst = maxf(_worst, took)
 	_last = now
 	_frame += 1
@@ -69,6 +75,9 @@ func _process(_delta: float) -> void:
 	var n := (_frame - FIRST_AT) / EVERY
 	if _frame >= FIRST_AT and (_frame - FIRST_AT) % EVERY == 0 and -half + 2.2 * n < half * 0.5:
 		Net.server_broadcast(&"explosion", {"position": house.global_transform * Vector3(-half + 2.2 * n, 1.0, -float(house.plan()["depth"]) / 2.0), "radius": 3.0})
+	if _frame == CLOSE_AT:
+		_camera.global_position = house.global_transform * Vector3(-9.0, 1.7, -16.5)
+		_camera.look_at(house.global_transform * Vector3(-1.0, 1.4, -5.0))
 	if _frame == ENDS_AT:
 		var lying: BrokenPieces = _site.get(&"_pieces")
 		_told.append("%d pieces, %d moving" % [lying.count(), lying.moving()])

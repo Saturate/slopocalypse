@@ -55,6 +55,8 @@ var houses: Dictionary[String, CityBuilding] = {}
 var _pieces: BrokenPieces
 ## House id -> cuts that came before it was put up.
 var _early_cuts: Dictionary[String, PackedByteArray] = {}
+## House id -> the rubble round it, from before it was put up.
+var _early_rubble: Dictionary[String, Dictionary] = {}
 var _body := RID()
 var _shapes: Array[RID] = []
 var _visual := DisplayServer.get_name() != "headless"
@@ -210,6 +212,9 @@ func _stands(id: String, house: CityBuilding) -> void:
 	if _early_cuts.has(id):
 		house.apply_edits(_early_cuts[id], house.bounds(), true)
 		_early_cuts.erase(id)
+	if _early_rubble.has(id):
+		house.pile_up(_early_rubble[id], true)
+		_early_rubble.erase(id)
 
 
 ## Cuts `bytes` out of house `id`, `around` (its own space) holding all of it that has collision, or anywhere in
@@ -233,6 +238,14 @@ func fall(id: String, parts: Array, long_ago := false) -> void:
 			cut(id, part["edits"])
 	elif not houses[id].fall(parts, long_ago):
 		Log.warn(&"city", "house %s: unreadable fall from the server" % id)
+
+
+## `rubble` (RubbleHeap's) lies round house `id`, now or once it stands.
+func pile_up(id: String, rubble: Dictionary, long_ago := false) -> void:
+	if houses.has(id):
+		houses[id].pile_up(rubble, long_ago)
+	else:
+		_early_rubble[id] = rubble
 
 
 ## The cuts a blast of `radius` at `at` (world) makes: {house, edits, around} per house it

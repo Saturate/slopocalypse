@@ -150,6 +150,40 @@ func test_whoever_is_under_it_is_hurt_once_and_who_is_not_is_not() -> void:
 	assert_float(away.health).is_equal(away.max_health)
 
 
+func test_a_fallen_front_leaves_a_heap_that_is_solid_and_the_same_for_all() -> void:
+	var house := _site.buildings[0]
+	var front := -float(house.plan()["depth"]) / 2.0
+	var in_the_way := Node3D.new()
+	house.add_child(in_the_way)
+	in_the_way.add_to_group(&"vehicles")
+	in_the_way.position = Vector3(0.0, 0.0, front - 1.0)
+	_blow_away_the_foot()
+	await _until_quiet()
+	var heap: Dictionary = house.rubble["heap"]
+	var highest := -INF
+	for i in (heap["tops"] as PackedByteArray).size():
+		highest = maxf(highest, RubbleHeap.middle_of(heap, i).y)
+	assert_float(highest).is_between(0.7, 4.0)
+	assert_float(in_the_way.position.y).is_greater(0.2)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var at := house.global_transform * Vector3(0.0, 5.0, front - 1.0)
+	var ray := PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN * 8.0, PhysicsLayers.SOLID)
+	var hit := house.get_world_3d().direct_space_state.intersect_ray(ray)
+	assert_object(hit["collider"]).is_instanceof(RubbleHeap)
+	assert_float((house.global_transform.affine_inverse() * (hit["position"] as Vector3)).y).is_equal_approx(RubbleHeap.height_at(heap, Vector3(0.0, 0.0, front - 1.0)), 0.35)
+
+
+func test_rubble_that_comes_before_the_house_stands_is_kept() -> void:
+	_blow_away_the_foot()
+	await _until_quiet()
+	var early := _new_site(false)
+	early.pile_up("b0", _site.houses["b0"].rubble)
+	_put_up_first(early)
+	assert_dict(early.houses["b0"].rubble).is_equal(_site.houses["b0"].rubble)
+	assert_int(early.houses["b0"].find_children("*", "CollisionShape3D", true, false).size()).is_equal(1)
+
+
 func test_crumbs_drop_without_warning() -> void:
 	var part := {"box": AABB(Vector3(0.0, 3.0, 0.0), Vector3.ONE * 0.15), "drop": 3.0, "kilos": 6.0, "edits": PackedByteArray(), "footprint": PackedVector2Array([Vector2.ZERO])}
 	_collapse().call(&"_answered", "b0", {"falls": [part], "strained": [], "unfinished": false})

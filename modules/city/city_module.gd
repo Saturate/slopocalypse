@@ -38,6 +38,8 @@ var _waiting_players: Array[Node3D] = []
 var _waiting_bots: Array[CityBot] = []
 ## Client: holes that arrived before the city stood, in order.
 var _missed: Array[Dictionary] = []
+## Client: the same for rubble, by house.
+var _missed_rubble: Dictionary[String, Dictionary] = {}
 ## Server: how ragged each hole comes out.
 var _rng := RandomNumberGenerator.new()
 
@@ -60,6 +62,7 @@ func _ready() -> void:
 	EventBus.subscribe(&"city.building_cut", _on_building_cut)
 	EventBus.subscribe(&"city.building_strains", _on_building_strains)
 	EventBus.subscribe(&"city.building_fell", _on_building_fell)
+	EventBus.subscribe(&"city.rubble", _on_rubble)
 	Net.peer_joined.connect(_on_peer_joined)
 
 
@@ -72,6 +75,7 @@ func _exit_tree() -> void:
 	EventBus.unsubscribe(&"city.building_cut", _on_building_cut)
 	EventBus.unsubscribe(&"city.building_strains", _on_building_strains)
 	EventBus.unsubscribe(&"city.building_fell", _on_building_fell)
+	EventBus.unsubscribe(&"city.rubble", _on_rubble)
 	if Net.peer_joined.is_connected(_on_peer_joined):
 		Net.peer_joined.disconnect(_on_peer_joined)
 
@@ -110,7 +114,15 @@ func _on_building_fell(p: Dictionary) -> void:
 		_missed.append({"house": p["house"], "edits": part["edits"], "around": AABB()})
 
 
-## Server: who joins later gets every hole made so far.
+## Everywhere: what fell off a house lies round it.
+func _on_rubble(p: Dictionary) -> void:
+	if site == null:
+		_missed_rubble[p["house"]] = p["rubble"]
+	else:
+		site.pile_up(p["house"], p["rubble"], bool(p.get("long_ago", false)))
+
+
+## Server: who joins later gets every hole and heap made so far.
 func _on_peer_joined(peer: int) -> void:
 	if site == null or not multiplayer.is_server() or not multiplayer.get_peers().has(peer):
 		return
@@ -118,11 +130,19 @@ func _on_peer_joined(peer: int) -> void:
 		var edits := site.houses[id].edits()
 		if not edits.is_empty():
 			_catch_up.rpc_id(peer, id, edits)
+		var rubble := site.houses[id].rubble
+		if not rubble.is_empty():
+			_catch_up_rubble.rpc_id(peer, id, rubble)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _catch_up(house: String, edits: PackedByteArray) -> void:
 	_on_building_cut({"house": house, "edits": edits, "around": AABB()})
+
+
+@rpc("authority", "call_remote", "reliable")
+func _catch_up_rubble(house: String, rubble: Dictionary) -> void:
+	_on_rubble({"house": house, "rubble": rubble, "long_ago": true})
 
 
 func _on_hour(p: Dictionary) -> void:
@@ -224,6 +244,9 @@ func place(where: Transform3D) -> void:
 	for cut in _missed:
 		site.cut(cut["house"], cut["edits"], cut["around"], true)
 	_missed.clear()
+	for house in _missed_rubble:
+		site.pile_up(house, _missed_rubble[house], true)
+	_missed_rubble.clear()
 	if multiplayer.is_server():
 		garrison = CityGarrison.new()
 		garrison.name = "Garrison"

@@ -41,6 +41,9 @@ var pieces: BrokenPieces
 ## city.json `collapse`, for how what falls looks; whoever puts the building up sets it.
 var collapse: Dictionary = {}
 var _mesh: VoxelChunkedMesh
+## What lies round it (RubbleHeap), empty when nothing does.
+var rubble: Dictionary = {}
+var _heap: RubbleHeap
 ## VoxApartment.windows, worked out on first use.
 var _windows: Array[Dictionary] = []
 var _visual := DisplayServer.get_name() != "headless"
@@ -155,6 +158,16 @@ func fall(parts: Array, long_ago := false) -> bool:
 			_put_out_broken_windows()
 	Prof.stop(&"city/building_fell", t)
 	return good
+
+
+## Rubble lies round the house now: `heap` as RubbleHeap has it, all of it each time.
+func pile_up(heap: Dictionary, long_ago := false) -> void:
+	rubble = heap
+	if _heap == null:
+		_heap = RubbleHeap.new()
+		_heap.name = "Rubble"
+		add_child(_heap)
+	_heap.show_heap(heap, long_ago)
 
 
 ## Client: `part`, still standing, starts to come down: in chunks, or as a few loose bits.

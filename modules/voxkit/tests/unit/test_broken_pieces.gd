@@ -120,7 +120,7 @@ func test_those_left_keep_their_place_when_one_in_the_middle_goes() -> void:
 
 func test_every_shape_is_drawn_from_outside() -> void:
 	for shape in BrokenPieces.SHAPES:
-		var arrays := (BrokenPieces._mesh_of(shape) as ArrayMesh).surface_get_arrays(0)
+		var arrays := (BrokenPieces.mesh_of(shape) as ArrayMesh).surface_get_arrays(0)
 		var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var volume := 0.0
 		for i in range(0, at.size(), 3):

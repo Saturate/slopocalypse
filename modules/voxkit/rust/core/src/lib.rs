@@ -9,6 +9,7 @@
 
 pub mod edits;
 pub mod falls;
+pub mod heap;
 pub mod heightfield;
 pub mod support;
 pub mod ways;
