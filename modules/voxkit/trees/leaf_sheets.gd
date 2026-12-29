@@ -4,7 +4,9 @@ extends RefCounted
 ## name. Red is how light a spot is (the tree's own colour goes over it), alpha is where there
 ## is a leaf at all.
 
-const NAMES: Array[String] = ["broad", "small", "bough", "tuft"]
+const NAMES: Array[String] = ["broad", "small", "bough", "tuft", "sparse"]
+## The last leaves on a crown that is drying out.
+const SPARSE := 4
 const SIDE := 256
 ## How light the empty parts are, so no dark rim shows where a leaf ends.
 const EMPTY := 185
@@ -53,6 +55,8 @@ static func picture(named: String) -> Image:
 			sheet._bough()
 		"tuft":
 			sheet._tufts()
+		"sparse":
+			sheet._spray(52, 9.5, 5.5, 0.08)
 	var bytes := PackedByteArray()
 	bytes.resize(SIDE * SIDE * 2)
 	for i in SIDE * SIDE:
@@ -125,15 +129,18 @@ func _needles(from: Vector2, way: Vector2, length: float, long: float, light: fl
 ## Round brushes of long needles.
 func _tufts() -> void:
 	var half := SIDE / 2.0
-	for n in 13:
+	for n in BRUSHES:
 		var a := GOLDEN_TURN * n
-		var at := Vector2(half, half) + Vector2.from_angle(a) * sqrt(float(n) / 13.0) * half * 0.68
-		for k in 58:
-			var way := Vector2.from_angle(TAU * k / 58.0 + _rng.randf_range(-0.08, 0.08))
-			_stroke(at, at + way * _rng.randf_range(24.0, 40.0), 1.5, lerpf(0.5, 1.0, float(n) / 13.0) * _rng.randf_range(0.8, 1.05))
+		var share := float(n) / BRUSHES
+		var at := Vector2(half, half) + Vector2.from_angle(a) * sqrt(share) * half * 0.8
+		for k in NEEDLES:
+			var way := Vector2.from_angle(TAU * k / NEEDLES + _rng.randf_range(-0.1, 0.1))
+			_stroke(at, at + way * _rng.randf_range(13.0, 25.0), 1.35, lerpf(0.5, 1.0, share) * _rng.randf_range(0.75, 1.05))
 
 
 const GOLDEN_TURN := 2.399963
+const BRUSHES := 34
+const NEEDLES := 30
 
 
 func _stroke(from: Vector2, to: Vector2, half: float, light: float) -> void:

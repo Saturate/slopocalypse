@@ -125,8 +125,8 @@ func forget_bites(chunk: int) -> void:
 			_bites.erase(id)
 
 
-## Drops what is being drawn for chunk `chunk`, which is going: it would go to the trees of the
-## one that takes its place, which asks for its own.
+## Drops what is being drawn for chunk `chunk`, which is going, and its fallen tops: it would go
+## to the trees of the one that takes its place, which asks for its own.
 func drop_jobs(chunk: int) -> void:
 	for job in _jobs.duplicate():
 		if (job["id"] as Vector2i).x != chunk:
@@ -135,6 +135,9 @@ func drop_jobs(chunk: int) -> void:
 			_jobs.erase(job)
 		else:
 			job["wanted"] = false
+	for id: Vector2i in _fallen.keys():
+		if id.x == chunk:
+			_fallen.erase(id)
 
 
 ## The worker pool wants every task waited for, wanted or not.

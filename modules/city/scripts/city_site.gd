@@ -203,6 +203,8 @@ func lay_ground() -> void:
 			OS.delay_usec(MESH_WAIT_USEC)
 		_use_meshed(entry)
 	_meshing.clear()
+	for tree: PartedModel in find_children("Tree*", "PartedModel", false, false):
+		tree.show_now()
 
 
 ## Meshes `model` off the main thread and gives `use` the mesh once it is there. The model is
@@ -678,6 +680,8 @@ func _tree_kind() -> int:
 
 ## The trees along the streets, each turned its own way.
 func _plant_trees() -> void:
+	if VoxTree.kinds().is_empty():
+		return
 	if not str(config.get("tree_kind", "linden")) in VoxTree.kinds():
 		Log.error(&"city", "city.json tree_kind: there is no tree '%s' in trees.json" % config["tree_kind"])
 	var spots: Array = plan["trees"]

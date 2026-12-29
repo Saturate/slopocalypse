@@ -213,10 +213,38 @@ func test_a_chunk_full_of_felled_trees_is_drawn_a_few_at_a_time() -> void:
 
 func test_a_felled_tree_lies_along_the_slope_it_falls_on() -> void:
 	_make(true)
-	var chunk := _chunk_with_trees()
-	_scatter.fell_tree(Vector2i(chunk, 0), Vector3.RIGHT, 1.0, Vector4.ZERO, _wither_seconds() * 2.0)
+	var id := Vector2i.ZERO
+	var way := Vector3.RIGHT
+	var steepest := 0.0
+	for chunk: int in _scatter.loaded_chunks():
+		for i in _scatter.tree_count(chunk):
+			var at: Vector3 = _scatter.tree_position(Vector2i(chunk, i))
+			for to: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]:
+				var rise := absf(_scatter.ground_height(at.x + to.x * 10.0, at.z + to.z * 10.0) - _scatter.ground_height(at.x, at.z))
+				if rise > steepest:
+					steepest = rise
+					id = Vector2i(chunk, i)
+					way = to
+	assert_float(steepest).override_failure_message("no slope to fall on").is_greater(1.0)
+	_scatter.fell_tree(id, way, 1.0, Vector4.ZERO, _wither_seconds() * 2.0)
 	await _until_drawn()
-	var fallen := _fallen_top(chunk)
+	var fallen: TreeDamage.Fallen = ((_scatter.get(&"_damage") as TreeDamage).get(&"_fallen") as Dictionary).get(id)
 	var tip := fallen.pivot.transform * Vector3(0.0, fallen.long, 0.0)
 	# Bare, so nothing holds it up.
 	assert_float(tip.y - _scatter.ground_height(tip.x, tip.z)).is_between(-0.5, 0.8)
+
+
+func test_a_chunk_that_goes_takes_its_drying_trees_with_it() -> void:
+	_make(true)
+	var chunk := _chunk_with_trees()
+	var id := Vector2i(chunk, 0)
+	_scatter.fell_tree(id, Vector3.RIGHT, 1.0)
+	await _until_drawn()
+	# Due to be drawn drier in the very frame its chunk is freed.
+	var info: Dictionary = _scatter.felled()[id]
+	info["since"] = int(info["since"]) - int(_wither_seconds() * 1000.0) - 10
+	_scatter.call(&"_free_chunk", chunk)
+	var damage: TreeDamage = _scatter.get(&"_damage")
+	damage.call(&"_process_tick", 0.0)
+	assert_bool(damage.is_drawn()).is_true()
+	assert_bool((damage.get(&"_fallen") as Dictionary).has(id)).is_false()

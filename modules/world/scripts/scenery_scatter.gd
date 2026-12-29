@@ -474,6 +474,8 @@ func _make_variants() -> void:
 ## The kinds of tree world.json lists as `field`; the first there is when it names none.
 func _kinds_in(field: String) -> Array[String]:
 	var out: Array[String] = []
+	if TreeShape.kinds().is_empty():
+		return out
 	for named: Variant in _cfg[field]:
 		if TreeShape.kinds().has(named):
 			out.append(str(named))
@@ -610,6 +612,8 @@ func _spot(rng: RandomNumberGenerator, area: Rect2, weight: Callable, clearings:
 
 func _plan_trees(rng: RandomNumberGenerator, area: Rect2, clearings: Array[Vector3]) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	if _pines.is_empty() or _leafs.is_empty():
+		return out
 	var tries := int(float(_cfg["trees_per_hectare"]) * area.get_area() / 10000.0)
 	var weight := func(x: float, z: float) -> float:
 		# Squared so only forest cores are dense; most woodland is open enough to see through.

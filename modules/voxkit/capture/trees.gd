@@ -45,8 +45,8 @@ func _ready() -> void:
 			print("%s %.1f m: near %d + %d triangles in %.1f ms, far %d + %d" % [named, tree.height, _count(near["bark"]), _count(near["leaves"]), took / 1000.0, _count(far["bark"]), _count(far["leaves"])])
 		x += 19.0
 	var cut := TreeShape.grow("oak", 11, 0.3)
-	_stand(TreeLook.felled(cut.stump(1.1, [Vector4(0.35, 1.0, 0.0, 0.22)])), Vector3(-14, 0, 6))
-	var top := _stand(TreeLook.felled(cut.top(1.1, [Vector4(0.35, 1.0, 0.0, 0.22)], 0.0)), Vector3(-14.5, 0.4, 7))
+	_stand(TreeLook.felled(cut.stump(1.1, [Vector4(0.35, 1.0, 0.0, 0.22)]), ["bark"]), Vector3(-14, 0, 6))
+	var top := _stand(TreeLook.felled(cut.top(1.1, [Vector4(0.35, 1.0, 0.0, 0.22)], 0.0), ["bark", "leaves"]), Vector3(-14.5, 0.4, 7))
 	top.rotation = Vector3(0, 0, PI * 0.47)
 	add_child(_camera)
 	_camera.fov = 55.0

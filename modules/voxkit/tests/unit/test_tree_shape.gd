@@ -100,6 +100,19 @@ func test_a_felled_top_loses_its_leaves_as_it_dries_and_keeps_its_branches() -> 
 		assert_float(brown.g - brown.r).override_failure_message(named + " did not go brown").is_less(green.g - green.r)
 
 
+func test_a_kind_with_something_missing_grows_as_another_and_keeps_its_place() -> void:
+	var given := TreeShape.kinds().duplicate(true)
+	var names := given.keys()
+	(given[names[0]] as Dictionary).erase("trunk")
+	given[names[2]]["sheet"] = "no such leaves"
+	Log.begin_capture()
+	var kinds := TreeShape.sound(given)
+	Log.end_capture()
+	assert_array(kinds.keys()).is_equal(names)
+	for broken: String in [names[0], names[2]]:
+		assert_dict(kinds[broken]).is_equal(given[names[1]])
+
+
 func test_every_sheet_of_leaves_is_part_leaf_and_part_hole() -> void:
 	for named in LeafSheets.NAMES:
 		var picture := LeafSheets.picture(named)
@@ -107,4 +120,4 @@ func test_every_sheet_of_leaves_is_part_leaf_and_part_hole() -> void:
 		for y in LeafSheets.SIDE:
 			for x in LeafSheets.SIDE:
 				solid += 1 if picture.get_pixel(x, y).a > 0.5 else 0
-		assert_float(float(solid) / (LeafSheets.SIDE * LeafSheets.SIDE)).override_failure_message(named).is_between(0.25, 0.85)
+		assert_float(float(solid) / (LeafSheets.SIDE * LeafSheets.SIDE)).override_failure_message(named).is_between(0.06 if named == "sparse" else 0.25, 0.85)

@@ -237,6 +237,8 @@ func test_laying_the_ground_at_once_leaves_none_of_it_undrawn() -> void:
 	var site := _drawn_site()
 	site.lay_ground()
 	assert_array(_undrawn(site)).is_empty()
+	for tree: PartedModel in site.find_children("Tree*", "PartedModel", false, false):
+		assert_object(tree.part(&"Near")).override_failure_message("%s isn't drawn yet" % tree.name).is_not_null()
 
 
 func test_a_city_that_goes_while_being_laid_leaves_no_job_behind() -> void:

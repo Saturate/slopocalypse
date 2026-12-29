@@ -52,7 +52,8 @@ void fragment() {
 	if (style > 0.75) {
 		// Slits run round the trunk, and the foot is black and cracked.
 		float slit = smoothstep(0.7, 0.8, noise(vec2(at.x * 7.0, at.y * 13.0), 7.0)) * smoothstep(0.35, 0.6, noise(vec2(at.x * 3.0, at.y * 2.1 + 9.0), 3.0));
-		float foot = smoothstep(1.7, 0.2, at.y + noise(vec2(at.x * 8.0, at.y * 5.0), 8.0) * 1.2);
+		float low = smoothstep(1.7, 0.1, at.y);
+		float foot = smoothstep(0.86, 0.98, low * 0.62 + noise(vec2(at.x * 9.0, at.y * 7.0), 9.0) * 0.5 + noise(vec2(at.x * 26.0, at.y * 19.0), 26.0) * 0.16);
 		colour = mix(colour * (0.9 + 0.16 * noise(vec2(at.x * 9.0, at.y * 24.0), 9.0)), vec3(0.03, 0.028, 0.025), max(slit, foot * 0.8));
 	} else if (style > 0.25) {
 		float here = ridges(at);

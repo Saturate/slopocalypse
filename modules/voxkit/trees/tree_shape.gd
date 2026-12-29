@@ -29,6 +29,8 @@ const FLARE_HIGH := 0.9
 ## A break slants across the trunk by up to this many metres, and its splinters are this long.
 const SLANT := 0.4
 const SPLINTER := 0.35
+## A thin trunk has short ones: at most this many times its radius.
+const LONGEST_SPLINTER := 1.5
 const SPLINTERS := 7
 ## How deep a bullet or a blast can eat into a trunk, as a share of its radius.
 const DEEPEST_BITE := 0.72
@@ -73,6 +75,7 @@ const LISTS := {"height": 2, "outline": 2, "leaves": 1, "bark": 3, "bark_top": 3
 const WORDS := {"form": ["crown", "whorls"], "sheet": LeafSheets.NAMES, "bark_style": ["ridged", "birch"]}
 
 static var _kinds: Dictionary = {}
+static var _is_read := false
 
 var kind: Dictionary = {}
 var height := 10.0
@@ -121,17 +124,33 @@ class Surface:
 		return out
 
 
-## Every kind's values by name; empty (after logging why) when the file is not whole.
+## Every kind's values by name, in the file's order; empty when the file can't be read.
 static func kinds() -> Dictionary:
-	if _kinds.is_empty():
+	if not _is_read:
 		var data: Variant = Data.load_json(CONFIG)
 		if data is Dictionary and Data.require(CONFIG, data, {"kinds": TYPE_DICTIONARY}):
-			for named: String in data["kinds"]:
-				var where := "%s %s" % [CONFIG, named]
-				if not Data.require(where, data["kinds"][named], KIND) or not _is_sound(where, data["kinds"][named]):
-					return {}
-			_kinds = data["kinds"]
+			_kinds = sound(data["kinds"])
+		_is_read = true
 	return _kinds
+
+
+## `given` with every kind that isn't whole (which is logged) grown as the first one that is. It
+## keeps its place, since city blocks name kinds by it.
+static func sound(given: Dictionary) -> Dictionary:
+	var out := {}
+	var first := {}
+	for named: String in given:
+		var where := "%s %s" % [CONFIG, named]
+		var whole_kind: bool = given[named] is Dictionary and Data.require(where, given[named], KIND) and _is_sound(where, given[named])
+		out[named] = given[named] if whole_kind else {}
+		if whole_kind and first.is_empty():
+			first = given[named]
+	if first.is_empty():
+		return {}
+	for named: String in out:
+		if (out[named] as Dictionary).is_empty():
+			out[named] = first
+	return out
 
 
 static func _is_sound(where: String, values: Dictionary) -> bool:
@@ -489,7 +508,7 @@ func _broken_face(ring: PackedVector3Array, up: float, radius: float, rng: Rando
 		var out := Vector3(cos(a), 0.0, sin(a))
 		var limb := Limb.new()
 		var base := middle + out * radius * rng.randf_range(0.2, 0.82) - facing * 0.05
-		var length := SPLINTER * rng.randf_range(0.3, 1.0)
+		var length := minf(SPLINTER, radius * LONGEST_SPLINTER) * rng.randf_range(0.3, 1.0)
 		limb.points = PackedVector3Array([base, base + facing * length * 0.55 + out * length * 0.05, base + facing * length + out * length * rng.randf_range(0.08, 0.3)])
 		var thick := maxf(radius * rng.randf_range(0.2, 0.36), 0.02)
 		limb.radii = PackedFloat32Array([thick, thick * 0.65, 0.006])
@@ -585,6 +604,8 @@ func _clump_cards(clump: Clump, far: bool, wither: float, shown: bool, sheet: fl
 	if shown and wither < 0.34:
 		_ball(clump.at, clump.half * 0.52, _shaded(colour, clump.at, middle, low) * 0.62, far)
 	var size := float(kind["card"]) * (1.55 if far else 1.0) * 0.5
+	if wither > 0.0:
+		sheet = LeafSheets.SPARSE
 	for n in count:
 		# Evenly over a ball, a little thinner underneath.
 		var y := 1.0 - 1.75 * (n + 0.5) / count
@@ -593,11 +614,12 @@ func _clump_cards(clump: Clump, far: bool, wither: float, shown: bool, sheet: fl
 		var out := Vector3(cos(a) * ring, y, sin(a) * ring)
 		var facing := (out + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.75).normalized()
 		var turn := rng.randf() * TAU
-		var grown := size * rng.randf_range(0.8, 1.2)
+		# What is left as it dries is curled up and hangs closer to its twigs.
+		var grown := size * rng.randf_range(0.8, 1.2) * lerpf(1.0, 0.62, wither)
 		var kept := rng.randf() >= wither
 		if not shown or not kept:
 			continue
-		var at := clump.at + out * clump.half * 0.74
+		var at := clump.at + out * clump.half * lerpf(0.74, 0.45, wither)
 		var side := facing.cross(Vector3.UP if absf(facing.y) < 0.95 else Vector3.RIGHT).normalized()
 		var up := facing.cross(side)
 		var right := side * cos(turn) + up * sin(turn)
@@ -610,7 +632,7 @@ func _clump_cards(clump: Clump, far: bool, wither: float, shown: bool, sheet: fl
 func _shaded(colour: Color, at: Vector3, middle: Vector3, low: float) -> Color:
 	var up := clampf((at.y - low) / maxf(height - low, 0.1), 0.0, 1.0)
 	var far_out := clampf(Vector2(at.x - middle.x, at.z - middle.z).length() / maxf(height * float(kind["reach"]), 0.1), 0.0, 1.0)
-	return Color(colour * lerpf(0.62, 1.12, clampf(up * 0.65 + far_out * 0.4, 0.0, 1.0)), 1.0)
+	return Color(colour * lerpf(0.72, 1.12, clampf(up * 0.65 + far_out * 0.4, 0.0, 1.0)), 1.0)
 
 
 func _card(at: Vector3, right: Vector3, up: Vector3, normal: Vector3, colour: Color, sheet: float) -> void:
