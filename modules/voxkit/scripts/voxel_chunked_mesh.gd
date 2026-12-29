@@ -55,6 +55,9 @@ static var _drawn_frame := -1
 var _far_wanted := false
 ## Mesher jobs for the stand-in: walls, glass, shadow. Empty when none are out.
 var _far_jobs := PackedInt64Array()
+## Changed sections being meshed again on the mesher threads: section id -> its jobs, walls and
+## glass.
+var _edited: Dictionary[int, PackedInt64Array] = {}
 ## What is drawn past the far distance; its walls decide for the rest whether that is now.
 var _far: Array[MeshInstance3D] = []
 ## Whether the section size has been set on the model yet.
@@ -92,6 +95,51 @@ func redraw() -> void:
 		refresh()
 
 
+## Shows an edit once the mesher threads have it, a few frames on: for a model in large
+## sections, where joining one again takes longer than a frame has. What stood there is drawn
+## until then.
+func redraw_soon() -> void:
+	if is_drawing():
+		return
+	if not FrameBudget.limited:
+		refresh()
+		return
+	VoxShading.ensure()
+	var t := Prof.start()
+	var started := model.remesh_edited_start()
+	for id: int in started:
+		_drop(_edited.get(id, PackedInt64Array()))
+		_edited[id] = started[id]
+	Prof.stop(&"voxkit/remesh_start", t)
+	set_process(true)
+	if not model.is_drawn():
+		refresh_gradually()
+
+
+## Puts up the changed sections whose jobs are done, as the frame allows.
+func _take_edited() -> void:
+	for id: int in _edited.keys():
+		var jobs := _edited[id]
+		if not VoxelModel.mesh_ready(jobs[0]) or not VoxelModel.mesh_ready(jobs[1]):
+			continue
+		if not FrameBudget.open(&"mesh_sections"):
+			return
+		var t := Prof.start()
+		_edited.erase(id)
+		_show(_parts, id, VoxelModel.mesh_take(jobs[0]), surface_material() if layered else VoxGenerator.material(), "Section%d" % id)
+		var glass := VoxelModel.mesh_take(jobs[1])
+		if layered:
+			_show(_clear_parts, id, glass, glass_material(), "Glass%d" % id)
+		Prof.stop(&"voxkit/remesh_take", t)
+	if _edited.is_empty():
+		_want_far()
+
+
+static func _drop(jobs: PackedInt64Array) -> void:
+	for job in jobs:
+		VoxelModel.mesh_drop(job)
+
+
 ## Whether sections are still to come (`drawn` fires when the last is in).
 func is_drawing() -> bool:
 	return _drawing.has(self)
@@ -104,7 +152,7 @@ static func finish_all() -> void:
 
 
 func _ready() -> void:
-	set_process(is_drawing() or _far_wanted)
+	set_process(is_drawing() or _far_wanted or not _edited.is_empty())
 
 
 func _enter_tree() -> void:
@@ -117,10 +165,19 @@ func _exit_tree() -> void:
 	_drop_far_jobs()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for jobs: PackedInt64Array in _edited.values():
+			_drop(jobs)
+
+
 ## The first of them to run in a frame draws for all.
 func _process(_delta: float) -> void:
 	if not is_drawing():
-		_step_far()
+		if _edited.is_empty():
+			_step_far()
+		else:
+			_take_edited()
 		return
 	var frame := Engine.get_process_frames()
 	if frame == _drawn_frame:
@@ -286,6 +343,10 @@ func _rebuild(remesh: Callable) -> int:
 	for key: Variant in rebuilt:
 		var id := int(key)
 		var pair: Array = rebuilt[key]
+		# What its jobs would give is older than this.
+		if _edited.has(id):
+			_drop(_edited[id])
+			_edited.erase(id)
 		_show(_parts, id, pair[0], surface_material() if layered else VoxGenerator.material(), "Section%d" % id)
 		if layered:
 			_show(_clear_parts, id, pair[1], glass_material(), "Glass%d" % id)
@@ -382,6 +443,9 @@ func part_count() -> int:
 
 func _clear() -> void:
 	_drop_far_jobs()
+	for jobs: PackedInt64Array in _edited.values():
+		_drop(jobs)
+	_edited.clear()
 	_clear_far()
 	for part: MeshInstance3D in _parts.values():
 		part.queue_free()

@@ -153,6 +153,37 @@ struct Partial {
     clear: Mesh,
 }
 
+/// A section cut out of a model with the cells round it, to mesh on its own
+/// (`Grid::take_edited`).
+pub struct SectionCopy {
+    grid: Grid,
+    lo: [usize; 3],
+    hi: [usize; 3],
+    /// From the copy's space to the model's.
+    shift: [f32; 3],
+}
+
+impl SectionCopy {
+    /// The section's mesh and its see-through one, in the model's space.
+    pub fn mesh(&self) -> (Mesh, Mesh) {
+        let part = |clear: bool| {
+            let mut mesh = self.grid.mesh_region(self.lo, self.hi, usize::MAX, clear);
+            for p in &mut mesh.positions {
+                for (at, shift) in p.iter_mut().zip(self.shift) {
+                    *at += shift;
+                }
+            }
+            mesh
+        };
+        let clear = if self.grid.has_clear() {
+            part(true)
+        } else {
+            Mesh::default()
+        };
+        (part(false), clear)
+    }
+}
+
 impl Grid {
     /// A grid covering `size` metres (x, y, z) at `voxel` metres per cell, clamped to the
     /// limits above.
@@ -962,6 +993,81 @@ impl Grid {
             clear.append(&self.meshed[chunk].1);
         }
         Some((section, mesh, clear))
+    }
+
+    /// Every section drawn before and changed since, with all it takes to mesh it copied out,
+    /// so that can happen on another thread while the model is edited on. They count as drawn
+    /// from here on: whoever takes them must mesh them. A section still to be drawn a first
+    /// time is left for `remesh_some`.
+    pub fn take_edited(&mut self) -> Vec<(usize, SectionCopy)> {
+        let mut ids: Vec<usize> = (0..self.dirty.len())
+            .filter(|&chunk| self.dirty[chunk])
+            .map(|chunk| self.section_of_chunk(chunk))
+            .filter(|&section| self.built[section])
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids.into_iter()
+            .map(|section| {
+                for chunk in self.section_chunks(section) {
+                    self.dirty[chunk] = false;
+                }
+                // Its chunks' kept meshes are of before the edit.
+                self.kept[section] = false;
+                (section, self.copy_section(section))
+            })
+            .collect()
+    }
+
+    fn copy_section(&self, section: usize) -> SectionCopy {
+        let chunks = self.section_chunks(section);
+        let n = [self.nx, self.ny, self.nz];
+        let (mut lo, mut hi) = (n, [0; 3]);
+        for &chunk in &chunks {
+            let (l, h) = self.chunk_cells(chunk);
+            for a in 0..3 {
+                lo[a] = lo[a].min(l[a]);
+                hi[a] = hi[a].max(h[a]);
+            }
+        }
+        // One cell more each way: a face shows or not, and is shaded, by the cells beside it.
+        let from = lo.map(|v| v.saturating_sub(1));
+        let to = [0, 1, 2].map(|a| (hi[a] + 1).min(n[a]));
+        let size = [0, 1, 2].map(|a| to[a] - from[a]);
+        let mut cells = Vec::with_capacity(size[0] * size[1] * size[2]);
+        let mut materials = Vec::with_capacity(cells.capacity());
+        for y in from[1]..to[1] {
+            for z in from[2]..to[2] {
+                let row = self.index(from[0], y, z);
+                cells.extend_from_slice(&self.cells[row..row + size[0]]);
+                materials.extend_from_slice(&self.materials[row..row + size[0]]);
+            }
+        }
+        let grid = Grid {
+            nx: size[0],
+            ny: size[1],
+            nz: size[2],
+            voxel: self.voxel,
+            cells,
+            materials,
+            brush: 0,
+            clear: self.clear,
+            chunks: [0; 3],
+            dirty: Vec::new(),
+            meshed: Vec::new(),
+            section: self.section,
+            built: Vec::new(),
+            kept: Vec::new(),
+            partial: None,
+            corners: self.corners,
+        };
+        let (here, there) = (self.origin(), grid.origin());
+        SectionCopy {
+            lo: [0, 1, 2].map(|a| lo[a] - from[a]),
+            hi: [0, 1, 2].map(|a| hi[a] - from[a]),
+            shift: [0, 1, 2].map(|a| here[a] + from[a] as f32 * self.voxel - there[a]),
+            grid,
+        }
     }
 
     fn continue_section(&mut self, mut p: Partial, limit: usize) -> Option<(usize, Mesh, Mesh)> {
@@ -2410,6 +2516,40 @@ mod tests {
             let whole = area_by_colour(&[g.mesh()], g.voxel);
             let chunked = area_by_colour(&chunk_meshes(&g), g.voxel);
             assert_eq!(chunked, whole);
+        }
+    }
+
+    #[test]
+    fn a_section_meshed_from_its_copy_is_what_the_model_would_draw() {
+        let mut g = Grid::new([12.0, 8.0, 9.0], 0.1);
+        g.corners = true;
+        g.brush = 1;
+        g.fill_box([-6.0, 0.0, -4.5], [6.0, 8.0, 4.5], fill(RED));
+        g.fill_box([-5.5, 0.5, -4.0], [5.5, 7.5, 4.0], Op::Carve);
+        g.brush = 4;
+        g.set_clear(4, true);
+        g.fill_box([-1.0, 2.0, -4.5], [1.0, 3.0, -4.0], fill(BLUE));
+        assert!(g.take_edited().is_empty(), "nothing is drawn yet");
+        g.remesh_dirty_sections();
+        assert!(g.take_edited().is_empty(), "nothing has changed");
+        g.fill_box([-0.6, 1.5, -5.0], [0.9, 6.6, -3.9], Op::Carve);
+        let edited = g.take_edited();
+        assert!(!edited.is_empty() && g.is_drawn());
+        let bounds = |m: &Mesh| {
+            [0, 1, 2].map(|a| {
+                let v = m.positions.iter().map(|p| (p[a] * 1000.0).round() as i64);
+                (v.clone().min(), v.max())
+            })
+        };
+        for (section, copy) in edited {
+            let (mesh, _) = copy.mesh();
+            let whole = g.mesh_chunks_of_section(section);
+            assert_eq!(
+                area_by_colour(std::slice::from_ref(&mesh), g.voxel),
+                area_by_colour(std::slice::from_ref(&whole), g.voxel),
+                "section {section}"
+            );
+            assert_eq!(bounds(&mesh), bounds(&whole), "section {section}");
         }
     }
 

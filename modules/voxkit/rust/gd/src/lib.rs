@@ -703,6 +703,32 @@ impl VoxelModel {
         PackedInt64Array::from([walls, glass, shadow])
     }
 
+    /// Starts on every section drawn before and changed since, on the mesher threads:
+    /// `{section id: [walls job, glass job]}` (ids as from `mesh_start`). Each works on a copy
+    /// of its section, so the model may be edited meanwhile, and the sections count as drawn
+    /// from here on: put up what the jobs give.
+    #[func]
+    fn remesh_edited_start(&mut self) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        let Some(grid) = self.grid.as_mut() else {
+            return out;
+        };
+        let levels = shading();
+        grid.corners = levels.is_some();
+        for (id, section) in grid.take_edited() {
+            let (send, receive) = std::sync::mpsc::channel();
+            let walls = meshers::start(move || {
+                let (walls, glass) = section.mesh();
+                // The other job may have been dropped; then nobody wants the glass.
+                let _ = send.send(buffers_of(&glass, levels));
+                buffers_of(&walls, levels)
+            });
+            let glass = meshers::start(move || receive.recv().unwrap_or_default());
+            out.set(id as i64, &PackedInt64Array::from([walls, glass]));
+        }
+        out
+    }
+
     /// Whether job `id` is done (true for an unknown id, so nobody waits on it).
     #[func]
     fn mesh_ready(id: i64) -> bool {
