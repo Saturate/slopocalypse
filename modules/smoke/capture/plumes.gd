@@ -1,7 +1,6 @@
 extends Node3D
-## Capture setup: from beside the road, a blast 16 m off (a fog plume), a drone crash 30 m
-## off (a dithered particle plume) and a blast 150 m off (past the fog's reach, so particles)
-## at midday; then the same again at dusk.
+## Capture setup: from beside the road, a blast 16 m off, a drone crash 30 m off and a
+## blast 150 m off at midday; then the same again at dusk.
 
 const WORLD := "res://modules/world/scenes/world.tscn"
 const SMOKE := "res://modules/smoke/smoke_module.gd"

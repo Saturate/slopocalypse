@@ -10,6 +10,6 @@
     "light_energy": 16.0,
     "light_reach": 7.0
   },
-  "dust": {"pieces": 80.0, "seconds": 6.0, "colour": [0.36, 0.3, 0.24, 0.75]},
+  "dust": {"pieces": 110.0, "seconds": 4.0, "colour": [0.66, 0.57, 0.46, 0.38]},
   "debris": {"pieces": 40.0, "seconds": 2.0, "colour": [0.42, 0.35, 0.26, 1.0]}
 }

@@ -81,6 +81,9 @@ func _walk_to_car() -> void:
 
 
 func _drive() -> void:
+	if not is_instance_valid(_car) or not _car.is_inside_tree():
+		_state = State.DONE
+		return
 	var intent := _car.intent()
 	if sit:
 		_send_car(intent, 0.0, 0.0, true)

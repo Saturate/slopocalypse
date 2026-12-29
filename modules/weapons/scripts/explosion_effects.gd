@@ -7,6 +7,8 @@ const CONFIG := "res://modules/weapons/data/explosions.json"
 const FIRE_FIELDS := {"cubes": TYPE_FLOAT, "embers": TYPE_FLOAT, "fire_seconds": TYPE_FLOAT, "ember_seconds": TYPE_FLOAT, "brightness": TYPE_FLOAT, "light_seconds": TYPE_FLOAT, "light_energy": TYPE_FLOAT, "light_reach": TYPE_FLOAT}
 const PIECE_FIELDS := {"pieces": TYPE_FLOAT, "seconds": TYPE_FLOAT, "colour": TYPE_ARRAY}
 
+const DUST_CUBE := 0.5
+const CLOD := Vector3(0.22, 0.16, 0.2)
 const MOST_PIECES := 5000.0
 ## The blast drawn at the start of a session: too small to see, this far ahead of the camera.
 const WARM_RADIUS := 0.001
@@ -94,8 +96,11 @@ func _on_explosion(p: Dictionary) -> void:
 	_add_fire(at, radius)
 	var dust: Dictionary = config["dust"]
 	var debris: Dictionary = config["debris"]
-	root.add_child(_burst(at, radius, _dust_mesh(), int(dust["pieces"]), Vector2(1.2, 4.0), dust["seconds"], 0.3, _colour(dust)))
-	root.add_child(_burst(at, radius, _debris_mesh(), int(debris["pieces"]), Vector2(6.0, 14.0), debris["seconds"], 9.8, _colour(debris)))
+	var cloud := _burst(at, radius, _haze(Vector3.ONE * DUST_CUBE), int(dust["pieces"]), Vector2(1.2, 4.0), dust["seconds"], 0.3, _colour(dust))
+	# Dust with a crisp shadow looks like rubble.
+	cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(cloud)
+	root.add_child(_burst(at, radius, _cubes(CLOD), int(debris["pieces"]), Vector2(6.0, 14.0), debris["seconds"], 9.8, _colour(debris)))
 
 
 static func _colour(part: Dictionary) -> Color:
@@ -125,49 +130,35 @@ func _burst(at: Vector3, radius: float, mesh: Mesh, amount: int, speed: Vector2,
 	particles.scale_amount_min = 0.6
 	particles.scale_amount_max = 1.6
 	particles.color = colour
-	# Fade out over the particle's life so clouds thin away rather than vanish.
-	var fade := Gradient.new()
-	fade.set_color(0, Color(1, 1, 1, 1))
-	fade.set_color(1, Color(1, 1, 1, 0))
-	particles.color_ramp = fade
-	particles.angular_velocity_min = -360.0
-	particles.angular_velocity_max = 360.0
+	# They shrink away over their life rather than vanish.
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(0.35, 0.9))
+	shrink.add_point(Vector2(1.0, 0.0))
+	particles.scale_amount_curve = shrink
 	particles.emitting = true
 	particles.position = at
 	particles.finished.connect(particles.queue_free)
 	return particles
 
 
-## Soft billboard puffs: a radial gradient fading to transparent, lit so the cloud picks up
-## the sun, and fading out over its lifetime instead of popping.
-func _dust_mesh() -> Mesh:
-	var quad := QuadMesh.new()
-	quad.size = Vector2(2.2, 2.2)
-	var gradient := Gradient.new()
-	gradient.set_color(0, Color(1, 1, 1, 0.9))
-	gradient.set_color(1, Color(1, 1, 1, 0.0))
-	var soft := GradientTexture2D.new()
-	soft.gradient = gradient
-	soft.fill = GradientTexture2D.FILL_RADIAL
-	soft.fill_from = Vector2(0.5, 0.5)
-	soft.fill_to = Vector2(1.0, 0.5)
-	soft.width = 64
-	soft.height = 64
-	var mat := StandardMaterial3D.new()
+## Cubes that let light through, as solid as their colour's alpha: dust, not stones.
+func _haze(size: Vector3) -> Mesh:
+	var box := _cubes(size)
+	var mat: StandardMaterial3D = box.material
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_texture = soft
-	mat.vertex_color_use_as_albedo = true
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.roughness = 1.0
-	quad.material = mat
-	return quad
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.disable_receive_shadows = true
+	mat.backlight_enabled = true
+	mat.backlight = Color(0.5, 0.45, 0.38)
+	return box
 
 
 ## Chunky lit clods. The particle colour arrives as a vertex colour in sRGB; without the
 ## flag they rendered as flat near-black squares.
-func _debris_mesh() -> Mesh:
+func _cubes(size: Vector3) -> BoxMesh:
 	var box := BoxMesh.new()
-	box.size = Vector3(0.22, 0.16, 0.2)
+	box.size = size
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
