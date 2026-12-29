@@ -1,0 +1,20 @@
+{
+  "_comment": "Small life in the city (#694). flocks: count (pigeon flocks in the city), birds ([least, most] in one), near_walk and near_run (metres at which someone walking, or running, sends one up), run_speed (m/s from which it counts as running), noise_range (a shot or blast this close sends it up), check_seconds, flight ([least, most] metres to where it lands), flight_seconds, height (metres it climbs over the higher of the two places, more when a house is in the way), roof_share (share of landings on a roof ridge), distance (metres past which birds are not drawn). smoke: share (of chimneys that smoke), distance, puffs (in the air per chimney), seconds (a puff lasts). litter: count (sheets and bags round you), distance, drag (share of the wind they slide at), lift (metres a strong gust throws them). wind: [x, z] m/s when there is no weather to say.",
+  "flocks": {
+    "count": 9,
+    "birds": [6, 14],
+    "near_walk": 5.0,
+    "near_run": 10.0,
+    "run_speed": 3.2,
+    "noise_range": 60.0,
+    "check_seconds": 0.25,
+    "flight": [22.0, 85.0],
+    "flight_seconds": 9.0,
+    "height": 14.0,
+    "roof_share": 0.35,
+    "distance": 130.0
+  },
+  "smoke": { "share": 0.22, "distance": 170.0, "puffs": 18, "seconds": 7.0 },
+  "litter": { "count": 44, "distance": 50.0, "drag": 0.85, "lift": 0.7 },
+  "wind": [1.6, 0.7]
+}

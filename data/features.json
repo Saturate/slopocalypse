@@ -25,6 +25,7 @@
     "towers": true,
     "sites": true,
     "city": true,
+    "street_life": true,
     "factions": true,
     "stats": true,
     "report": true,

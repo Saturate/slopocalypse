@@ -89,6 +89,7 @@ const RAFTER := Color(0.5, 0.37, 0.24)
 const VERGE_OVERHANG := 0.3
 const PARAPET := 0.6
 const CHIMNEY := 0.6
+const CHIMNEY_OVER_RIDGE := 1.1
 const STREET_STEP := 0.18
 const STREET_TREAD := 0.3
 ## A gateway's head rises this share of its half width from the springing to the crown.
@@ -288,6 +289,22 @@ func _flat_plan(p: Dictionary, plan: Dictionary, f: int) -> Dictionary:
 		clear.append(Rect2(bx - half, z0, half * 2.0, reach))
 	var seed := int(p["seed"]) * 7919 + f * 104729
 	return ApartmentRooms.plan_flat(inner, f % 2 == 0, windows, seed, float(plan["voxel"]), clear, tall)
+
+
+## What stands on a saddle roof, for who sits or smokes there: {ridge: [Vector3, Vector3],
+## chimneys: [Vector3, the middle of each one's top]}; empty for a flat roof.
+static func roof_spots(values: Dictionary) -> Dictionary:
+	var kit := VoxApartment.new()
+	var p := kit.with_defaults(values)
+	if int(p["roof"]) == 2:
+		return {}
+	var plan := kit.layout(p)
+	var ridge := float(plan["eaves"]) + ROOF_PITCH * float(plan["depth"]) / 2.0
+	var half := float(plan["length"]) / 2.0
+	var chimneys: Array[Vector3] = []
+	for bay: Vector2 in plan["bays"]:
+		chimneys.append(Vector3((bay.x + bay.y) / 2.0, ridge + CHIMNEY_OVER_RIDGE + float(plan["voxel"]), 0.8 + CHIMNEY / 2.0))
+	return {"ridge": [Vector3(-half, ridge, 0.0), Vector3(half, ridge, 0.0)], "chimneys": chimneys}
 
 
 func build(values: Dictionary) -> VoxelModel:
@@ -902,9 +919,9 @@ func _gable_roof(m: VoxelModel, p: Dictionary, plan: Dictionary, wall: Color, ti
 		m.set_material(VoxMaterials.index_of("lath"))
 		m.fill_box(Vector3(cx - CHIMNEY / 2.0, eaves, 0.8), Vector3(cx + CHIMNEY / 2.0, ridge - 1.5, 0.8 + CHIMNEY), c, 0.1, seed)
 		m.set_material(VoxMaterials.index_of("brick"))
-		m.fill_box(Vector3(cx - CHIMNEY / 2.0, ridge - 1.5, 0.8), Vector3(cx + CHIMNEY / 2.0, ridge + 1.1, 0.8 + CHIMNEY), c, 0.1, seed)
+		m.fill_box(Vector3(cx - CHIMNEY / 2.0, ridge - 1.5, 0.8), Vector3(cx + CHIMNEY / 2.0, ridge + CHIMNEY_OVER_RIDGE, 0.8 + CHIMNEY), c, 0.1, seed)
 		m.set_material(VoxMaterials.index_of("concrete"))
-		m.fill_box(Vector3(cx - CHIMNEY / 2.0 - v, ridge + 1.1, 0.8 - v), Vector3(cx + CHIMNEY / 2.0 + v, ridge + 1.1 + v, 0.8 + CHIMNEY + v), CONCRETE, 0.0, 0)
+		m.fill_box(Vector3(cx - CHIMNEY / 2.0 - v, ridge + CHIMNEY_OVER_RIDGE, 0.8 - v), Vector3(cx + CHIMNEY / 2.0 + v, ridge + CHIMNEY_OVER_RIDGE + v, 0.8 + CHIMNEY + v), CONCRETE, 0.0, 0)
 
 
 ## Where the rafters run, along x: between the skylights, not across them. They carry the

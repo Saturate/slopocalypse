@@ -4,8 +4,9 @@ extends Node
 ## between. Clients draw it: rain round the camera, wet ground with reflections, and roofs
 ## that keep both out. Light and sound follow `weather.changed`, sent on each machine alone:
 ## {kind, cloud, rain, wetness, storm, open (how much sky is over the camera)}, all but `kind`
-## 0 to 1. In a storm the server also picks lightning: `weather.lightning` {position, distance
-## (metres from the camera)} is each strike here, and SkyView tells of its flash.
+## 0 to 1, and `wind` (Vector2, m/s along x and z). In a storm the server also picks lightning:
+## `weather.lightning` {position, distance (metres from the camera)} is each strike here, and
+## SkyView tells of its flash.
 
 const CONFIG := "res://modules/weather/data/weather.json"
 const REFLECTIONS := "wet_reflections"
@@ -331,8 +332,17 @@ func _tell() -> void:
 	var camera := get_viewport().get_camera_3d() if _roofs != null else null
 	EventBus.publish(&"weather.changed", {
 		"kind": _clock.kind, "cloud": _clock.cloud, "rain": _clock.rain, "wetness": _clock.wetness, "storm": _clock.storm,
+		"wind": _wind(),
 		"open": _roofs.openness(camera.global_position) if camera != null and _clock.rain > 0.0 else 1.0,
 	})
+
+
+## Which way and how fast the wind blows near the ground, m/s along x and z.
+func _wind() -> Vector2:
+	var rain: Dictionary = _config["rain"]
+	var calm: Array = rain["wind"]
+	var hard: Array = rain["storm_wind"]
+	return Vector2(float(calm[0]), float(calm[1])).lerp(Vector2(float(hard[0]), float(hard[1])), _clock.storm)
 
 
 func _wants_reflections() -> bool:

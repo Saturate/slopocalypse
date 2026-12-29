@@ -173,6 +173,7 @@ static func generated(sound: String) -> AudioStreamWAV:
 		"launch": samples = _launch()
 		"dive": samples = _dive()
 		"crack": samples = _crack()
+		"flutter": samples = _flutter()
 		"wind":
 			samples = _wind()
 			looped = true
@@ -424,6 +425,27 @@ static func _crack() -> PackedFloat32Array:
 		lp += (rng.randf_range(-1.0, 1.0) - lp) * a
 		var hiss := lp * exp(-t * 70.0) * 0.9
 		out.append(clampf(n_wave + hiss, -1.0, 1.0))
+	return out
+
+
+## A flock going up: each bird's wings clap a few times hard, then beat softer as it climbs away.
+static func _flutter() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(int(2.2 * RATE))
+	var rng := _rng(83)
+	for bird in 7:
+		var at := rng.randf_range(0.0, 0.45)
+		var beat := rng.randf_range(0.085, 0.115)
+		var gain := rng.randf_range(0.35, 0.7)
+		var bright := rng.randf_range(1400.0, 3200.0)
+		var k := 0
+		while at < 2.0:
+			var fading := exp(-1.7 * k * beat)
+			_noise_burst(out, at, 0.055, bright, gain * fading * (1.0 if k < 4 else 0.6), 831 + bird * 40 + k)
+			at += beat * (1.0 + 0.02 * k)
+			k += 1
+	for i in out.size():
+		out[i] = clampf(out[i], -1.0, 1.0)
 	return out
 
 
