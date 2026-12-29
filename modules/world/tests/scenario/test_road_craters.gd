@@ -114,10 +114,23 @@ func test_near_and_far_versions_leave_no_distance_with_neither() -> void:
 		assert_float(near.visibility_range_begin).is_equal(0.0)
 		if far is MultiMeshInstance3D:
 			pairs["trees"] += 1
-			# Trees change over one by one, so both are there while any of the cell's may need either.
+			# Trees change over one by one and roads bit by bit, so both are there while any of it may
+			# need either.
 			assert_float(near.visibility_range_end - far.visibility_range_begin).is_greater_equal(TreeLook.BLEND * 2.0)
 		else:
 			pairs["roads"] += 1
-			assert_float(near.visibility_range_end).is_equal(far.visibility_range_begin)
+			# Godot measures to the middle of a piece, whose corners change this much sooner or later.
+			var reach := near.get_aabb().size.length() / 2.0
+			assert_float(near.visibility_range_end - far.visibility_range_begin).is_greater_equal(WetGround.CHANGE + reach * 2.0 - 0.5)
 	assert_int(pairs["roads"]).is_greater(0)
 	assert_int(pairs["trees"]).is_greater(0)
+
+
+func test_rocks_are_faded_out_before_they_leave() -> void:
+	var gone := float((_scatter.get(&"_cfg") as Dictionary)["load_distance"])
+	for rock: Dictionary in _scatter.get(&"_rocks"):
+		var look := (rock["mesh"] as Mesh).surface_get_material(0) as ShaderMaterial
+		assert_float(float(look.get_shader_parameter(&"gone_by"))).is_equal(gone)
+		assert_float(float(look.get_shader_parameter(&"whole_to"))).is_less(gone)
+		# In a shadow pass the camera is the shadow's, far away: only this one is the player's.
+		assert_str(look.shader.code).contains("MAIN_CAM_INV_VIEW_MATRIX")

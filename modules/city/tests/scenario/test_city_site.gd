@@ -257,6 +257,8 @@ func test_a_street_far_off_takes_over_where_the_near_one_stops() -> void:
 	assert_int(near.size()).is_equal(4)
 	assert_int(far.size()).is_equal(4)
 	for i in near.size():
-		assert_float((near[i] as MeshInstance3D).visibility_range_end).is_equal((far[i] as MeshInstance3D).visibility_range_begin)
+		# Both are there while the one gives way to the other.
+		var reach := (near[i] as MeshInstance3D).get_aabb().size.length() / 2.0
+		assert_float((near[i] as MeshInstance3D).visibility_range_end - (far[i] as MeshInstance3D).visibility_range_begin).is_greater_equal(WetGround.CHANGE + reach * 2.0 - 0.5)
 		assert_vector((near[i] as Node3D).position).is_equal((far[i] as Node3D).position)
 		assert_float((far[i] as MeshInstance3D).mesh.get_aabb().size.z).is_equal_approx(10.0, 0.2)

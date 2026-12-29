@@ -33,6 +33,9 @@ const ROAD_FAR_ALONG := 5
 const ROAD_PIECE := 8.0
 ## Room for every piece of a chunk in the road keys (chunk * this + piece).
 const ROADS_PER_CHUNK := 64
+## Metres over which a rock far off comes into view.
+const ROCK_FADE := 40.0
+const ROCK_SHADER := "res://modules/world/shaders/rock.gdshader"
 ## How far the road model sits into the ground: its surface ends up 3 cm proud.
 const ROAD_LIFT := VoxRoad.BED + VoxRoad.SURFACE - 0.03
 ## Furthest the road's pieces reach sideways from its centre line (lanes, shoulder, kerb).
@@ -461,6 +464,7 @@ func _make_variants() -> void:
 		var rock := VoxRock.new()
 		var p := {"seed": _seed + 500 + v, "width": 1.0 + v * 0.35, "voxel": ROCK_VOXEL}
 		var mesh := VoxGenerator.to_mesh(rock.build(p))
+		mesh.surface_set_material(0, _rock_material())
 		var top := mesh.get_aabb().end.y
 		_rocks.append({"mesh": mesh, "shape": mesh.create_convex_shape(true, true), "top": top})
 	if _visual:
@@ -499,6 +503,15 @@ func _tree(named: String, seed_value: int) -> Dictionary:
 		out["near"] = TreeLook.faded(shape.whole(false), false, detail, seen)
 		out["far"] = TreeLook.faded(shape.whole(true), true, detail, seen)
 	return out
+
+
+## Rocks come out of nothing a few pixels at a time, before the edge of what is loaded.
+func _rock_material() -> ShaderMaterial:
+	var made := ShaderMaterial.new()
+	made.shader = load(ROCK_SHADER)
+	made.set_shader_parameter(&"gone_by", float(_cfg["load_distance"]))
+	made.set_shader_parameter(&"whole_to", float(_cfg["load_distance"]) - ROCK_FADE)
+	return made
 
 
 ## Where chunk `i`'s trees and rocks go: pure (terrain, biomes, the chunk's seed and
@@ -746,7 +759,7 @@ func _add_instances(node: Node3D, key: Array, transforms: Array) -> Array:
 	var detail: float = _cfg["tree_detail_distance"]
 	if kind == "rock":
 		var rock := _multimesh(node, _rocks[v]["mesh"], transforms, [], centre)
-		rock.visibility_range_end = float(_cfg["load_distance"])
+		rock.visibility_range_end = float(_cfg["load_distance"]) + rock.get_aabb().size.length() / 2.0
 		return []
 	var tree: Dictionary = (_pines if kind == "pine" else _leafs)[v]
 	var near := _multimesh(node, tree["near"], transforms, [], centre)
@@ -1106,11 +1119,8 @@ func _add_road_piece(node: Node3D, i: int, p: int) -> Dictionary:
 	var inst := MeshInstance3D.new()
 	inst.position = Vector3(at.x, 0.0, at.y)
 	node.add_child(inst)
-	var detail: float = _cfg["road_detail_distance"]
-	inst.visibility_range_end = detail
 	var away := MeshInstance3D.new()
 	away.position = inst.position
-	away.visibility_range_begin = detail
 	away.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.add_child(away)
 	var entry := {"model": model, "far": away, "line": int(piece.x), "s": mid, "half_length": half, "mesh": inst}
@@ -1144,14 +1154,16 @@ func _mesh_map_road(entry: Dictionary) -> void:
 		# its right would mirror it and turn every face inside out.
 		acrosses[r] = -line.across_at(s)
 	var arrays := model.mesh_arrays_bent(int(ROAD_BEND_STEP / ROAD_VOXEL), start, ROAD_VOXEL, centres, acrosses)
-	inst.mesh = _road_mesh(arrays)
+	inst.mesh = _road_mesh(arrays, false)
 	var away: MeshInstance3D = entry["far"]
-	away.mesh = _road_mesh(model.mesh_tops_bent(ROAD_FAR_ACROSS, ROAD_FAR_ALONG, start, ROAD_VOXEL, centres, acrosses))
+	away.mesh = _road_mesh(model.mesh_tops_bent(ROAD_FAR_ACROSS, ROAD_FAR_ALONG, start, ROAD_VOXEL, centres, acrosses), true)
+	if inst.mesh != null:
+		WetGround.cross_over(inst, away, _cfg["road_detail_distance"], inst.mesh.get_aabb().size.length() / 2.0)
 
 
-static func _road_mesh(arrays: Array) -> ArrayMesh:
+func _road_mesh(arrays: Array, far: bool) -> ArrayMesh:
 	if arrays.is_empty() or (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
 		return null
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return WetGround.lay(mesh)
+	return WetGround.lay_step(mesh, far, _cfg["road_detail_distance"])

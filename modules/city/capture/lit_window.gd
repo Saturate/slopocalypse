@@ -24,7 +24,11 @@ func _ready() -> void:
 	var world := await VoxelWorld.add_and_wait(self, WORLD)
 	var terrain := world.get_node("Terrain") as VoxelWorld
 	var clock := DayClock.from_data()
-	clock.set_hour(HOUR)
+	var hour := HOUR
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--hour="):
+			hour = float(arg.trim_prefix("--hour="))
+	clock.set_hour(hour)
 	var lighting := DayLighting.new()
 	add_child(lighting)
 	lighting.attach(world.get_node("Sun") as DirectionalLight3D, (world.get_node("Environment") as WorldEnvironment).environment)
@@ -34,7 +38,7 @@ func _ready() -> void:
 	city.call(&"_on_world_ready", {})
 	var site: CitySite = city.get(&"site")
 	site.build_all()
-	EventBus.publish(&"daytime.hour", {"hour": HOUR, "daylight": 0.0})
+	EventBus.publish(&"daytime.hour", {"hour": hour, "daylight": clock.daylight()})
 	_camera.fov = 32.0
 	add_child(_camera)
 	_camera.current = true

@@ -41,15 +41,19 @@ var layered := false
 static var _glass: ShaderMaterial
 static var _surfaces: ShaderMaterial
 
-## The stand-in's looks: walls, and glass as a pane against a dark room.
+## The stand-in's looks: walls, and panes over a room's dim colour.
 static var _far_walls: StandardMaterial3D
-static var _far_glass: StandardMaterial3D
+static var _far_glass: ShaderMaterial
 
-## Share of a pane's colour left in the stand-in, the rest being the dark behind it.
-const FAR_GLASS := 0.45
 ## Drawn before lit panes (-1) and smoke (0): sorted by distance alone, whole sections of glass
 ## behind a cloud showed through it.
 const BEHIND_SMOKE := -2
+## Share of the far distance by which near panes look like the stand-in's.
+const SOLID_BY := 0.95
+## Metres from a house's corners at which its panes are still quite clear, and the share of
+## `SOLID_BY` past which even a big house's have begun to turn solid.
+const CLEAR_ROUND := 15.0
+const TURNS_BY := 0.8
 ## Chunks meshed between looks at the clock while drawing gradually: a few ms at most.
 const CHUNKS_A_STEP := 4
 ## The loading screen waits for the sections of models this many far distances round the camera.
@@ -59,6 +63,8 @@ static var _drawing: Array[VoxelChunkedMesh] = []
 static var _drawn_frame := -1
 ## Whether a stand-in is wanted that no job has been started for yet.
 var _far_wanted := false
+## How its panes look once it has had a stand-in, kept while a new one is made.
+var _panes: ShaderMaterial
 ## Whether the model has changed since its stand-in was asked for.
 var _far_stale := true
 ## Mesher jobs for the stand-in: walls, glass, shadow. Empty when none are out.
@@ -189,7 +195,7 @@ func _take_edited() -> void:
 		_show(_parts, id, VoxelModel.mesh_take(jobs[0]), surface_material() if layered else VoxGenerator.material(), "Section%d" % id)
 		var glass := VoxelModel.mesh_take(jobs[1])
 		if layered:
-			_show(_clear_parts, id, glass, glass_material(), "Glass%d" % id)
+			_show(_clear_parts, id, glass, _panes if _panes != null else glass_material(), "Glass%d" % id)
 		Prof.stop(&"voxkit/remesh_take", t)
 	if _edited.is_empty():
 		if not _instead.is_empty():
@@ -369,6 +375,9 @@ func show_far(walls: Array, glass: Array, shadow: Array) -> void:
 		panes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var caster := _far_part("Shadow", shadow, VoxGenerator.material())
 	caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	_panes = _turning_panes(outside.mesh.get_aabb())
+	for part: MeshInstance3D in _clear_parts.values():
+		(part.mesh as ArrayMesh).surface_set_material(0, _panes)
 	for part: MeshInstance3D in _parts.values() + _clear_parts.values():
 		_near_only(part)
 
@@ -408,26 +417,13 @@ static func far_wall_material() -> StandardMaterial3D:
 	return _far_walls
 
 
-## Solid but for people: someone at a window can see out and shoot, so they must show. Reading
-## their mark takes a see-through material, drawn before every other one: lit windows stand in
-## front of it and leave no depth to keep it off them.
-static func far_glass_material() -> StandardMaterial3D:
+## Mirrors the sky as the near panes do, but solid: there is no room behind it. People show
+## through (see the shader).
+static func far_glass_material() -> ShaderMaterial:
 	if _far_glass == null:
-		_far_glass = StandardMaterial3D.new()
-		_far_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_far_glass.vertex_color_use_as_albedo = true
-		_far_glass.vertex_color_is_srgb = true
-		_far_glass.metallic = 0.1
-		_far_glass.roughness = 0.08
-		_far_glass.metallic_specular = 0.8
-		_far_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_far_glass.albedo_color = Color(FAR_GLASS, FAR_GLASS, FAR_GLASS)
-		_far_glass.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
+		_far_glass = ShaderMaterial.new()
+		_far_glass.shader = load("res://modules/voxkit/shaders/far_glass.gdshader")
 		_far_glass.render_priority = Material.RENDER_PRIORITY_MIN
-		_far_glass.stencil_mode = BaseMaterial3D.STENCIL_MODE_CUSTOM
-		_far_glass.stencil_flags = BaseMaterial3D.STENCIL_FLAG_READ
-		_far_glass.stencil_compare = BaseMaterial3D.STENCIL_COMPARE_NOT_EQUAL
-		_far_glass.stencil_reference = StencilMarks.PERSON
 	return _far_glass
 
 
@@ -449,7 +445,7 @@ func _rebuild(remesh: Callable) -> int:
 			_edited.erase(id)
 		_show(_parts, id, pair[0], surface_material() if layered else VoxGenerator.material(), "Section%d" % id)
 		if layered:
-			_show(_clear_parts, id, pair[1], glass_material(), "Glass%d" % id)
+			_show(_clear_parts, id, pair[1], _panes if _panes != null else glass_material(), "Glass%d" % id)
 	Prof.stop(&"voxkit/remesh", t)
 	return rebuilt.size()
 
@@ -505,13 +501,24 @@ static func surface_material() -> ShaderMaterial:
 	return _surfaces
 
 
-## The see-through look: the voxels' own colour at about a third, with some shine, both sides.
+## The see-through look: the voxels' own colour at about a third, with the sky in it.
 static func glass_material() -> ShaderMaterial:
 	if _glass == null:
 		_glass = ShaderMaterial.new()
 		_glass.shader = load("res://modules/voxkit/shaders/glass.gdshader")
 		_glass.render_priority = BEHIND_SMOKE
 	return _glass
+
+
+## The see-through look of a house whose stand-in fills `box`: solid by the distance at which the
+## stand-in takes over, which is measured to the box's middle.
+static func _turning_panes(box: AABB) -> ShaderMaterial:
+	var made: ShaderMaterial = glass_material().duplicate()
+	var solid_by := far_distance() * SOLID_BY
+	made.set_shader_parameter(&"house", box.get_center())
+	made.set_shader_parameter(&"solid_by", solid_by)
+	made.set_shader_parameter(&"clear_to", minf(box.size.length() / 2.0 + CLEAR_ROUND, solid_by * TURNS_BY))
+	return made
 
 
 ## The see-through section meshes drawn now, for tests and tools.
@@ -537,6 +544,7 @@ func part_count() -> int:
 
 func _clear() -> void:
 	_drop_far_jobs()
+	_panes = null
 	for jobs: PackedInt64Array in _edited.values():
 		_drop(jobs)
 	_edited.clear()
