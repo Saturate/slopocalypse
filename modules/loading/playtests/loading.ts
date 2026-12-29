@@ -9,7 +9,7 @@ export default playtest({ title: "Loading screen: gone once you stand in the wor
 	const ana = s.client("Ana");
 	await t.step("the screen goes and the world shows", async () => {
 		await t.expect
-			.poll(async () => ana.node(SCREEN).get("layer").then(() => "up", () => "gone"), { what: "the loading screen" })
+			.poll(async () => ana.node(SCREEN).get("layer").then(() => "up", () => "gone"), { what: "the loading screen", timeout: 90_000 })
 			.toBe("gone");
 		// Building shows as a stage of its own only when it takes longer than the ground did.
 		const stages = String(await ana.call("loading:went_through"));

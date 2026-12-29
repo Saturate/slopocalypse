@@ -17,8 +17,8 @@ const MOST_PIECES := 1000
 ## A headless process draws nothing, so its pieces are cheap and wanted at once.
 static var limited := DisplayServer.get_name() != "headless"
 
-## Milliseconds a frame may take, more than `MS` while a loading screen hides the slow frames.
-static var allowance := MS
+static var _allowance := MS
+static var _rushing := false
 
 static var _frame := -1
 ## The last frame something was still to be built.
@@ -41,7 +41,7 @@ static func open(who: StringName) -> bool:
 		_next_frame(frame)
 	if not _started and (_first == &"" or _first == who):
 		_started = true
-		_until = Time.get_ticks_msec() + allowance
+		_until = Time.get_ticks_msec() + _allowance
 	elif not _started or Time.get_ticks_msec() >= _until:
 		if not _waiting.has(who):
 			_waiting.append(who)
@@ -50,9 +50,19 @@ static func open(who: StringName) -> bool:
 	return true
 
 
-## Whether a loading screen hides the frames, so they may take long.
+## A loading screen hides the frames now: they may take `ms`, until `stop_rushing`.
+static func rush(ms: int) -> void:
+	_rushing = true
+	_allowance = maxi(ms, MS)
+
+
+static func stop_rushing() -> void:
+	_rushing = false
+	_allowance = MS
+
+
 static func is_rushing() -> bool:
-	return allowance > MS
+	return _rushing
 
 
 ## How many pieces to put up this frame for one who puts up `usual` a frame while playing: as

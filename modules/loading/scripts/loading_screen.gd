@@ -53,7 +53,7 @@ func _ready() -> void:
 	layer = UiLayers.LOADING
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_frames_left = int(config["settle_frames"])
-	FrameBudget.allowance = maxi(FrameBudget.MS, int(config["build_ms"]))
+	FrameBudget.rush(int(config["build_ms"]))
 	_build()
 	_mark()
 	UiStack.push(self)
@@ -64,7 +64,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	FrameBudget.allowance = FrameBudget.MS
+	FrameBudget.stop_rushing()
 	UiStack.pop(self)
 	EventBus.unsubscribe(&"session.loading", _on_loading)
 	EventBus.unsubscribe(&"player.spawned", _on_player_spawned)
@@ -181,7 +181,7 @@ func _clock_stage() -> void:
 
 func _go() -> void:
 	_leaving = true
-	FrameBudget.allowance = FrameBudget.MS
+	FrameBudget.stop_rushing()
 	_clock_stage()
 	Log.info(&"loading", "in the world: %s" % ", ".join(_took))
 	_mark()

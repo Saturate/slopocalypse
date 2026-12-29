@@ -104,7 +104,7 @@ func refresh_gradually() -> void:
 ## `refresh()` would draw all the rest of that one with it.
 func redraw() -> void:
 	if is_drawing():
-		_far_stale = true
+		_outdate_far()
 	else:
 		refresh()
 
@@ -113,9 +113,10 @@ func redraw() -> void:
 ## sections, where joining one again takes longer than a frame has. What stood there is drawn
 ## until then.
 func redraw_soon() -> void:
-	_far_stale = true
 	if model == null or is_drawing():
+		_outdate_far()
 		return
+	_far_stale = true
 	if not FrameBudget.limited:
 		refresh()
 		return
@@ -174,10 +175,12 @@ func _waits_for_others() -> bool:
 ## Puts up the changed sections whose jobs are done, as the frame allows.
 func _take_edited() -> void:
 	if _waits_for_others():
+		FrameBudget.expect()
 		return
 	for id: int in _edited.keys():
 		var jobs := _edited[id]
 		if not VoxelModel.mesh_ready(jobs[0]) or not VoxelModel.mesh_ready(jobs[1]):
+			FrameBudget.expect()
 			continue
 		if not FrameBudget.open(&"mesh_sections"):
 			return
@@ -263,14 +266,21 @@ func _shows_inside(eye: Vector3) -> bool:
 	return editable or far_distance() <= 0.0 or global_position.distance_to(eye) < far_distance() * LOADED_ROUND
 
 
+## The next to draw a piece of: the nearest of those with nothing else to show, then the nearest
+## of the rest.
 static func _nearest(to: Vector3) -> VoxelChunkedMesh:
 	var best: VoxelChunkedMesh = null
 	var best_d := INF
+	var best_shows := false
 	for mesh in _drawing:
+		var shows := mesh._shows_inside(to)
+		if best_shows and not shows:
+			continue
 		var d := mesh.global_position.distance_squared_to(to)
-		if best == null or d < best_d:
+		if best == null or d < best_d or (shows and not best_shows):
 			best = mesh
 			best_d = d
+			best_shows = shows
 	return best
 
 
@@ -282,6 +292,13 @@ func _finish() -> void:
 		_want_far()
 	if was_drawing:
 		drawn.emit()
+
+
+## The model changed while it is still being drawn: its stand-in may be all there is to see, so
+## it gets a new one now. One not started yet will have the change in it.
+func _outdate_far() -> void:
+	if is_drawing() and not _far_wanted:
+		_want_far()
 
 
 ## Asks for a stand-in of the model as it is now. Only in the tree: a mesh made elsewhere (a

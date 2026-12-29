@@ -62,7 +62,7 @@ func test_it_goes_once_the_player_stands_in_the_loaded_world() -> void:
 
 
 func test_it_stays_until_everything_stands() -> void:
-	_screen.config = _screen.config.merged({"settle_frames": 2.0}, true)
+	_screen.config = _screen.config.merged({"settle_frames": 2.0, "fade_seconds": 30.0}, true)
 	EventBus.publish(&"player.spawned", {"player": null, "local": true})
 	EventBus.publish(&"session.loading", {"text": ""})
 	for i in 20:
@@ -70,11 +70,11 @@ func test_it_stays_until_everything_stands() -> void:
 		await get_tree().process_frame
 	assert_bool(_screen.is_going()).is_false()
 	assert_str(_screen.stage()).is_equal("build")
-	assert_int(FrameBudget.allowance).is_greater(FrameBudget.MS)
+	assert_bool(FrameBudget.is_rushing()).is_true()
 	for i in 8:
 		await get_tree().process_frame
 	assert_bool(_screen.is_going()).is_true()
-	assert_int(FrameBudget.allowance).is_equal(FrameBudget.MS)
+	assert_bool(FrameBudget.is_rushing()).is_false()
 
 
 func test_something_that_never_finishes_does_not_keep_it_up_for_ever() -> void:

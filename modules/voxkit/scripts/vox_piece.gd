@@ -15,7 +15,7 @@ var params: Dictionary = {}
 var model: VoxelModel
 ## For pieces put up many times alike (pylons, poles): drawn with one mesh per generator,
 ## parameters and detail step, kept until `clear_shared`, and no model kept. The meshes are
-## made on voxkit's mesher threads, from models built here at most one a frame, each piece's
+## made on voxkit's mesher threads, from models built here at most one a frame while playing, each piece's
 ## coarsest step first; until a step's mesh is ready the piece draws nothing at that distance.
 var shared := false
 ## A shared piece's detail steps, [[until (metres from the camera), voxel size], ...], each
