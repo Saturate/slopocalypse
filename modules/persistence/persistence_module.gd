@@ -252,6 +252,9 @@ func _restore(peer: int, saved: Dictionary) -> void:
 	var bodies := get_tree().get_first_node_in_group(&"body_api")
 	if bodies != null and saved.get("body") is Dictionary:
 		bodies.call(&"server_restore_body", player, saved["body"])
+	var food := get_tree().get_first_node_in_group(&"food_api")
+	if food != null and saved.get("body") is Dictionary:
+		food.call(&"server_restore_stomach", player, saved["body"])
 	# The world may have changed under the spot since (a mountain where the road was):
 	# a spot now inside the ground starts them at the spawn instead, gear and all.
 	if _buried(at as Vector3):
@@ -311,6 +314,12 @@ func server_save_player(peer: int) -> bool:
 	var factions := get_tree().get_first_node_in_group(&"factions_api")
 	var stats := get_tree().get_first_node_in_group(&"stats_api")
 	var bodies := get_tree().get_first_node_in_group(&"body_api")
+	var food := get_tree().get_first_node_in_group(&"food_api")
+	var body := {}
+	if not dead and bodies != null:
+		body.merge(bodies.call(&"server_body_fields", player))
+	if not dead and food != null:
+		body.merge(food.call(&"server_stomach_fields", player))
 	var save := {
 		"health": 0.0 if dead else health.health,
 		"tokens": int(missions.call(&"server_tokens_of", peer)) if missions != null else 0,
@@ -319,7 +328,7 @@ func server_save_player(peer: int) -> bool:
 		"builds": weapons.call(&"server_builds_of", peer) if weapons != null else {},
 		"standing": factions.call(&"server_standing_of", peer) if factions != null else {},
 		"stats": stats.call(&"server_stats_of", peer) if stats != null else {},
-		"body": bodies.call(&"server_body_fields", player) if bodies != null and not dead else {},
+		"body": body,
 	}
 	if not store.save_player(player_name, save):
 		Log.error(&"persistence", "could not save %s: %s" % [player_name, store.last_error()])

@@ -1,0 +1,7 @@
+{
+  "id": "food",
+  "depends_on": ["player", "inventory", "voxkit"],
+  "flag": "food",
+  "entry": "food_module.gd",
+  "debug_calls": ["server_stomach", "server_set_need", "server_eat", "needs_of_me"]
+}

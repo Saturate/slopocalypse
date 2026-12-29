@@ -336,7 +336,7 @@ func spread_scale(aimed: bool, braced: bool = false, moving: bool = false) -> fl
 	if moving:
 		scale *= float(stats["moving_spread_multiplier"])
 	if holder != null:
-		scale *= holder.aim_spread_multiplier * holder.limits.spread
+		scale *= holder.aim_spread_multiplier * holder.limits.spread * holder.limits.unsteady
 	return scale
 
 

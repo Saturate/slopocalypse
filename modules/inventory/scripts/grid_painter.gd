@@ -4,6 +4,8 @@ extends RefCounted
 
 const GAP := 2
 const TEXT := UiPalette.TEXT
+## Kinds whose one-cell tiles leave the name to the hover text.
+const PICTURE_ONLY: Array[String] = ["med", "food"]
 const CELL_COLOUR := Color(0.16, 0.17, 0.16)
 const OK := Color(0.4, 0.8, 0.4, 0.35)
 const BAD := Color(0.9, 0.35, 0.3, 0.35)
@@ -26,8 +28,8 @@ static func draw_tile(canvas: Control, inventory: Node, placed: Dictionary, at: 
 	if icon != null:
 		_draw_icon(canvas, icon, rect, bool(placed.get("rotated", false)), alpha)
 	canvas.draw_rect(rect, Color(colour, alpha), false, 1.5)
-	# One cell is too small for a medical item's picture and its name; the picture says more.
-	if icon != null and w == 1 and h == 1 and str(info.get("kind", "")) == "med":
+	# One cell is too small for a picture and a name; for these the picture says more.
+	if icon != null and w == 1 and h == 1 and str(info.get("kind", "")) in PICTURE_ONLY:
 		return
 	# Tiles carry the short name, top left, small over the picture; the full name on hover.
 	var label := str(info.get("short", info.get("name", item)))
