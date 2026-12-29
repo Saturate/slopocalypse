@@ -169,10 +169,14 @@ func share_at(distance: float) -> float:
 	return lerpf(1.0, float(_cfg["far_share"]), smoothstep(float(_cfg["near"]), float(_cfg["distance"]) * THIN_BY, distance))
 
 
-## Clearings or yards changed over `touched` ground, or the ground itself did.
+## Clearings or yards changed over `touched` ground, or the ground itself did. A crater scorches
+## the grass past its rim, so squares a little further off are redone too.
 func refresh(touched: Rect2) -> void:
+	var past := 1.0
+	if touched.size.x >= GrassMap.SCORCH_FROM * 2.0:
+		past += touched.size.x / 2.0 * (float(_cfg["scorch"]) - 1.0)
 	for cell: Vector2i in _cells.keys() + _jobs.keys():
-		if Rect2(Vector2(cell) * GrassMap.CELL, Vector2.ONE * GrassMap.CELL).grow(1.0).intersects(touched):
+		if Rect2(Vector2(cell) * GrassMap.CELL, Vector2.ONE * GrassMap.CELL).grow(past).intersects(touched):
 			_stale[cell] = true
 	_looked_from = Vector3.INF
 
@@ -268,7 +272,7 @@ func _baker(cell: Vector2i) -> Callable:
 	if ground != null:
 		var now: Dictionary = ground.call(&"ground_now", area.get_center())
 		level = now["level"]
-		digs = now["digs"]
+		digs = (now["digs"] as Array).filter(func(d: Vector4) -> bool: return area.grow(d.w * maxf(float(_cfg["scorch"]) + 0.5, 1.0) + 1.0).has_point(Vector2(d.x, d.z)))
 	return maps.bake.bind(cell, level, digs, near_clearings, near_yards)
 
 

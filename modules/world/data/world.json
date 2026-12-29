@@ -86,7 +86,7 @@
     "rut_dark": 0.06
   },
   "grass": {
-    "_comment": "The grass round the camera (GrassField; looks only). short and tall: metres it stands where it is short (roadsides, sites, the camp, most open ground) and in the patches where it is tall. patch: metres across the patches run; patch_from and patch_to: the patch noise (0 to 1) where grass starts to rise and where it is tall. uneven: share the height varies from metre to metre. verge: metres from a road before grass is its full height. max_steepness: none on ground steeper than this, which the ground draws in ledges (keep it at or under ground.ledge_grade). clumps_per_m2: clumps of six blades close by; from near metres on they thin to far_share of that, each wider, and end at distance metres.",
+    "_comment": "The grass round the camera (GrassField; looks only). short and tall: metres it stands where it is short (roadsides, sites, the camp, most open ground) and in the patches where it is tall. patch: metres across the patches run; patch_from and patch_to: the patch noise (0 to 1) where grass starts to rise and where it is tall. uneven: share the height varies from metre to metre. verge: metres from a road before grass is its full height. max_steepness: none on ground steeper than this, which the ground draws in ledges (keep it at or under ground.ledge_grade). clumps_per_m2: clumps of six blades close by; from near metres on they thin to far_share of that, each wider, and end at distance metres. scorch: a blast's crater leaves the grass short and charred out to this many times its radius.",
     "short": 0.18,
     "tall": 0.75,
     "patch": 48.0,
@@ -99,6 +99,7 @@
     "near": 7.0,
     "distance": 64.0,
     "far_share": 0.12,
+    "scorch": 2.2,
     "press": {
       "_comment": "What bends the grass within 30 m of the camera (GrassPress). groups: scene groups whose members press it, each with lean (0 upright to 1 flat), seconds until it stands again (at least 1.5) and either radius (metres, pushed outward) or, for cars, wheels (metres from the middle to a wheel), tyre (half its width), width, length and track_seconds (how long wheel tracks last). blast_reach: a blast lays it down out to this many times its radius, for blast_seconds.",
       "groups": {

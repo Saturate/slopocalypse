@@ -56,10 +56,15 @@ pub struct Tile<'a> {
     /// Ways over the tile, `ways::WAY_STRIDE` floats each, in tile-local metres.
     pub ways: &'a [f32],
     pub look: Look,
-    /// Per height sample, non-zero where a crater has been dug (empty when none has): ways
-    /// leave the earth there unpainted.
+    /// Per height sample, `DUG` where a crater has been dug (ways leave the earth there
+    /// unpainted) and above that how scorched the ground is, up to 255; empty when none has.
     pub dug: &'a [u8],
 }
+
+/// What `Tile::dug` holds where a crater is.
+pub const DUG: u8 = 1;
+/// Burnt ground.
+const CHAR: Colour = 0x1C1712;
 
 impl Tile<'_> {
     fn size(&self) -> f32 {
@@ -152,7 +157,25 @@ impl Tile<'_> {
         let last = (self.cn - 1) as f32;
         let ix = (x / self.spacing).round().clamp(0.0, last) as usize;
         let iz = (z / self.spacing).round().clamp(0.0, last) as usize;
-        self.dug[iz * self.cn + ix] != 0
+        self.dug[iz * self.cn + ix] == DUG
+    }
+
+    /// `ground` as column (`a`, `b`) at (x, z) shows it: some of its cells charred near a
+    /// crater, fewer the further off.
+    fn scorched(&self, ground: Colour, x: f32, z: f32, a: usize, b: usize) -> Colour {
+        if self.dug.len() < self.cn * self.cn {
+            return ground;
+        }
+        let last = (self.cn - 1) as f32;
+        let stray = |salt: u32| hash(a as u32, b as u32, salt, self.seed) - 0.5;
+        let ix = (x / self.spacing + stray(43)).round().clamp(0.0, last) as usize;
+        let iz = (z / self.spacing + stray(47)).round().clamp(0.0, last) as usize;
+        let burnt = f32::from(self.dug[iz * self.cn + ix].saturating_sub(DUG)) / 254.0;
+        if hash(a as u32, b as u32, 53, self.seed) < burnt {
+            ways::mix(ground, CHAR, 0.45 + 0.4 * burnt)
+        } else {
+            ground
+        }
     }
 
     /// Whether column (`a`, `b`) at (x, z) is bared by a crater: as `dug_at`, with an edge that
@@ -275,7 +298,7 @@ fn columns(t: &Tile) -> (Vec<i32>, Vec<f32>, Vec<Colour>) {
             } else if steep {
                 t.steep
             } else {
-                t.colour(x, z, a, b)
+                t.scorched(t.colour(x, z, a, b), x, z, a, b)
             };
         }
     }
@@ -1339,6 +1362,31 @@ mod tests {
         let blasted = mesh(&t);
         assert!(tops(&blasted, t.side) > 0);
         assert!(tops(&blasted, 0x00FF00) > 0);
+    }
+
+    #[test]
+    fn scorched_ground_chars_some_cells_and_keeps_its_shape() {
+        let heights = [1.0; 25];
+        let green = [0x00FF00; 4];
+        let mut t = tile(&heights, 5, &green);
+        let plain = mesh(&t);
+        let half = [128u8; 25];
+        t.dug = &half;
+        let burnt = mesh(&t);
+        let tops = |m: &Mesh| -> Vec<Colour> {
+            let up = m.normals.iter().zip(&m.colours).filter(|(n, _)| n[1] > 0.9);
+            up.map(|(_, &c)| c).collect()
+        };
+        assert!(tops(&plain).iter().all(|&c| c == 0x00FF00));
+        let burnt_tops = tops(&burnt);
+        assert!(
+            burnt_tops.iter().all(|&c| c != t.side),
+            "scorched is not dug"
+        );
+        assert!(burnt_tops.contains(&0x00FF00));
+        assert!(burnt_tops.iter().any(|&c| c != 0x00FF00));
+        let highest = |m: &Mesh| m.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
+        assert_eq!(highest(&plain), highest(&burnt));
     }
 
     #[test]
