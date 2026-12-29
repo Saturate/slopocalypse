@@ -90,5 +90,5 @@ func test_a_bullet_sets_a_charge_off() -> void:
 	add_child(auto_free((load("res://modules/weapons/weapons_module.gd") as GDScript).new()))
 	await _frames(2)
 	var charge := thrower.server_place(Vector3(0, 1.6, 0), Vector3(0, -1, -1))
-	EventBus.publish(&"weapon.fired", {"holder": null, "from": Vector3(10, 1, 0), "to": charge.global_position + Vector3(0.1, 0, 0)})
+	EventBus.publish(&"weapon.landed", {"holder": null, "from": Vector3(10, 1, 0), "to": charge.global_position + Vector3(0.1, 0, 0)})
 	assert_int(_explosions.size()).is_equal(1)

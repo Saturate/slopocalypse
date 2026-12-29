@@ -103,7 +103,7 @@ func _physics_process(_delta: float) -> void:
 		if how == "blast":
 			EventBus.publish(&"explosion", {"position": soldier.global_position + Vector3(-0.6, 0.2, -0.6), "radius": 3.0, "source": null})
 		else:
-			EventBus.publish(&"weapon.fired", {"from": target - direction * 6.0, "to": target, "target": soldier, "collider": soldier, "damage": SHOT_DAMAGE})
+			EventBus.publish(&"weapon.landed", {"from": target - direction * 6.0, "to": target, "target": soldier, "collider": soldier, "damage": SHOT_DAMAGE})
 		var t2 := Time.get_ticks_usec()
 		# Measured here rather than next frame, so its cost stands apart from the ragdoll's.
 		_limbs.resolve(true)

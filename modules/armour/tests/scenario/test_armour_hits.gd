@@ -54,12 +54,12 @@ func _person(peer: int, group: StringName) -> PlayerController:
 func _shoot(at: Vector3) -> Dictionary:
 	var seen: Array[Dictionary] = []
 	var listen := func(p: Dictionary) -> void: seen.append(p)
-	EventBus.subscribe(&"weapon.fired", listen)
+	EventBus.subscribe(&"weapon.landed", listen)
 	for i in 3:
 		await get_tree().physics_frame
 	var origin := (_shooter.get_node("Head") as Node3D).global_position
 	_rifle.server_fire(origin, (at - origin).normalized())
-	EventBus.unsubscribe(&"weapon.fired", listen)
+	EventBus.unsubscribe(&"weapon.landed", listen)
 	return seen[0]
 
 

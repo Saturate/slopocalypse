@@ -7,6 +7,14 @@ extends Node
 ## How long a tracer streak and a muzzle flash stay up.
 const TRACER_SECONDS := 0.1
 const IMPACT_SECONDS := 0.25
+## A streak that left the muzzle is on the round's own path after this many metres.
+const CONVERGE_METRES := 25.0
+const LINE_WIDTH := 0.012
+## A tracer that lands before it is drawn flying is this many times as thick as a plain line.
+const TRACER_NEAR := 2.5
+## A burning tracer shows however far off it is: never thinner than this for each metre away,
+## about three pixels on a 1080-line screen.
+const TRACER_SEEN := 0.005
 ## No impact puff closer than this to the camera (metres): a round hitting the player whose
 ## eyes these are would fill the screen with it.
 const IMPACT_NEAR := 1.0
@@ -16,6 +24,10 @@ const CONFIG := "res://modules/weapons/data/weapons.json"
 ## the same place. Keyed by id, not by the node: a rifle freed with a dead soldier's body is no
 ## longer a Node3D, and a node-typed dictionary then refuses to erase it, every frame.
 var _rest: Dictionary[int, Array] = {}
+## Rounds in the air by id, as they are drawn.
+var _flying: Dictionary[int, Dictionary] = {}
+var _tracer: StandardMaterial3D
+var _trail: StandardMaterial3D
 var _kick_back := 0.0
 var _kick_return := 0.0
 
@@ -26,10 +38,12 @@ func _ready() -> void:
 		_kick_back = float(data["rifle"].get("kick_back", 0.0))
 		_kick_return = float(data["rifle"].get("kick_return", 0.0))
 	EventBus.subscribe(&"weapon.fired", _on_fired)
+	EventBus.subscribe(&"weapon.landed", _on_landed)
 
 
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"weapon.fired", _on_fired)
+	EventBus.unsubscribe(&"weapon.landed", _on_landed)
 
 
 func _process(delta: float) -> void:
@@ -39,6 +53,7 @@ func _process(delta: float) -> void:
 
 
 func _process_tick(delta: float) -> void:
+	_fly(delta)
 	var settle := 1.0 - exp(-_kick_return * delta)
 	for id: int in _rest.keys():
 		var held: Variant = _rest[id][0]
@@ -60,17 +75,8 @@ func kicked_count() -> int:
 
 
 func _on_fired(p: Dictionary) -> void:
-	var holder := p.get("holder") as Node
-	var to: Vector3 = p["to"]
 	var from: Vector3 = p["from"]
-	var tracer := bool(p.get("tracer", false))
-	# A round carrying on through a wall: its tracer starts at the wall, no new flash or kick.
-	if bool(p.get("through", false)):
-		if tracer:
-			_spawn_tracer(from, to)
-		_spawn_impact(to)
-		return
-	var held := held_rifle(holder)
+	var held := held_rifle(p.get("holder") as Node)
 	if held != null:
 		var muzzle := held.find_child("Muzzle", true, false) as Node3D
 		if muzzle != null:
@@ -82,10 +88,80 @@ func _on_fired(p: Dictionary) -> void:
 		var weapon := p.get("weapon") as HitscanWeapon
 		if weapon != null and weapon.cycle_seconds > 0.0 and bool(p.get("cycles", false)):
 			BoltCycle.start(held, weapon.cycle_seconds, weapon)
-	if tracer:
-		_spawn_tracer(from, to)
 	_spawn_muzzle_flash(from)
-	_spawn_impact(to)
+	if p.has("velocity"):
+		_flying[int(p["round"])] = {"at": p["from"], "velocity": p["velocity"], "drag": float(p["drag"]), "muzzle": from, "tracer": bool(p.get("tracer", false)), "flown": 0.0, "seconds": 0.0, "streak": null}
+
+
+func _on_landed(p: Dictionary) -> void:
+	if p.get("collider") != null or not p.has("last"):
+		_spawn_impact(p["to"])
+	var id := int(p.get("round", -1))
+	if not _flying.has(id):
+		return
+	var flight: Dictionary = _flying[id]
+	var to: Vector3 = p["to"]
+	# So close that it landed before it was ever drawn: one streak to where it struck.
+	if float(flight["flown"]) == 0.0:
+		_flash_line(flight["muzzle"], to, bool(flight["tracer"]))
+	if bool(p.get("last", true)):
+		_end(id)
+	else:
+		flight["muzzle"] = to
+
+
+func _end(id: int) -> void:
+	var streak: Variant = _flying[id]["streak"]
+	if is_instance_valid(streak):
+		(streak as Node).queue_free()
+	_flying.erase(id)
+
+
+## Moves the drawn rounds along the way the server flies them. A tracer is a streak all the
+## way; any other round shows only as a faint line near the gun.
+func _fly(delta: float) -> void:
+	var cfg := RoundFlights.config()
+	for id: int in _flying.keys():
+		var flight: Dictionary = _flying[id]
+		var before: Vector3 = flight["at"]
+		var next := Ballistics.advance(before, flight["velocity"], flight["drag"], cfg["gravity"], delta)
+		if float(flight["flown"]) == 0.0 and not bool(flight["tracer"]):
+			var reach := minf(float(cfg["trail_metres"]), (flight["velocity"] as Vector3).length() * TRACER_SECONDS)
+			_flash_line(flight["muzzle"], (flight["muzzle"] as Vector3) + (flight["velocity"] as Vector3).normalized() * reach, false)
+		flight["at"] = next[0]
+		flight["velocity"] = next[1]
+		flight["flown"] = float(flight["flown"]) + before.distance_to(next[0])
+		flight["seconds"] = float(flight["seconds"]) + delta
+		if float(flight["flown"]) > float(cfg["max_metres"]) or float(flight["seconds"]) > float(cfg["max_seconds"]):
+			_end(id)
+		elif bool(flight["tracer"]):
+			_draw_streak(flight, float(cfg["tracer_metres"]))
+
+
+## The streak leaves the muzzle and closes on the round's own path, which starts at the eye.
+func _draw_streak(flight: Dictionary, metres: float) -> void:
+	var streak: MeshInstance3D = flight["streak"]
+	var flown := float(flight["flown"])
+	var shown := minf(metres, flown)
+	if streak == null:
+		# Back to the muzzle the first time, however far it got in a slow frame.
+		shown = flown
+		streak = _line(metres, _tracer_material())
+		flight["streak"] = streak
+	var tip := _drawn_at(flight, flown)
+	var tail := _drawn_at(flight, flown - shown)
+	var middle := tail.lerp(tip, 0.5)
+	var camera := get_viewport().get_camera_3d()
+	var thick := maxf(TRACER_NEAR, camera.global_position.distance_to(middle) * TRACER_SEEN / LINE_WIDTH) if camera != null else TRACER_NEAR
+	streak.global_transform = Transform3D(_along(tip - tail).scaled_local(Vector3(thick, thick, tail.distance_to(tip) / metres)), middle)
+
+
+## Where the round is drawn after `metres` of its way: at the muzzle first, on its path later.
+static func _drawn_at(flight: Dictionary, metres: float) -> Vector3:
+	var way := (flight["velocity"] as Vector3).normalized()
+	var at: Vector3 = (flight["at"] as Vector3) - way * (float(flight["flown"]) - metres)
+	var start: Vector3 = (flight["at"] as Vector3) - way * float(flight["flown"])
+	return at + ((flight["muzzle"] as Vector3) - start) * (1.0 - clampf(metres / CONVERGE_METRES, 0.0, 1.0))
 
 
 ## The rifle in a player's hands, or null (no body, or nothing held).
@@ -96,23 +172,48 @@ static func held_rifle(holder: Node) -> Node3D:
 	return socket.get_node_or_null("HeldRifle") as Node3D if socket != null else null
 
 
-## A thin glowing box along the shot; GPU line primitives are one pixel wide and vanish.
-func _spawn_tracer(from: Vector3, to: Vector3) -> void:
+## A line that is there for a moment: bright for a tracer, barely seen for any other round.
+func _flash_line(from: Vector3, to: Vector3, tracer: bool) -> void:
 	var length := from.distance_to(to)
 	if length < 0.01:
 		return
+	var line := _line(length, _tracer_material() if tracer else _trail_material())
+	var thick := TRACER_NEAR if tracer else 1.0
+	line.global_transform = Transform3D(_along(to - from).scaled_local(Vector3(thick, thick, 1.0)), from.lerp(to, 0.5))
+	get_tree().create_timer(TRACER_SECONDS).timeout.connect(line.queue_free)
+
+
+## A thin box; GPU line primitives are one pixel wide and vanish.
+func _line(length: float, material: Material) -> MeshInstance3D:
 	var box := BoxMesh.new()
-	box.size = Vector3(0.012, 0.012, length)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.85, 0.5)
-	box.material = mat
-	var tracer := MeshInstance3D.new()
-	tracer.mesh = box
-	tracer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_world_root().add_child(tracer)
-	tracer.global_transform = Transform3D(Basis.looking_at(to - from), from.lerp(to, 0.5))
-	get_tree().create_timer(TRACER_SECONDS).timeout.connect(tracer.queue_free)
+	box.size = Vector3(LINE_WIDTH, LINE_WIDTH, length)
+	box.material = material
+	var line := MeshInstance3D.new()
+	line.mesh = box
+	line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_world_root().add_child(line)
+	return line
+
+
+static func _along(way: Vector3) -> Basis:
+	return Basis.looking_at(way, Vector3.UP if absf(way.normalized().y) < 0.999 else Vector3.RIGHT)
+
+
+func _tracer_material() -> StandardMaterial3D:
+	if _tracer == null:
+		_tracer = StandardMaterial3D.new()
+		_tracer.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_tracer.albedo_color = Color(1.7, 0.75, 0.22)
+	return _tracer
+
+
+func _trail_material() -> StandardMaterial3D:
+	if _trail == null:
+		_trail = StandardMaterial3D.new()
+		_trail.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_trail.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_trail.albedo_color = Color(1.0, 0.98, 0.92, float(RoundFlights.config()["trail_alpha"]))
+	return _trail
 
 
 func _spawn_muzzle_flash(at: Vector3) -> void:

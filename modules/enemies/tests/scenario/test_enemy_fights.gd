@@ -159,7 +159,7 @@ func test_near_misses_pin_a_soldier_and_it_wears_off() -> void:
 	var brain := _brain(enemy)
 	var chest := enemy.global_position + Vector3.UP * 1.3
 	for i in 6:
-		EventBus.publish(&"weapon.fired", {"holder": _player, "from": _player.global_position + Vector3.UP * 1.5, "to": chest + Vector3(1.0, 0.0, 3.0)})
+		EventBus.publish(&"weapon.near_miss", {"round": i, "holder": _player, "body": enemy, "point": chest + Vector3(1.0, 0.0, 0.0), "distance": 1.0, "from": _player.global_position + Vector3.UP * 1.5})
 	assert_bool(brain.is_pinned()).is_true()
 	await _frames(60 * 6)
 	assert_bool(brain.is_pinned()).is_false()
@@ -168,7 +168,7 @@ func test_near_misses_pin_a_soldier_and_it_wears_off() -> void:
 func test_a_shot_far_off_does_not_pin() -> void:
 	var enemy := await _enemy_at(Vector3(0, 0, 0))
 	for i in 10:
-		EventBus.publish(&"weapon.fired", {"holder": _player, "from": Vector3(30, 1, 0), "to": Vector3(30, 1, -50)})
+		EventBus.publish(&"weapon.near_miss", {"round": i, "holder": _player, "body": enemy, "point": Vector3(30, 1, 0), "distance": 30.0, "from": Vector3(30, 1, 0)})
 	assert_float(_brain(enemy).suppression).is_equal(0.0)
 
 
@@ -233,7 +233,7 @@ func _box(at: Vector3, size: Vector3) -> StaticBody3D:
 func _near_miss(enemy: PlayerController) -> void:
 	var over := enemy.global_position + Vector3.UP * 2.3
 	var from := _player.global_position + Vector3.UP * 1.5
-	EventBus.publish(&"weapon.fired", {"holder": _player, "from": from, "to": over + (over - from).normalized() * 5.0})
+	EventBus.publish(&"weapon.near_miss", {"round": 1, "holder": _player, "body": enemy, "point": over, "distance": 1.0, "from": from})
 
 
 ## `count` physics frames with a near miss on `enemy` every second.

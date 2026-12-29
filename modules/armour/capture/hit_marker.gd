@@ -36,8 +36,8 @@ func _process(_delta: float) -> void:
 		return
 	var armour: int = [0, HitscanWeapon.ARMOUR_THROUGH, HitscanWeapon.ARMOUR_STOPPED][mini(_ticks / 30, 2)]
 	var ahead := {"weapon": _rifle, "holder": _player, "target": self, "damage": 6.0, "armour": armour}
-	EventBus.publish(&"weapon.fired", ahead)
-	EventBus.publish(&"weapon.fired", {"weapon": null, "holder": null, "from": Vector3(8.0, 1.0, -3.0), "target": _player, "damage": 6.0, "armour": armour})
+	EventBus.publish(&"weapon.landed", ahead)
+	EventBus.publish(&"weapon.landed", {"weapon": null, "holder": null, "from": Vector3(8.0, 1.0, -3.0), "target": _player, "damage": 6.0, "armour": armour})
 
 
 func _physics_process(_delta: float) -> void:

@@ -1,0 +1,14 @@
+{
+  "_comment": "How rounds fly (#566). Speed and drag are the round's own (rounds.json: speed_mps, and drag, the share of its speed lost per metre). gravity in m/s2; a round is gone after max_metres or max_seconds. zero_metres: where a gun without a scope hits level with its sights; zero_sidearm_metres the same for guns in the secondary slot; scope_zeros_metres: what a scope can be set to. max_rewind_ms: the most a shot may look back in time to where its shooter saw people, for a slow connection. trail_metres and trail_alpha: how far from the muzzle a round that is no tracer leaves a faint line, and how faint; tracer_metres: how long a tracer's streak is.",
+  "gravity": 9.81,
+  "max_metres": 1000.0,
+  "max_seconds": 4.0,
+  "default_speed_mps": 800.0,
+  "zero_metres": 100.0,
+  "zero_sidearm_metres": 25.0,
+  "scope_zeros_metres": [100.0, 200.0, 300.0],
+  "max_rewind_ms": 250.0,
+  "trail_metres": 18.0,
+  "trail_alpha": 0.12,
+  "tracer_metres": 26.0
+}

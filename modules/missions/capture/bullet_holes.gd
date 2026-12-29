@@ -70,4 +70,4 @@ func _physics_process(_delta: float) -> void:
 		var w := float(b.spec["width"])
 		var k := float(_ticks - 20) / 80.0
 		var hit := b.global_transform * Vector3(w / 2.0, 0.6 + k * 1.4, -1.2 + k * 2.4)
-		EventBus.publish(&"weapon.fired", {"from": hit + b.global_transform.basis.x * 10.0, "to": hit, "collider": b, "damage": 0.0})
+		EventBus.publish(&"weapon.landed", {"from": hit + b.global_transform.basis.x * 10.0, "to": hit, "collider": b, "damage": 0.0})

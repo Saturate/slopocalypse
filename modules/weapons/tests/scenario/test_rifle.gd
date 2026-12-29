@@ -40,11 +40,11 @@ func before_test() -> void:
 	_player.intent().look_delta = Vector2(0.0, atan2(eyes - 1.0, 10.0))
 
 	_shots.clear()
-	EventBus.subscribe(&"weapon.fired", _on_fired)
+	EventBus.subscribe(&"weapon.landed", _on_fired)
 
 
 func after_test() -> void:
-	EventBus.unsubscribe(&"weapon.fired", _on_fired)
+	EventBus.unsubscribe(&"weapon.landed", _on_fired)
 	_player.free()
 	_dummy.free()
 	_ground.free()
@@ -83,10 +83,14 @@ func test_hits_a_dummy_straight_ahead() -> void:
 
 
 func test_rate_of_fire_follows_data() -> void:
+	var fired: Array[int] = []
+	var count := func(p: Dictionary) -> void: fired.append(int(p["round"]))
+	EventBus.subscribe(&"weapon.fired", count)
 	await _frames(10)
 	await _hold_trigger(60)
 	var expected := float(_rifle.stats["rounds_per_minute"]) / 60.0
-	assert_int(_shots.size()).is_between(int(expected) - 1, int(expected) + 1)
+	EventBus.unsubscribe(&"weapon.fired", count)
+	assert_int(fired.size()).is_between(int(expected) - 1, int(expected) + 1)
 
 
 func test_magazine_empties_and_reload_refills() -> void:

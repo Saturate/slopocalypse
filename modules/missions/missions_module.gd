@@ -102,7 +102,7 @@ func _ready() -> void:
 	_mine_spawner.spawn_path = NodePath("..")
 	_mine_spawner.spawn_function = _make_mine
 	add_child(_mine_spawner)
-	EventBus.subscribe(&"weapon.fired", _on_weapon_fired)
+	EventBus.subscribe(&"weapon.landed", _on_weapon_fired)
 	EventBus.subscribe(&"explosion", _on_explosion)
 	EventBus.subscribe(&"missions.building_broken", _on_building_broken)
 	EventBus.subscribe(&"missions.panes_broken", _on_panes_broken)
@@ -123,7 +123,7 @@ func _exit_tree() -> void:
 	EventBus.unsubscribe(&"player.spawned", _on_player_spawned)
 	EventBus.unsubscribe(&"player.respawned", _on_player_respawned)
 	EventBus.unsubscribe(&"missions.changed", _on_changed)
-	EventBus.unsubscribe(&"weapon.fired", _on_weapon_fired)
+	EventBus.unsubscribe(&"weapon.landed", _on_weapon_fired)
 	EventBus.unsubscribe(&"explosion", _on_explosion)
 	EventBus.unsubscribe(&"missions.building_broken", _on_building_broken)
 	EventBus.unsubscribe(&"missions.panes_broken", _on_panes_broken)
@@ -917,9 +917,7 @@ func _on_weapon_fired(p: Dictionary) -> void:
 		var direction: Vector3 = (p["to"] as Vector3) - (p.get("from", p["to"]) as Vector3)
 		building.bullet_mark(p["to"], direction)
 		if multiplayer.is_server():
-			var weapon: Object = p.get("weapon")
-			var stats: Variant = weapon.get(&"stats") if weapon != null else null
-			var damage := float((stats as Dictionary).get("damage", 0.0)) if stats is Dictionary else float(p.get("damage", 0.0))
+			var damage := float(p.get("round_damage", p.get("damage", 0.0)))
 			var bricks := building.server_brick_hit(p["to"], direction, damage)
 			if not bricks.is_empty():
 				_send(&"missions.bricks_knocked", {"index": _building_nodes.find(building), "points": bricks})

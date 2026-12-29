@@ -102,4 +102,4 @@ func _shoot(b: Node3D, k: int) -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to + (to - from).normalized() * 0.5))
 	if hit.is_empty():
 		return
-	EventBus.publish(&"weapon.fired", {"holder": null, "from": from, "to": hit["position"], "collider": hit["collider"], "damage": 25.0})
+	EventBus.publish(&"weapon.landed", {"holder": null, "from": from, "to": hit["position"], "collider": hit["collider"], "damage": 25.0})

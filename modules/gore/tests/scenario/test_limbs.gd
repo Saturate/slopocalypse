@@ -80,7 +80,7 @@ func _kill(body: PlayerController) -> Corpse:
 func _shot(body: Node3D, at: Vector3, direction: Vector3, round_damage: float, dealt := -1.0) -> void:
 	var rifle: HitscanWeapon = auto_free(HitscanWeapon.new())
 	rifle.stats = {"damage": round_damage}
-	EventBus.publish(&"weapon.fired", {"weapon": rifle, "from": at - direction * 6.0, "to": at, "target": body, "collider": body, "damage": dealt if dealt >= 0.0 else round_damage, "round_damage": round_damage})
+	EventBus.publish(&"weapon.landed", {"weapon": rifle, "from": at - direction * 6.0, "to": at, "target": body, "collider": body, "damage": dealt if dealt >= 0.0 else round_damage, "round_damage": round_damage})
 
 
 func _gone(corpse: Corpse, bone_name: String) -> bool:
@@ -175,7 +175,7 @@ func test_every_client_rolls_the_same_chance_for_the_same_shot() -> void:
 func test_a_shot_replayed_without_its_round_falls_back_to_what_it_dealt() -> void:
 	var at: Vector3 = await _hit_on(_player, 0.3, Vector3.FORWARD)
 	var corpse := _kill(_player)
-	EventBus.publish(&"weapon.fired", {"from": at - Vector3.FORWARD * 6.0, "to": at, "target": _player, "collider": _player, "damage": 30.0})
+	EventBus.publish(&"weapon.landed", {"from": at - Vector3.FORWARD * 6.0, "to": at, "target": _player, "collider": _player, "damage": 30.0})
 	await _frames(3)
 	assert_bool(_gone(corpse, "LowerLeg_L") or _gone(corpse, "LowerLeg_R")).is_true()
 

@@ -47,7 +47,7 @@ func _physics_process(_delta: float) -> void:
 		health.server_apply_damage(45.0)
 		# A shot from the left, as a replay would report it, for the damage arc.
 		var left := _player.global_position - _player.global_basis.x * 12.0
-		EventBus.publish(&"weapon.fired", {"weapon": null, "holder": null, "from": left, "to": _player.global_position, "target": _player, "damage": 45.0})
+		EventBus.publish(&"weapon.landed", {"weapon": null, "holder": null, "from": left, "to": _player.global_position, "target": _player, "damage": 45.0})
 	if _ticks == 296:
 		health.server_apply_damage(30.0)
 	if _ticks == 420:

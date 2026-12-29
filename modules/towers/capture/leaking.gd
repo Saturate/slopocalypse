@@ -45,4 +45,4 @@ func _process(_delta: float) -> void:
 		var dir := toward.normalized().rotated(Vector3.UP, float(s[1]))
 		var r := float(_tower.config["radius"])
 		var point := _tower.global_position + dir * r + Vector3.UP * (float(_tower.config["height"]) + float(s[0]))
-		EventBus.publish(&"weapon.fired", {"from": _camera.global_position, "to": point, "collider": _tower})
+		EventBus.publish(&"weapon.landed", {"from": _camera.global_position, "to": point, "collider": _tower})

@@ -15,7 +15,7 @@ fn vector(v: V3) -> Vector3 {
 }
 
 /// GDScript: `setup(...)`, `record(...)` everyone each tick, `launch(...)` a round, then
-/// `step(...)`. An event is `{id, kind, from, to, left}` and:
+/// `step(...)`. An event is `{id, kind, from, to, seconds, share}` and:
 /// - `touch`: `hit` (as `intersect_ray` answers, or empty) with its `share` of the way, and
 ///   `bodies`, whoever is near: `{body, shift, entry}` (`entry` -1 when the round misses the
 ///   capsule). The round flies on unless `end` or `carry_on` is called.

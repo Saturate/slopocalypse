@@ -1,6 +1,6 @@
 class_name BloodEffects
 extends Node
-## Client-only blood (#385). A shot into a player, soldier or civilian (`weapon.fired` with a
+## Client-only blood (#385). A shot into a player, soldier or civilian (`weapon.landed` with a
 ## `target` in one of the bleeding groups) throws a spray of drops out of the far side, more
 ## through the head, and the shot line carried on up to `splatter_reach` metres past the body
 ## leaves a mark on the first wall or ground it meets. A ragdoll that has settled gets a pool
@@ -93,7 +93,7 @@ func _ready() -> void:
 	marks = BloodMarks.new()
 	marks.setup(cfg)
 	add_child(marks)
-	EventBus.subscribe(&"weapon.fired", on_fired)
+	EventBus.subscribe(&"weapon.landed", on_fired)
 	EventBus.subscribe(&"settings.changed", _on_settings_changed)
 	# Bodies, and whatever they are given later (a gun, gear), are kept off the layer blood
 	# paints from the moment they appear.
@@ -104,7 +104,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	EventBus.unsubscribe(&"weapon.fired", on_fired)
+	EventBus.unsubscribe(&"weapon.landed", on_fired)
 	EventBus.unsubscribe(&"settings.changed", _on_settings_changed)
 	if get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.disconnect(_on_node_added)

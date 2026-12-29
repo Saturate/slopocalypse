@@ -76,6 +76,7 @@ func _ready() -> void:
 	for l: Label in [_name, _magazine, _size]:
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	EventBus.subscribe(&"weapon.fired", _on_fired)
+	EventBus.subscribe(&"weapon.landed", _on_landed)
 	EventBus.subscribe(&"player.died", _on_died)
 	EventBus.subscribe(&"player.respawned", _on_respawned)
 	EventBus.subscribe(&"weapons.no_magazine_shown", _on_no_magazine)
@@ -84,6 +85,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"weapon.fired", _on_fired)
+	EventBus.unsubscribe(&"weapon.landed", _on_landed)
 	EventBus.unsubscribe(&"player.died", _on_died)
 	EventBus.unsubscribe(&"player.respawned", _on_respawned)
 	EventBus.unsubscribe(&"weapons.no_magazine_shown", _on_no_magazine)
@@ -176,11 +178,15 @@ func _carried() -> HitscanWeapon:
 
 
 func _on_fired(p: Dictionary) -> void:
+	if local_player != null and p.get("holder") == local_player:
+		_weapon = p["weapon"]
+		_since_fired = 0.0
+
+
+func _on_landed(p: Dictionary) -> void:
 	if local_player == null:
 		return
 	if p.get("holder") == local_player:
-		_weapon = p["weapon"]
-		_since_fired = 0.0
 		if float(p["damage"]) > 0.0:
 			_hit_timer = HIT_MARKER_SECONDS
 			_hit_armour = int(p.get("armour", 0))

@@ -20,9 +20,6 @@ var _levels: Dictionary[PlayerController, SuppressionLevel] = {}
 var _local := SuppressionLevel.new()
 var _local_player: PlayerController
 var _view: SuppressionView
-## Server: player -> [shooter, physics frame] of the last round counted, so the stretches of
-## one round going through a wall (each its own `weapon.fired`, all in one frame) count once.
-var _last_counted: Dictionary[PlayerController, Array] = {}
 
 
 func _ready() -> void:
@@ -33,13 +30,13 @@ func _ready() -> void:
 		return
 	config = data
 	_local = SuppressionLevel.from_config(config)
-	EventBus.subscribe(&"weapon.fired", _on_fired)
+	EventBus.subscribe(&"weapon.near_miss", _on_near_miss)
 	EventBus.subscribe(&"player.spawned", _on_player_spawned)
 	EventBus.subscribe(&"player.died", _on_player_died)
 
 
 func _exit_tree() -> void:
-	EventBus.unsubscribe(&"weapon.fired", _on_fired)
+	EventBus.unsubscribe(&"weapon.near_miss", _on_near_miss)
 	EventBus.unsubscribe(&"player.spawned", _on_player_spawned)
 	EventBus.unsubscribe(&"player.died", _on_player_died)
 
@@ -64,7 +61,6 @@ func _physics_process(delta: float) -> void:
 	for player: PlayerController in _levels.keys():
 		if not is_instance_valid(player):
 			_levels.erase(player)
-			_last_counted.erase(player)
 			continue
 		var level := _levels[player]
 		level.tick(delta)
@@ -97,7 +93,6 @@ func _on_player_spawned(p: Dictionary) -> void:
 
 func _forget(player: PlayerController) -> void:
 	_levels.erase(player)
-	_last_counted.erase(player)
 
 
 func _show_view(player: PlayerController) -> void:
@@ -123,36 +118,25 @@ func _on_player_died(p: Dictionary) -> void:
 		_local.reset()
 
 
-## Server: every stretch of every round is checked against every player it could have passed.
+## Server: a round passed close to someone, told once for each round.
 ## Rounds from your own side don't pin you: co-op partners firing past you, or yourself.
-func _on_fired(p: Dictionary) -> void:
-	if not multiplayer.is_server() or _levels.is_empty():
+func _on_near_miss(p: Dictionary) -> void:
+	if not multiplayer.is_server():
 		return
-	var shooter := p.get("holder") as Node
-	if shooter == null or not is_instance_valid(shooter) or not (p.get("from") is Vector3 and p.get("to") is Vector3):
+	var shooter := p["holder"] as Node
+	var player := p["body"] as PlayerController
+	# Parked in a car, the body waits unseen where they got in: rounds there miss nobody.
+	if shooter == null or not _levels.has(player) or player.get_meta(&"dead", false) or player.process_mode == Node.PROCESS_MODE_DISABLED:
 		return
-	var from: Vector3 = p["from"]
-	var to: Vector3 = p["to"]
-	var reach := float(config["near_miss_metres"])
-	var side := HitscanWeapon.team_of(shooter)
-	var round_id := [shooter, Engine.get_physics_frames()]
-	for player: PlayerController in _levels:
-		# Parked in a car, the body waits unseen where they got in: rounds there miss nobody.
-		if not is_instance_valid(player) or player == shooter or player.get_meta(&"dead", false) or player.process_mode == Node.PROCESS_MODE_DISABLED:
-			continue
-		if side == HitscanWeapon.team_of(player):
-			continue
-		var chest := chest_of(player)
-		if SuppressionLevel.distance_to_segment(chest, from, to) >= reach:
-			continue
-		if bool(p.get("through", false)) and _last_counted.get(player, []) == round_id:
-			continue
-		_last_counted[player] = round_id
-		var peer := int(player.get_meta(&"peer_id", 0))
-		var level := _levels[player]
-		level.add_near_miss()
-		if peer != 0:
-			_send(peer, level.value, SuppressionLevel.closest_on_segment(chest, from, to))
+	if HitscanWeapon.team_of(shooter) == HitscanWeapon.team_of(player):
+		return
+	if chest_of(player).distance_to(p["point"]) >= float(config["near_miss_metres"]):
+		return
+	var level := _levels[player]
+	level.add_near_miss()
+	var peer := int(player.get_meta(&"peer_id", 0))
+	if peer != 0:
+		_send(peer, level.value, p["point"])
 
 
 ## Where near misses are measured from: under the eyes, so it follows a crouch.

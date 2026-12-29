@@ -15,10 +15,18 @@ const POST := 7.0
 ## Posts start this far out from the centre, as a share of the lens radius.
 const POST_FROM := 0.32
 const DOT := 2.6
+const ZERO_FONT := 24
+## How far down the lens the zero is written, as a share of its radius.
+const ZERO_AT := 0.78
 const DOT_COLOUR := Color(1.0, 0.18, 0.12)
+
+## The player turned the elevation to hit level at another distance.
+signal zero_asked(metres: float)
 
 var player: PlayerController
 var gun: Node3D
+## The gun under the scope, whose zero it shows.
+var weapon: HitscanWeapon
 ## The optic's thermal settings; empty for a day scope.
 var thermal: Dictionary = {}
 
@@ -57,6 +65,22 @@ func _process(_delta: float) -> void:
 	_canvas.queue_redraw()
 	if _thermal != null:
 		_thermal.set_active(is_up())
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if is_up() and event.is_action_pressed(&"zero_scope"):
+		next_zero()
+		get_viewport().set_input_as_handled()
+
+
+## Turns the scope to its next distance, the nearest again after the furthest.
+func next_zero() -> void:
+	if not is_instance_valid(weapon):
+		return
+	var marks: Array = RoundFlights.config()["scope_zeros_metres"]
+	var to := float(marks[(marks.find(weapon.zero_metres()) + 1) % marks.size()])
+	weapon.zeroed_at = to
+	zero_asked.emit(to)
 
 
 func _exit_tree() -> void:
@@ -98,3 +122,10 @@ func _draw_scope() -> void:
 		_canvas.draw_line(c + d * from, c + d * r, ink, POST, false)
 	_canvas.draw_circle(c, DOT + 1.2, Color(0, 0, 0, a * 0.6))
 	_canvas.draw_circle(c, DOT, Color(DOT_COLOUR, a))
+	if is_instance_valid(weapon):
+		var font := _canvas.get_theme_default_font()
+		var text := "ZERO %d m   [Z]" % int(weapon.zero_metres())
+		var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, ZERO_FONT).x
+		var at := c + Vector2(-wide / 2.0, r * ZERO_AT)
+		_canvas.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, ZERO_FONT, 5, Color(0, 0, 0, a * 0.8))
+		_canvas.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, ZERO_FONT, Color(UiPalette.TEXT, a))

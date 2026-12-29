@@ -80,7 +80,7 @@ func test_the_owning_client_gets_its_suppression() -> void:
 	var client_module := _client.get_node("Suppression")
 	var chest := player.global_position + Vector3.UP * 1.3
 	for i in 2:
-		EventBus.publish(&"weapon.fired", {"weapon": null, "holder": foe, "from": chest + Vector3(1, 0, -40), "to": chest + Vector3(1, 0, 40), "target": null, "damage": 0.0})
+		EventBus.publish(&"weapon.near_miss", {"round": i, "holder": foe, "body": player, "point": chest + Vector3(1, 0, 0), "distance": 1.0, "from": chest + Vector3(1, 0, -40)})
 	var sent := float(server_module.call(&"level_of", peer))
 	assert_float(sent).is_greater(0.0)
 	for i in 60:

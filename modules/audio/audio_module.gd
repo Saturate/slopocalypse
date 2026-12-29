@@ -56,6 +56,7 @@ func _ready() -> void:
 	_check_jitter()
 	SoundBank.find_recordings()
 	EventBus.subscribe(&"weapon.fired", _on_fired)
+	EventBus.subscribe(&"weapon.landed", _on_landed)
 	EventBus.subscribe(&"explosion", _on_explosion)
 	EventBus.subscribe(&"drone.diving", _on_drone_diving)
 	EventBus.subscribe(&"drone.spawned", _on_drone_spawned)
@@ -94,6 +95,7 @@ func _exit_tree() -> void:
 	if not enabled:
 		return
 	EventBus.unsubscribe(&"weapon.fired", _on_fired)
+	EventBus.unsubscribe(&"weapon.landed", _on_landed)
 	EventBus.unsubscribe(&"explosion", _on_explosion)
 	EventBus.unsubscribe(&"drone.diving", _on_drone_diving)
 	EventBus.unsubscribe(&"drone.spawned", _on_drone_spawned)
@@ -138,14 +140,16 @@ static func cycle_of(weapon: Object) -> float:
 
 func _on_fired(p: Dictionary) -> void:
 	var from: Vector3 = p.get("from", Vector3.ZERO)
+	play_at(shot_sound(p.get("weapon")), from, float(config.get("shot_range", 300.0)))
+	var cycle := cycle_of(p.get("weapon"))
+	# The last round leaves nothing to chamber: the reload does it.
+	if cycle > 0.0 and bool(p.get("cycles", false)):
+		_play_bolt(from, cycle)
+
+
+func _on_landed(p: Dictionary) -> void:
+	var from: Vector3 = p.get("from", Vector3.ZERO)
 	var to: Vector3 = p.get("to", from)
-	# A round carrying on through a wall is the same shot: no second bang.
-	if not bool(p.get("through", false)):
-		play_at(shot_sound(p.get("weapon")), from, float(config.get("shot_range", 300.0)))
-		var cycle := cycle_of(p.get("weapon"))
-		# The last round leaves nothing to chamber: the reload does it.
-		if cycle > 0.0 and bool(p.get("cycles", false)):
-			_play_bolt(from, cycle)
 	# A round on armour rings where it hit, for the shooter and anyone near; through it, the
 	# shooter hears the hit as well.
 	var armour := int(p.get("armour", 0))
@@ -154,7 +158,7 @@ func _on_fired(p: Dictionary) -> void:
 	if float(p.get("damage", 0.0)) > 0.0 and p.get("holder") == _local:
 		if armour != 1:
 			play_flat("hit")
-	elif p.get("target") == null and from.distance_to(to) < float(config.get("shot_range", 300.0)) - 1.0 and not _has_surface_sounds(p.get("collider")):
+	elif p.get("target") == null and p.get("collider") != null and not _has_surface_sounds(p.get("collider")):
 		play_at("impact", to, 60.0)
 
 

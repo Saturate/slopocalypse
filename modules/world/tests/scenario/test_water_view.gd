@@ -13,9 +13,9 @@ func _view() -> WaterView:
 
 func test_a_round_into_the_water_ripples_it_and_one_beside_it_does_not() -> void:
 	var view := _view()
-	EventBus.publish(&"weapon.fired", {"from": Vector3(10, 5, -10), "to": Vector3(10, -1, 10)})
+	EventBus.publish(&"weapon.landed", {"from": Vector3(10, 5, -10), "to": Vector3(10, -1, 10)})
 	assert_int(view.ripple_count()).is_equal(1)
-	EventBus.publish(&"weapon.fired", {"from": Vector3(30, 5, -10), "to": Vector3(30, -1, 10)})
+	EventBus.publish(&"weapon.landed", {"from": Vector3(30, 5, -10), "to": Vector3(30, -1, 10)})
 	assert_int(view.ripple_count()).is_equal(1)
 
 

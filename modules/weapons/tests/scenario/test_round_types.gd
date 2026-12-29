@@ -2,8 +2,8 @@ extends GdUnitTestSuite
 ## Round types (#564): the damage comes from the round fired, not the gun. Each round
 ## carries its own damage (rounds.json), the gun's barrel-length factor scales it, a mixed
 ## magazine fires its rounds in load order (last loaded first), and a shorter barrel hits
-## softer. Shots go into the sky, so the event's `round_damage` is what the round carried
-## with nothing left of a target's health to cut it short.
+## softer. Shots go into a plate overhead, so the event's `round_damage` is what the round
+## carried with nothing left of a target's health to cut it short.
 
 const PLAYER := "res://modules/player/scenes/player.tscn"
 const INVENTORY := "res://modules/inventory/inventory_module.gd"
@@ -28,11 +28,20 @@ func before_test() -> void:
 	add_child(_player)
 	_player.set_physics_process(false)
 	EventBus.publish(&"player.spawned", {"player": _player, "local": false})
-	EventBus.subscribe(&"weapon.fired", _on_fired)
+	EventBus.subscribe(&"weapon.landed", _on_fired)
+	var plate: StaticBody3D = auto_free(StaticBody3D.new())
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(4.0, 0.4, 4.0)
+	shape.shape = box
+	plate.add_child(shape)
+	add_child(plate)
+	plate.global_position = Vector3(0.0, 105.0, 0.0)
+	await get_tree().physics_frame
 
 
 func after_test() -> void:
-	EventBus.unsubscribe(&"weapon.fired", _on_fired)
+	EventBus.unsubscribe(&"weapon.landed", _on_fired)
 	_shots.clear()
 
 
@@ -64,7 +73,7 @@ func _load(rounds: Array) -> void:
 		t += 0.05
 
 
-## One shot into the sky: nothing is hit, so the event carries only what the round carried.
+## One shot into the plate overhead: nobody is hit, so the event says what the round carried.
 func _fire_away() -> void:
 	var gun := _gun()
 	gun.rules.tick(1.0)
@@ -139,6 +148,8 @@ func test_a_round_stops_where_its_penetration_does_not_beat_the_wall() -> void:
 	# A wall of resistance 30: the 5.56 FMJ (penetration 20) stops at it, the 5.56 AP
 	# (45) goes on through. The same wall, decided by the round's penetration.
 	_wall(30.0)
+	# Something further on for the round that gets through to land in.
+	_wall(100.0).global_position.z = -9.0
 	await get_tree().physics_frame  # let the wall register in the physics space
 	_load(["ammo_556"])
 	_shots.clear()

@@ -2,6 +2,9 @@
   "bindings": {
     "modding": [
       "B"
+    ],
+    "zero_scope": [
+      "Z"
     ]
   },
   "friendly_fire": false,

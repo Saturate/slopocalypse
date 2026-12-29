@@ -909,7 +909,7 @@ func bullet_exit(point: Vector3, direction: Vector3, _damage: float, penetration
 		if thickness > maxf(limit, voxel) + step:
 			return {}
 		p += dir * step
-	return {"exit": global_transform * (p + dir * step), "scale": pass_share}
+	return {"exit": global_transform * (p + dir * step), "scale": pass_share, "resistance": float(rules.get("resistance", 0.0))}
 
 
 ## Server: a bullet travelling along `direction` hit it at `point` with `damage`. The piece
