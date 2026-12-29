@@ -1,6 +1,8 @@
-# 0032: Grass is grown by the shader from a map of the ground
+# 0032. Grass is grown by the shader from a map of the ground
 
-Date: 2026-12-29. Issue: #329.
+Status: accepted
+Date: 2026-12-29
+Issue or PR: #329
 
 ## Context
 

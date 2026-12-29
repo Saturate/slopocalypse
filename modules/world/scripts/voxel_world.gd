@@ -503,6 +503,7 @@ func _apply_pads(pads: Array) -> void:
 	var touched: Dictionary[Vector2i, bool] = {}
 	for key: Vector2i in _pads_in:
 		touched[key] = true
+	var before := _pads_in.duplicate()
 	_pads_in.clear()
 	for p: Dictionary in pads:
 		var at: Vector3 = p["at"]
@@ -524,6 +525,8 @@ func _apply_pads(pads: Array) -> void:
 			_collision[key].queue_free()
 			_collision[key] = _build_collision(key)
 		_touch(key)
+		if before.get(key, []) != _pads_in.get(key, []):
+			ground_changed.emit(Rect2(Vector2(key) * TILE, Vector2.ONE * TILE))
 
 
 ## `h` levelled towards any of `pads` over (x, z): their height inside, easing out to `h`.
@@ -628,6 +631,7 @@ func _dent(x: float, z: float, depth: float, radius: float) -> void:
 				_collision[key].queue_free()
 				_collision[key] = _build_collision(key)
 			_touch(key)
+	ground_changed.emit(Rect2(x - radius, z - radius, radius * 2.0, radius * 2.0))
 	var puddle := heights.water.flood(center, radius, depth)
 	if puddle != Vector4.ZERO:
 		flooded.emit(puddle)
@@ -955,7 +959,6 @@ func _touch(key: Vector2i) -> void:
 	if _tiles.has(key):
 		_stale[key] = true
 	_pending = true
-	ground_changed.emit(Rect2(Vector2(key) * TILE, Vector2.ONE * TILE))
 
 
 func _voxel_for(distance: float) -> float:

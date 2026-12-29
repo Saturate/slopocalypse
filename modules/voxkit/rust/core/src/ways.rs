@@ -365,10 +365,13 @@ pub struct Column {
 /// The colour a column takes from the way `r` nearest it, or None where its own shows (a dug
 /// crater keeps its earth).
 pub fn colour(look: &Look, r: &Near, c: &Column) -> Option<Colour> {
-    if c.dug {
-        return None;
-    }
     let v = c.voxel;
+    if c.dug {
+        // Blown through a paved strip, its bed lies broken up in the earth.
+        let earth = 0.45 + 0.15 * (hash(c.a as u32, c.b as u32, 41, c.seed) * 3.0).floor();
+        return (r.kind == Kind::Paved && r.edge < 0.0)
+            .then(|| mix(look.paved_bed, c.ground, earth));
+    }
     let jit = hash(c.a as u32, c.b as u32, 23, c.seed);
     match r.kind {
         Kind::Pad => None,
@@ -506,6 +509,13 @@ mod tests {
         assert!(colour(&Look::default(), &r, &c).is_some());
         c.dug = true;
         assert!(colour(&Look::default(), &r, &c).is_none());
+        let paved = Near {
+            kind: Kind::Paved,
+            ..r
+        };
+        let look = Look::default();
+        let rubble = colour(&look, &paved, &c).unwrap();
+        assert!(rubble != c.ground && rubble != look.paved_bed);
     }
 
     #[test]

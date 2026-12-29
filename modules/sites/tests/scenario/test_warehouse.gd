@@ -189,7 +189,8 @@ func test_the_car_park_and_floor_are_kept_clear_of_grass_but_not_painted_as_dirt
 	add_child(scenery)
 	scenery.set_yards_for(&"sites", SiteLayout.yards([_site()], _config()))
 	assert_int(ground.lanes.size()).is_equal(1)
-	assert_bool(scenery._on_yard(10.0, -20.0, 0.5)).is_true()
+	var yards: Array[Rect2] = scenery.get(&"_yard_rects")
+	assert_bool(yards.any(func(r: Rect2) -> bool: return r.grow(0.5).has_point(Vector2(10.0, -20.0)))).is_true()
 
 
 class Painted:

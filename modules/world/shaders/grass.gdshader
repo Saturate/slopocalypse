@@ -68,7 +68,7 @@ void vertex() {
 		lean += vec2(sin(TIME * 3.1 + root.x * 2.0 + UV.x), cos(TIME * 2.7 + root.z * 2.0)) * 0.05;
 		lean += (wind * (0.5 + 0.4 * gust) + vec2(sin(TIME * 9.0 + root.x), cos(TIME * 8.0 + root.z)) * 0.08) * storm_wind;
 		float leaning = min(length(lean), 1.1);
-		lean = normalize(lean) * leaning * bend * high;
+		lean *= leaning / max(length(lean), 0.0001) * bend * high;
 		VERTEX.xz = root.xz + turn * UV2 * inversesqrt(share) + side * wide + lean;
 		VERTEX.y = root.y + map.r + up * high * (1.0 - 0.35 * leaning * leaning * bend);
 		// Seeded tips turn to straw first, and tall grass seeds.

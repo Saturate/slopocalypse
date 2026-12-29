@@ -142,3 +142,48 @@ func test_grass_left_behind_makes_room_for_the_grass_ahead() -> void:
 		assert_int((field.get(&"_free") as Array).size()).is_greater(0)
 	var after: int = (field.get(&"_free") as Array).size() + (field.get(&"_cells") as Dictionary).values().filter(func(c: Dictionary) -> bool: return c["node"] != null).size()
 	assert_int(after).is_equal(free)
+
+
+func test_a_bullet_hole_redoes_only_the_grass_round_it() -> void:
+	var at := _meadow()
+	var field: GrassField = auto_free(GrassField.create(_cfg, _shape, _shape.biomes(), 7, CFG))
+	add_child(field)
+	field.update_around(Vector3(at.x, 0.0, at.y), true)
+	field.refresh(Rect2(at - Vector2.ONE * 0.4, Vector2.ONE * 0.8))
+	assert_int((field.get(&"_stale") as Dictionary).size()).is_equal(1)
+	field.update_around(Vector3(at.x, 0.0, at.y), true)
+	assert_dict(field.get(&"_stale")).is_empty()
+
+
+func test_the_ground_says_where_a_crater_changed_it() -> void:
+	var world: Node3D = auto_free(VoxelWorld.new())
+	add_child(world)
+	var areas: Array[Rect2] = []
+	world.connect(&"ground_changed", func(area: Rect2) -> void: areas.append(area))
+	var home := _shape.camp()
+	world.call(&"server_dig", Vector3(home.x + 40.0, float(world.call(&"ground_height", home.x + 40.0, home.z)), home.z), 0.5)
+	assert_array(areas).has_size(1)
+	assert_float(areas[0].size.x).is_equal(1.0)
+
+
+func test_grass_counts_towards_what_is_drawn() -> void:
+	var at := _meadow()
+	var eye := Vector3(at.x, 0.0, at.y)
+	var field: GrassField = auto_free(GrassField.create(_cfg, _shape, _shape.biomes(), 7, CFG))
+	add_child(field)
+	assert_float(field.grown_share(eye, 40.0)).is_equal(0.0)
+	field.update_around(eye, true)
+	assert_float(field.grown_share(eye, 40.0)).is_equal(1.0)
+
+
+func test_yards_reach_the_grass() -> void:
+	var scenery: SceneryScatter = auto_free(SceneryScatter.new())
+	scenery.streamed = true
+	scenery.set(&"_visual", true)
+	add_child(scenery)
+	scenery.set_process(false)
+	var field: GrassField = scenery.get(&"_grass")
+	var home := scenery.home
+	scenery.set_yards_for(&"test", [{"from": Vector2(home.x - 10.0, home.z), "to": Vector2(home.x + 10.0, home.z), "width": 6.0, "level": home.y}])
+	assert_int(field.yards.size()).is_equal(1)
+	assert_bool(field.yards[0].has_point(Vector2(home.x + 9.0, home.z + 2.5))).is_true()

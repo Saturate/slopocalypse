@@ -7,11 +7,13 @@ extends Node3D
 
 const REQUIRED := {"clumps_per_m2": TYPE_FLOAT, "near": TYPE_FLOAT, "distance": TYPE_FLOAT, "far_share": TYPE_FLOAT}
 const SHADER := "res://modules/world/shaders/grass.gdshader"
-## Each level plants half as many clumps as the one before.
-const LEVELS := 5
+## The first level is the whole planting in blades that bend; the rest are straight blades,
+## each level with this share of the clumps of the one before.
+const LEVELS := 8
+const LEVEL_STEP := 0.7
 const BLADES := 6
-## From this level on a blade is one straight piece: too far off to see it bend.
-const PLAIN_FROM := 1
+## Metres from which a blade is one straight piece: too far off to see it bend.
+const PLAIN_FROM := 6.0
 const MAX_JOBS := 4
 ## Share of the drawn distance by which it has thinned to `far_share`.
 const THIN_BY := 0.5
@@ -21,6 +23,8 @@ const MOVED := 1.0
 const KEEP := 16.0
 ## Headroom over the ground for the tallest blades, metres.
 const HEADROOM := 1.6
+## How far past its square a blade can reach: a wide clump leaning in a storm, metres.
+const LEAN := 2.0
 
 var heights: GroundShape
 var maps: GrassMap
@@ -115,20 +119,19 @@ func _plant() -> void:
 		var turn := rng.randf() * TAU
 		buffer.append_array([cos(turn), 0.0, sin(turn), spots[k].x, 0.0, 1.0, 0.0, 0.0, -sin(turn), 0.0, cos(turn), spots[k].y, float(k) / spots.size(), rng.randf(), rng.randf(), rng.randf()])
 	for level in LEVELS:
-		var count := maxi(spots.size() >> level, 1)
+		var count := clampi(ceili(spots.size() * pow(LEVEL_STEP, level - 1)), 1, spots.size())
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
-		mm.mesh = clump if level < PLAIN_FROM else plain
+		mm.mesh = clump if level == 0 else plain
 		mm.instance_count = count
 		mm.buffer = buffer.slice(0, count * 16)
 		_levels.append(mm)
 
 
 ## Square-ended blades in `parts` ([from, to] up the blade, width), the same blades for the
-## same `shape_seed`. A vertex holds its place across
-## the blade (x) and up it (y, 0 to 1); UV2 is where the blade stands in the clump, UV its
-## lean and its share of the clump's height.
+## same `shape_seed`. A vertex holds its place across the blade (x) and up it (y, 0 to 1);
+## UV2 is where the blade stands in the clump, UV its lean and its share of the clump's height.
 func _clump(shape_seed: int, parts: Array) -> Mesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = shape_seed
@@ -170,7 +173,7 @@ func refresh(touched: Rect2) -> void:
 ## Grows what is near `eye` and takes away what is far. `all` finishes it right here.
 func update_around(eye: Vector3, all := false) -> void:
 	for cell: Vector2i in _jobs.keys():
-		if WorkerThreadPool.is_task_completed(int(_jobs[cell]["task"])):
+		if all or WorkerThreadPool.is_task_completed(int(_jobs[cell]["task"])):
 			_take(cell)
 	if all or eye.distance_to(_looked_from) > MOVED:
 		_looked_from = eye
@@ -178,6 +181,7 @@ func update_around(eye: Vector3, all := false) -> void:
 	while not _todo.is_empty():
 		var cell := _todo[0]
 		if all:
+			_stale.erase(cell)
 			_put(cell, _baker(cell).call())
 		elif _jobs.size() >= MAX_JOBS:
 			break
@@ -216,7 +220,9 @@ static func _away(cell: Vector2i, from: Vector2) -> float:
 
 
 func _level(away: float) -> int:
-	return clampi(floori(-log(share_at(away)) / log(2.0) + 0.001), 0, LEVELS - 1)
+	if away < PLAIN_FROM:
+		return 0
+	return clampi(1 + floori(log(share_at(away)) / log(LEVEL_STEP) + 0.001), 1, LEVELS - 1)
 
 
 func _start(cell: Vector2i) -> void:
@@ -261,7 +267,7 @@ func _put(cell: Vector2i, map: Dictionary) -> void:
 	node.multimesh = _levels[_level(_away(cell, Vector2(_looked_from.x, _looked_from.z)))] if _looked_from.is_finite() else _levels[0]
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = Vector3(cell.x * GrassMap.CELL, low, cell.y * GrassMap.CELL)
-	node.custom_aabb = AABB(Vector3.ZERO, Vector3(GrassMap.CELL, float(map["high"]) - low + HEADROOM, GrassMap.CELL)).grow(0.5)
+	node.custom_aabb = AABB(Vector3.ZERO, Vector3(GrassMap.CELL, float(map["high"]) - low + HEADROOM, GrassMap.CELL)).grow(LEAN)
 	node.set_instance_shader_parameter(&"layer", layer)
 	add_child(node)
 	_cells[cell] = {"layer": layer, "node": node}
@@ -279,8 +285,21 @@ func _drop(cell: Vector2i, keep_stale := false) -> void:
 		_free.append(int(entry["layer"]))
 
 
-func cell_count() -> int:
-	return _cells.size()
+## How much of the grass within `radius` of `point` has grown, 0 to 1. Squares past the
+## drawn distance are not waited for.
+func grown_share(point: Vector3, radius: float) -> float:
+	var here := Vector2(point.x, point.z)
+	var reach := minf(radius, float(_cfg["distance"]))
+	var from := Vector2i(((here - Vector2.ONE * reach) / GrassMap.CELL).floor())
+	var to := Vector2i(((here + Vector2.ONE * reach) / GrassMap.CELL).floor())
+	var have := 0
+	var all := 0
+	for cz in range(from.y, to.y + 1):
+		for cx in range(from.x, to.x + 1):
+			if _away(Vector2i(cx, cz), here) <= reach:
+				all += 1
+				have += 1 if _cells.has(Vector2i(cx, cz)) else 0
+	return float(have) / maxi(all, 1)
 
 
 func is_busy() -> bool:

@@ -92,7 +92,7 @@ var _plan_gen := 0
 var _building: Dictionary[int, Dictionary] = {}
 ## Set before it enters the tree: nothing is built right away, everything streams in over the
 ## frames that follow (a client behind its loading screen, #522), and a chunk whose clearings
-## or yards change stands as it was until its new plan is ready.
+## change stands as it was until its new plan is ready.
 var streamed := false
 ## Milliseconds a frame may spend building while this is over 0, instead of `build_budget_ms`.
 var rush_ms := 0.0
@@ -149,7 +149,8 @@ func _ready() -> void:
 	update_around([home], INF)
 
 
-## How many of the chunks within `radius` of `point` stand finished, 0 to 1.
+## How many of the chunks within `radius` of `point` stand finished, or how much of the grass
+## has grown if that is less, 0 to 1.
 func drawn_share(point: Vector3, radius: float) -> float:
 	if _heights == null:
 		return 0.0
@@ -163,7 +164,8 @@ func drawn_share(point: Vector3, radius: float) -> float:
 			if _nearest(i, [point]) <= radius:
 				all += 1
 				have += 1 if _chunks.has(i) and not _building.has(i) and not _outdated.has(i) else 0
-	return float(have) / maxi(all, 1)
+	var share := float(have) / maxi(all, 1)
+	return share if _grass == null else minf(share, _grass.grown_share(point, radius))
 
 
 ## Whether chunk `i` still shows its old plan. The server has the new one already, so what it
@@ -172,7 +174,7 @@ func is_outdated(i: int) -> bool:
 	return _outdated.has(i)
 
 
-## Makes chunk `i` again from the clearings and yards as they are now.
+## Makes chunk `i` again from the clearings as they are now.
 func _redo_chunk(i: int) -> void:
 	# A tree's id is its place in the plan, so with a new plan it can be another tree.
 	_damage.forget_bites(i)
@@ -989,11 +991,6 @@ func _grow_grass(eye: Vector3, all: bool) -> void:
 	var t := Prof.start()
 	_grass.update_around(eye, all)
 	Prof.stop(&"world/grass", t)
-
-
-## Whether (x, z) is on a yard or within `margin` of one.
-func _on_yard(x: float, z: float, margin: float) -> bool:
-	return _yard_rects.any(func(rect: Rect2) -> bool: return rect.grow(margin).has_point(Vector2(x, z)))
 
 
 ## Road piece `p` of those whose middles are in chunk `i`: a voxel road of its kind (lanes

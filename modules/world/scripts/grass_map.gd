@@ -18,6 +18,8 @@ const YARD_GAP := 0.5
 const DIG_GAP := 0.3
 ## Woods, dryness and the like change slowly: sampled this many texels apart.
 const BIOME_STEP := 8
+## Beside a road the ground slopes smoothly however steep it is, up to this many metres off.
+const BANK := 4.0
 
 const REQUIRED := {"short": TYPE_FLOAT, "tall": TYPE_FLOAT, "patch": TYPE_FLOAT, "patch_from": TYPE_FLOAT, "patch_to": TYPE_FLOAT, "uneven": TYPE_FLOAT, "verge": TYPE_FLOAT, "max_steepness": TYPE_FLOAT}
 
@@ -36,6 +38,9 @@ func _init(heights: GroundShape, biomes: GroundBiomes, cfg: Dictionary, seed_val
 	_patches.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_patches.frequency = 1.0 / float(cfg["patch"])
 	_patches.fractal_octaves = 3
+	_patches.domain_warp_enabled = true
+	_patches.domain_warp_amplitude = float(cfg["patch"]) * 0.35
+	_patches.domain_warp_frequency = 3.0 / float(cfg["patch"])
 	_uneven.seed = seed_value + 1
 	_uneven.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_uneven.frequency = 0.35
@@ -85,7 +90,7 @@ func bake(cell: Vector2i, level: Callable, digs: Array, clearings: Array[Vector3
 				continue
 			var right := ground[k + 1] if i < SIDE - 1 else ground[k - 1]
 			var down := ground[k + SIDE] if j < SIDE - 1 else ground[k - SIDE]
-			if Vector2(right - ground[k], down - ground[k]).length() / STEP > float(_cfg["max_steepness"]):
+			if Vector2(right - ground[k], down - ground[k]).length() / STEP > float(_cfg["max_steepness"]) and _heights.road_edge_distance(x, z) > BANK:
 				continue
 			var stands := _height_at(x, z, digs, clearings, yards)
 			texels[at + 1] = stands
