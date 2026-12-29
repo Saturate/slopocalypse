@@ -237,7 +237,7 @@ func _ready() -> void:
 		_model.load_snapshot(pristine)
 	_load_edits(spec.get("edits_base", PackedByteArray()), spec.get("edits", PackedByteArray()))
 	if _visual:
-		_mesh.refresh_gradually()
+		_mesh.refresh()
 
 
 ## The voxels as the entry's edit history left them: a snapshot (if the log was ever cut

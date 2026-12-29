@@ -81,6 +81,7 @@ func build_all() -> void:
 	while not _queue.is_empty():
 		_put_up(_queue.pop_front())
 	Prof.stop(&"sites/build", t)
+	VoxelChunkedMesh.finish_all()
 
 
 func _process(_delta: float) -> void:

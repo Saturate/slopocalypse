@@ -125,6 +125,7 @@ func build_all() -> void:
 		_put_up(_queue.pop_front())
 	for b in blocks_placed:
 		b.build_all()
+	VoxelChunkedMesh.finish_all()
 
 
 ## Where the street lamps stand, in world space: on the pavement top, each turned so its arm

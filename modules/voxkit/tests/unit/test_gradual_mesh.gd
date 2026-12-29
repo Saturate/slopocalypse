@@ -43,3 +43,40 @@ func test_a_refresh_draws_all_that_is_left() -> void:
 	mesh.refresh()
 	assert_int(mesh.part_count()).is_equal(4)
 	assert_bool(mesh.is_processing()).is_false()
+
+
+func test_the_one_nearest_the_camera_is_drawn_first() -> void:
+	var camera: Camera3D = auto_free(Camera3D.new())
+	add_child(camera)
+	camera.current = true
+	var far := _drawn(_long_wall())
+	far.position.z = -100.0
+	var near := _drawn(_long_wall())
+	near.position.z = -5.0
+	var order: Array[String] = []
+	far.drawn.connect(func() -> void: order.append("far"))
+	near.drawn.connect(func() -> void: order.append("near"))
+	far.refresh_gradually()
+	near.refresh_gradually()
+	for i in 30:
+		await get_tree().process_frame
+	assert_array(order).is_equal(["near", "far"])
+
+
+func test_one_freed_half_way_holds_nothing_up() -> void:
+	var gone := _drawn(_long_wall())
+	gone.refresh_gradually()
+	var other := _drawn(_long_wall())
+	other.refresh_gradually()
+	gone.queue_free()
+	for i in 20:
+		await get_tree().process_frame
+	assert_int(other.part_count()).is_equal(4)
+
+
+func test_finish_all_leaves_nothing_drawing() -> void:
+	var mesh := _drawn(_long_wall())
+	mesh.refresh_gradually()
+	VoxelChunkedMesh.finish_all()
+	assert_int(mesh.part_count()).is_equal(4)
+	assert_bool(mesh.is_drawing()).is_false()
