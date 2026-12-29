@@ -200,11 +200,13 @@ func test_yards_are_painted_into_the_ground_and_replaced() -> void:
 	assert_int(lanes.size()).is_equal(VoxelWorld.WAY_STRIDE)
 	assert_float(lanes[VoxelWorld.WAY_STRIDE - 1]).is_equal(float(VoxelWorld.WAY_YARD))
 	assert_float(lanes[6]).is_equal(3.0)
-	assert_bool(s.call(&"_on_yard", c.x + 9.0, c.z + 2.5, 0.0)).is_true()
-	assert_bool(s.call(&"_on_yard", c.x, c.z + 4.0, 0.5)).is_false()
+	var yards: Array[Rect2] = s.get(&"_yard_rects")
+	assert_int(yards.size()).is_equal(1)
+	assert_bool(yards[0].has_point(Vector2(c.x + 9.0, c.z + 2.5))).is_true()
+	assert_bool(yards[0].grow(0.5).has_point(Vector2(c.x, c.z + 4.0))).is_false()
 	s.set_yards_for(&"test", [])
 	assert_int(voxels.lanes_in(key).size()).is_equal(0)
-	assert_bool(s.call(&"_on_yard", c.x, c.z, 0.0)).is_false()
+	assert_array(s.get(&"_yard_rects")).is_empty()
 	world.queue_free()
 
 

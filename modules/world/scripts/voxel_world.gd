@@ -49,6 +49,8 @@ const ASPHALT_CHIPS := Color(0.2, 0.2, 0.21)
 signal dug(center: Vector3, radius: float)
 ## A crater next to a pond filled with its water: Vector4(x, z, radius at the surface, level).
 signal flooded(puddle: Vector4)
+## The ground over `area` (x, z) is not what it was: a crater, a pad or a lane.
+signal ground_changed(area: Rect2)
 
 @export_file("*.json") var config_path: String = "res://modules/world/data/world.json"
 
@@ -501,6 +503,7 @@ func _apply_pads(pads: Array) -> void:
 	var touched: Dictionary[Vector2i, bool] = {}
 	for key: Vector2i in _pads_in:
 		touched[key] = true
+	var before := _pads_in.duplicate()
 	_pads_in.clear()
 	for p: Dictionary in pads:
 		var at: Vector3 = p["at"]
@@ -522,6 +525,8 @@ func _apply_pads(pads: Array) -> void:
 			_collision[key].queue_free()
 			_collision[key] = _build_collision(key)
 		_touch(key)
+		if before.get(key, []) != _pads_in.get(key, []):
+			ground_changed.emit(Rect2(Vector2(key) * TILE, Vector2.ONE * TILE))
 
 
 ## `h` levelled towards any of `pads` over (x, z): their height inside, easing out to `h`.
@@ -551,6 +556,15 @@ func _pad_into(h: float, x: float, z: float, pads: Array) -> float:
 			level = lerpf(float(p["from"]), level, clampf(lz / float(p["hz"]) * 0.5 + 0.5, 0.0, 1.0))
 		h = lerpf(h, level, weight)
 	return h
+
+
+## The ground of the tile holding `at` (x, z) as it stands now, to read on a worker thread:
+## {level: Callable(x, z) -> its height, digs: its craters (x, depth, z, radius)}.
+func ground_now(at: Vector2) -> Dictionary:
+	var key := _tile_of(Vector3(at.x, 0.0, at.y))
+	var pads: Array = (_pads_in.get(key, []) as Array).duplicate()
+	var digs: Array = (_digs_in.get(key, []) as Array).duplicate()
+	return {"level": func(x: float, z: float) -> float: return _dig_into(_pad_into(ground_height(x, z), x, z, pads), x, z, digs), "digs": digs}
 
 
 ## `h` lowered by any of `digs` over (x, z). A crater is a dent in the surface it was blasted
@@ -617,6 +631,7 @@ func _dent(x: float, z: float, depth: float, radius: float) -> void:
 				_collision[key].queue_free()
 				_collision[key] = _build_collision(key)
 			_touch(key)
+	ground_changed.emit(Rect2(x - radius, z - radius, radius * 2.0, radius * 2.0))
 	var puddle := heights.water.flood(center, radius, depth)
 	if puddle != Vector4.ZERO:
 		flooded.emit(puddle)
@@ -1100,7 +1115,7 @@ func _replace_tile(key: Vector2i, voxel: float) -> void:
 ## and `lanes` the tile's own (see `_start_tile`). Pure given its own copies: safe on a
 ## worker thread.
 func _tile_inputs(key: Vector2i, spacing: float, pads: Array, digs: Array, lanes: PackedFloat32Array) -> Array:
-	return [_sample(key, spacing, pads, digs), _tile_colours(key, pads, digs), _ways(key, lanes), _dug_mask(key, spacing, digs)]
+	return [_sample(key, spacing, pads, digs), _tile_colours(key), _ways(key, lanes), _dug_mask(key, spacing, digs)]
 
 
 ## Per height sample of tile `key`, 1 where one of `digs` has dug a crater (lanes and strips
@@ -1123,14 +1138,15 @@ func _tile_spacing(voxel: float) -> float:
 	return clampf(voxel * 4.0, 1.0, 8.0)
 
 
-## Ground colours over tile `key`, dug earth where `pads` and `digs` lower it.
-func _tile_colours(key: Vector2i, pads: Array, digs: Array) -> PackedColorArray:
+## Ground colours over tile `key`. Too coarse for craters: the mesher bares those itself, from
+## `_dug_mask`.
+func _tile_colours(key: Vector2i) -> PackedColorArray:
 	var cc := int(TILE / COLOUR_SPACING) + 1
 	var colours := PackedColorArray()
 	colours.resize(cc * cc)
 	for j in cc:
 		for i in cc:
-			colours[j * cc + i] = _colour_at(key.x * TILE + i * COLOUR_SPACING, key.y * TILE + j * COLOUR_SPACING, pads, digs)
+			colours[j * cc + i] = _colour_at(key.x * TILE + i * COLOUR_SPACING, key.y * TILE + j * COLOUR_SPACING, [], [])
 	return colours
 
 

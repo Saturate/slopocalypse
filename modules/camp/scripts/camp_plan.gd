@@ -6,6 +6,8 @@ extends RefCounted
 ## packed dirt. Pure; no autoloads.
 
 const CONFIG := "res://modules/camp/data/camp.json"
+## Metres the bare ground under the hut stays inside its outer walls.
+const WALL := 0.4
 const REQUIRED := {"sink": TYPE_FLOAT, "fence": TYPE_DICTIONARY, "hut": TYPE_DICTIONARY, "yard": TYPE_ARRAY}
 
 
@@ -65,3 +67,13 @@ static func yards(camp: CampLayout, cfg: Dictionary) -> Array[Dictionary]:
 		var to := Vector2(rect.end.x, mid.y) if along_x else Vector2(mid.x, rect.end.y)
 		out.append({"from": from, "to": to, "width": rect.size.y if along_x else rect.size.x, "level": camp.centre.y, "rect": rect})
 	return out
+
+
+## The ground under the hut's floor, as `yards` gives them but with nothing painted: grass
+## would come up through the boards. Just inside its walls, so it still grows against them.
+static func bare(camp: CampLayout) -> Dictionary:
+	var hut := camp.spot("hut")
+	var half := camp.hut_size / 2.0 - Vector2.ONE * WALL
+	var from := hut * Vector3(0.0, 0.0, -half.y)
+	var to := hut * Vector3(0.0, 0.0, half.y)
+	return {"from": Vector2(from.x, from.z), "to": Vector2(to.x, to.z), "width": half.x * 2.0, "level": camp.centre.y, "bare": true}

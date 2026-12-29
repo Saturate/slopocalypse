@@ -8,13 +8,15 @@
         {"generator": "VoxShed", "at": [-9.5, 0.0, -4.0], "yaw": 0.0, "params": {"material": 0, "width": 6.5, "depth": 5.0, "wall_height": 2.6, "pitch": 0.6, "door": 1, "windows": 6}, "choices": {"paint": [3, 3, 1]}},
         {"generator": "VoxShed", "at": [7.0, 0.0, -3.0], "yaw": 0.0, "params": {"paint": 0, "material": 0, "width": 14.0, "depth": 10.0, "wall_height": 5.0, "pitch": 1.1, "door": 1, "door_width": 4.0, "door_height": 4.0, "windows": 0}}
       ],
-      "yard": [[-13.25, -30.0, 14.5, -8.5], [-13.25, -8.5, -5.75, -7.0], [-5.75, -8.5, -0.5, 2.0]]
+      "yard": [[-13.25, -30.0, 14.5, -8.5], [-13.25, -8.5, -5.75, -7.0], [-5.75, -8.5, -0.5, 2.0]],
+      "bare": [[-12.35, -6.1, -6.65, -1.9], [0.4, -7.6, 13.6, 1.6]]
     },
     "cabin": {
       "pieces": [
         {"generator": "VoxShed", "at": [0.0, 0.0, 0.0], "yaw": 0.0, "params": {"paint": 1, "material": 0, "width": 5.0, "depth": 4.0, "wall_height": 2.4, "pitch": 0.7, "door": 1, "windows": 6, "back_windows": 0}}
       ],
-      "yard": [[-5.0, -30.0, 5.0, -2.5]]
+      "yard": [[-5.0, -30.0, 5.0, -2.5]],
+      "bare": [[-2.1, -1.6, 2.1, 1.6]]
     },
     "antenna": {
       "pieces": [
