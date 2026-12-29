@@ -58,11 +58,13 @@ var _inventory: FakeInventory
 var _site: CitySite
 var _hold: CityHold
 var _told: Array[Dictionary] = []
+var _fort: HouseFort
 
 
 func before_test() -> void:
 	_told.clear()
 	EventBus.subscribe(&"city.held", _hear)
+	EventBus.subscribe(&"city.fortified", _fortify)
 	_enemies = auto_free(FakeEnemies.new())
 	add_child(_enemies)
 	_inventory = auto_free(FakeInventory.new())
@@ -84,10 +86,17 @@ func before_test() -> void:
 
 func after_test() -> void:
 	EventBus.unsubscribe(&"city.held", _hear)
+	EventBus.unsubscribe(&"city.fortified", _fortify)
 
 
 func _hear(p: Dictionary) -> void:
 	_told.append(p)
+
+
+func _fortify(p: Dictionary) -> void:
+	if is_instance_valid(_fort):
+		_fort.free()
+	_fort = HouseFort.on(_site.houses[p["house"]], p["pieces"])
 
 
 func _room_at(at: Vector3) -> String:
@@ -108,12 +117,15 @@ func test_rivals_of_the_guards_stand_in_one_house_with_room_round_them() -> void
 	for take in 6:
 		_enemies.calls.clear()
 		assert_bool(_hold.server_take()).is_true()
-		assert_int(_enemies.calls.size()).is_equal(int(_hold.config["window_posts"]) + 2)
 		var house := _site.houses[str(_hold.held["house"])]
+		var saddle_roof := int(house.params.get("roof", 0)) != 2
+		assert_int(_enemies.calls.size()).is_equal(int(_hold.config["window_posts"]) + 2 + int(saddle_roof))
+		await get_tree().physics_frame
+		await get_tree().physics_frame
 		for call in _enemies.calls:
 			assert_str(call["faction"]).is_equal("rivals")
 			assert_str(_room_at(call["at"])).is_empty()
-			assert_bool((house.global_transform * house.bounds()).has_point(call["at"])).is_true()
+			assert_bool((house.global_transform * house.bounds().grow(0.5)).has_point(call["at"])).is_true()
 		assert_str(_room_at(_inventory.crates.back())).is_empty()
 	assert_int(_inventory.removed).is_equal(5)
 
@@ -153,3 +165,70 @@ func test_only_old_houses_are_taken_never_an_office_tower() -> void:
 	assert_int(towers.size()).is_greater(0)
 	for id: String in _hold.call(&"_whole_houses"):
 		assert_str(_site.houses[id].generator).is_equal("VoxApartment")
+
+
+func _kinds() -> Array[int]:
+	var out: Array[int] = []
+	for piece: Dictionary in _hold.fort["pieces"]:
+		out.append(int(piece["params"]["kind"]))
+	return out
+
+
+func test_its_ground_floor_is_boarded_and_no_door_is() -> void:
+	_hold.server_take()
+	var house := _site.houses[str(_hold.held["house"])]
+	var boards := _kinds().count(VoxBarricade.WINDOW_BOARDS)
+	assert_int(boards).is_greater_equal(2)
+	var space := _site.get_world_3d().direct_space_state
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	for piece: Dictionary in _hold.fort["pieces"]:
+		if int(piece["params"]["kind"]) != VoxBarricade.WINDOW_BOARDS:
+			continue
+		var middle: Vector3 = (piece["at"] as Vector3) + Vector3.UP * 0.7
+		var ray := PhysicsRayQueryParameters3D.create(house.global_transform * (middle + Vector3.FORWARD), house.global_transform * (middle + Vector3.BACK * 0.05), PhysicsLayers.SOLID)
+		assert_dict(space.intersect_ray(ray)).is_not_empty()
+	var door: Vector3 = (house.plan()["doors"] as Array)[0]
+	for bay: Vector3 in house.plan()["doors"]:
+		if absf(bay.x - (_hold.held["flags"] as PackedVector3Array)[0].x) < absf(door.x - (_hold.held["flags"] as PackedVector3Array)[0].x):
+			door = bay
+	var level := float(house.plan()["ground"]) + 1.0
+	var out := PhysicsRayQueryParameters3D.create(house.global_transform * Vector3(door.x, level, door.z - 2.5), house.global_transform * Vector3(door.x, level, door.z - 0.1), PhysicsLayers.SOLID)
+	assert_dict(space.intersect_ray(out)).is_empty()
+
+
+func test_a_blast_takes_what_it_reaches_and_who_joins_sees_the_rest() -> void:
+	_hold.server_take()
+	var pieces: Array = _hold.fort["pieces"]
+	var before := _fort.standing()
+	assert_int(before).is_equal(pieces.size())
+	var house := _site.houses[str(_hold.held["house"])]
+	_fort.blast(house.global_transform * (pieces[0]["at"] as Vector3), 1.0)
+	assert_int(_fort.standing()).is_equal(before - 1)
+	var left := _fort.left_of(pieces)
+	assert_dict(left[0]).is_empty()
+	var joined := HouseFort.on(house, left)
+	assert_int(joined.standing()).is_equal(before - 1)
+	joined.free()
+
+
+func test_boards_and_lookout_go_with_the_wall_and_roof_that_carry_them() -> void:
+	_hold.server_take()
+	var house := _site.houses[str(_hold.held["house"])]
+	_fort._process(1.0)
+	assert_int(_fort.standing()).is_equal((_hold.fort["pieces"] as Array).size())
+	for piece: Dictionary in _hold.fort["pieces"]:
+		for at: Vector3 in piece["holds"]:
+			house.model.carve_box(at - Vector3.ONE * 0.6, at + Vector3.ONE * 0.6)
+	_fort._process(1.0)
+	assert_int(_fort.standing()).is_equal(_kinds().count(VoxBarricade.SANDBAGS))
+
+
+func test_nothing_is_stood_on_a_thing_already_there() -> void:
+	var house := _site.houses[_hold.call(&"_whole_houses")[0]]
+	var posts := HousePosts.of(house.params, 4, 1)
+	var bags := func(pieces: Array[Dictionary]) -> Array: return pieces.filter(func(p: Dictionary) -> bool: return int(p["params"]["kind"]) == VoxBarricade.SANDBAGS)
+	var free: Array = bags.call(HouseFort.of(house.params, posts, 1, PackedVector3Array()))
+	assert_int(free.size()).is_equal(2)
+	var taken: Array = bags.call(HouseFort.of(house.params, posts, 1, PackedVector3Array([free[0]["at"]])))
+	assert_int(taken.size()).is_equal(1)

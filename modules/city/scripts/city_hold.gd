@@ -2,7 +2,8 @@ class_name CityHold
 extends Node
 ## Server: a squad hostile to the city's guards has taken one of its houses (#343) and holds it
 ## until every one of them is dead: men at the windows, one behind the door, one on the stairs,
-## and their supplies upstairs. Some time later, with no player near, a squad takes another house.
+## and their supplies upstairs. They board up the windows they can be reached by, put sandbags by
+## the door and a lookout on the roof (`city.fortified`). Some time later, with no player near, a squad takes another house.
 ## Everyone is told which house and whose (`city.held`), so their flags hang on it.
 
 const REQUIRED := {"window_posts": TYPE_FLOAT, "again_seconds": TYPE_FLOAT, "again_distance": TYPE_FLOAT}
@@ -13,6 +14,10 @@ var site: CitySite
 var men: Array[Node] = []
 ## What everyone was last told: {house, faction, tint, flags}, or empty when no house is held.
 var held: Dictionary = {}
+
+## What they put up on it: {house, pieces (HouseFort.of)}. It stays when they are gone, until
+## another house is taken.
+var fort: Dictionary = {}
 
 var _crate: Node
 var _taken := 0
@@ -56,7 +61,10 @@ func server_take() -> bool:
 	var posts := HousePosts.of(house.params, int(config["window_posts"]), seed)
 	var turned := house.global_basis.get_euler().y
 	men.clear()
-	for kind: String in ["windows", "door", "stairs"]:
+	# First, since the lookout stands on what they built.
+	fort = {"house": id, "pieces": HouseFort.of(house.params, posts, seed, _in_the_way(house))}
+	Net.server_broadcast(&"city.fortified", fort)
+	for kind: String in ["windows", "door", "stairs", "lookout"]:
 		for post: Dictionary in posts[kind]:
 			var man: Node = soldiers.call(&"server_spawn_guard", house.global_transform * (post["at"] as Vector3), float(post["yaw"]) + turned, [], faction)
 			if man != null:
@@ -74,6 +82,14 @@ func alive() -> int:
 func _give_up() -> void:
 	held = {}
 	Net.server_broadcast(&"city.held", held)
+
+
+## Where things already stand by `house`, in its own space.
+func _in_the_way(house: CityBuilding) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for thing in site.things:
+		out.append(house.global_transform.affine_inverse() * thing.global_position)
+	return out
 
 
 func _whole_houses() -> Array[String]:

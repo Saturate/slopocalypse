@@ -5,6 +5,7 @@ import { float, type Game, nodePath, parseVec3, playtest, sleep, type Vec3 } fro
 
 const field = (o: unknown, key: string): unknown => (typeof o === "object" && o !== null ? Reflect.get(o, key) : undefined);
 const WATCH_MS = 30_000;
+// Four at windows, one at the door, one on the stairs; a lookout on top when the roof is a saddle.
 const MEN = 6;
 
 const menOf = async (server: Game): Promise<string[]> => {
@@ -17,7 +18,7 @@ export default playtest({ title: "A house in the city held by a rival squad", ne
 	const ana = s.client("Ana");
 	await ana.worldReady();
 	await s.server.node(`${(await s.player("Ana")).path}/Health`).set("invulnerable", true);
-	await t.expect.poll(async () => (await menOf(s.server)).length, { what: "men in the held house", timeout: 60_000 }).toBe(MEN);
+	await t.expect.poll(async () => (await menOf(s.server)).length, { what: "men in the held house", timeout: 60_000 }).toSatisfy((n) => n === MEN || n === MEN + 1, "to be all of them");
 	const held = await s.server.call("city:held_house");
 	const at = parseVec3(field(held, "at"));
 	const yaw = Number(field(held, "yaw"));
@@ -33,7 +34,7 @@ export default playtest({ title: "A house in the city held by a rival squad", ne
 		await ana.worldReady();
 		await s.lookAt("Ana", spot(flag[0] + 1, 4.5, -depth / 2));
 		await t.expect.poll(async () => (await ana.find("HouseFlags", "", 5)).length, { what: "flags on Ana's screen, once her city stands", timeout: 60_000 }).toBe(1);
-		await ana.screenshot("flags", { expect: "An apartment house across a street with two long flags hanging on its front, either side of the stairwell windows over its door." });
+		await ana.screenshot("flags", { expect: "An apartment house across a street that armed people hold: two long flags on its front, its ground-floor windows boarded up, sandbags by its door." });
 	});
 
 	await t.step("they still hold it after half a minute in sight of the guards", async () => {

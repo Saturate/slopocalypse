@@ -567,6 +567,15 @@ static func _walled_up(plan: Dictionary, at: Vector3, size: Vector2) -> bool:
 	return at.y <= walled.end.y and absf(at.x - walled.get_center().x) <= (walled.size.x + size.x) / 2.0
 
 
+## Every window of the house `values` make, for who nails boards on them: {at (the middle of its
+## sill, on the wall's face), size, side (-1 street, 1 courtyard, 0 an end wall), stairs}.
+static func windows_of(values: Dictionary) -> Array[Dictionary]:
+	var kit := VoxApartment.new()
+	var p := kit.with_defaults(values)
+	var plan := kit.layout(p)
+	return kit._openings(p, plan).filter(func(window: Dictionary) -> bool: return not _walled_up(plan, window["at"], window["size"]))
+
+
 func _openings(p: Dictionary, plan: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var count := int(p["windows"])
