@@ -1,8 +1,8 @@
 class_name TraderScreen
 extends CanvasLayer
 ## Client only, local player: the trade screen. Your gear on the left, each item tagged with
-## what the trader pays for it; the goods in the middle as item tiles under category tabs,
-## each tagged with its price; the details of whatever the mouse is on at the right. Click a
+## what the trader pays for it; the goods in the middle as cards under category tabs, each
+## a picture with its name and price; the details of whatever the mouse is on at the right. Click a
 ## good to buy it into the first free place, or drag it onto a place in your gear. Drag one
 ## of your items onto the goods (or right click or Ctrl+click it) to sell it. Every trade is
 ## a request the server decides and the screen redraws from its answer; a trade the screen
@@ -16,11 +16,16 @@ const DIM := UiPalette.DIM
 const CELL := GearPanel.CELL
 ## The tab that lists every good.
 const ALL := "all"
-## Goods area in cells: room for the widest good (six cells) with a smaller one beside it.
-const GOODS_CELLS := 9
+## The goods are cards in columns: a picture over a name over a price. A good more than
+## three cells wide takes two columns.
+const GOODS_COLUMNS := 6
+const CARD := Vector2(102.0, 128.0)
+const CARD_PICTURE := 80.0
+const CARD_PAD := 4.0
+const WIDE_CELLS := 3
 ## Height of the goods at the 1600x900 base: with the header, tabs and message line the
 ## panel still fits at 720p with room around it.
-const STOCK_HEIGHT := 510.0
+const STOCK_HEIGHT := 640.0
 ## Kept clear beside the tiles for the scroll bar, so it never covers a price tag.
 const SCROLLBAR_ROOM := 16.0
 const DETAIL_WIDTH := 300.0
@@ -29,8 +34,8 @@ const PICTURE_SIZE := Vector2(300.0, 110.0)
 ## How far the mouse moves with a good held before it is a drag rather than a click.
 const DRAG_START := 6.0
 const DRAG_ALPHA := 0.9
-## A good the player cannot pay for is drawn faded, its price greyed.
-const UNAFFORDABLE_ALPHA := 0.7
+## A good the player cannot pay for is drawn faded and says how many tokens are missing.
+const UNAFFORDABLE_ALPHA := 0.45
 const SELL_FILL := Color(UiPalette.ACCENT, 0.12)
 const SELL_FILL_HOT := Color(UiPalette.ACCENT, 0.26)
 const SELL_PLATE := Color(UiPalette.INK, 0.88)
@@ -162,8 +167,8 @@ func set_category(category: String) -> void:
 	_scroll.scroll_vertical = 0
 
 
-## Lays the shown goods into the grid as the inventory places things: each in turn at the
-## first spot, row by row, where its w x h cells are free.
+## Lays the shown goods out in rows: each in turn at the first spot its one or two columns
+## are free.
 func _pack() -> void:
 	var taken: Dictionary[Vector2i, bool] = {}
 	var rows := 0
@@ -171,26 +176,27 @@ func _pack() -> void:
 		var tile := _tiles[item]
 		if not tile.visible:
 			continue
-		var size := _size_of(item)
-		var at := _free_spot(taken, size)
-		for y in size.y:
-			for x in size.x:
-				taken[at + Vector2i(x, y)] = true
-		tile.position = Vector2(at * CELL)
-		tile.size = Vector2(size * CELL)
-		rows = maxi(rows, at.y + size.y)
-	_shelf.custom_minimum_size = Vector2(GOODS_CELLS * CELL, rows * CELL)
+		var columns := _columns_of(item)
+		var at := _free_spot(taken, columns)
+		for x in columns:
+			taken[at + Vector2i(x, 0)] = true
+		tile.position = Vector2(at) * CARD
+		tile.size = Vector2(CARD.x * columns, CARD.y)
+		rows = maxi(rows, at.y + 1)
+	_shelf.custom_minimum_size = Vector2(GOODS_COLUMNS, rows) * CARD
 
 
-static func _free_spot(taken: Dictionary[Vector2i, bool], size: Vector2i) -> Vector2i:
+func _columns_of(item: String) -> int:
+	return 2 if _size_of(item).x > WIDE_CELLS else 1
+
+
+static func _free_spot(taken: Dictionary[Vector2i, bool], columns: int) -> Vector2i:
 	var y := 0
 	while true:
-		for x in GOODS_CELLS - mini(size.x, GOODS_CELLS) + 1:
+		for x in GOODS_COLUMNS - columns + 1:
 			var free := true
-			for dy in size.y:
-				for dx in size.x:
-					if taken.has(Vector2i(x + dx, y + dy)):
-						free = false
+			for dx in columns:
+				free = free and not taken.has(Vector2i(x + dx, y))
 			if free:
 				return Vector2i(x, y)
 		y += 1
@@ -430,6 +436,9 @@ func _fill_detail() -> void:
 		return
 	_name.text = str(_detail["name"])
 	_about.text = str(_detail["about"])
+	var size := _size_of(str(_detail["item"]))
+	_stats.add_child(_label("Takes", 17, DIM))
+	_stats.add_child(_label("%d x %d" % [size.x, size.y], 17, TEXT))
 	for row: Dictionary in _detail["stats"]:
 		_stats.add_child(_label(str(row["label"]), 17, DIM))
 		_stats.add_child(_label(str(row["value"]), 17, TEXT))
@@ -549,7 +558,9 @@ func _press_at(mb: InputEventMouseButton) -> void:
 	if not good.is_empty():
 		var tile := _tiles[good]
 		var local := tile.get_global_transform().affine_inverse() * mb.global_position
-		_press = {"item": good, "at": mb.global_position, "grab": (local / CELL).floor() + Vector2(0.5, 0.5)}
+		var picture := _picture_box(good, tile.size)
+		var cell := ((local - picture.position) / (picture.size.x / _size_of(good).x)).floor()
+		_press = {"item": good, "at": mb.global_position, "grab": cell.clamp(Vector2.ZERO, Vector2(_size_of(good) - Vector2i.ONE)) + Vector2(0.5, 0.5)}
 		get_viewport().set_input_as_handled()
 		return
 	var place := _place_at(mb.global_position)
@@ -657,16 +668,42 @@ func _draw_good(tile: Control, item: String) -> void:
 		return
 	var size := _size_of(item)
 	var afford := can_afford(item)
-	if not afford:
-		# A solid backing, so a faded tile still reads as a tile rather than a hole.
-		tile.draw_rect(Rect2(Vector2.ONE * GridPainter.GAP, Vector2(size * CELL) - Vector2.ONE * GridPainter.GAP * 2), UiPalette.STEEL_SUNK)
-	GridPainter.draw_tile(tile, inventory, {"item": item}, Vector2.ZERO, size.x, size.y, CELL, 1.0 if afford else UNAFFORDABLE_ALPHA)
-	var price := str(int(trader.call(&"price_of", item)))
-	GridPainter.draw_tag(tile, Vector2.ZERO, size.x, size.y, CELL, price, ACCENT if afford else UiPalette.BAD)
+	tile.draw_rect(Rect2(Vector2.ZERO, tile.size).grow(-GridPainter.GAP), UiPalette.STEEL_SUNK)
+	var picture := _picture_box(item, tile.size)
+	GridPainter.draw_tile(tile, inventory, {"item": item}, picture.position, size.x, size.y, int(picture.size.x / size.x), 1.0 if afford else UNAFFORDABLE_ALPHA, false)
+	var font := tile.get_theme_default_font()
+	var width := tile.size.x - CARD_PAD * 2.0
+	var line := CARD_PAD + CARD_PICTURE + font.get_ascent(UiPalette.HINT)
+	tile.draw_string(font, Vector2(CARD_PAD, line), _caption(item, font, width), HORIZONTAL_ALIGNMENT_CENTER, width, UiPalette.HINT, TEXT if afford else DIM)
+	line += font.get_height(UiPalette.HINT)
+	tile.draw_string(font, Vector2(CARD_PAD, line), price_text(item), HORIZONTAL_ALIGNMENT_CENTER, width, UiPalette.HINT, ACCENT if afford else DIM)
 	if item == _hover:
 		tile.draw_rect(Rect2(Vector2.ZERO, tile.size).grow(-GridPainter.GAP), ACCENT, false, 2.0)
 	if inventory.call(&"item_icon_pending", item):
 		_icons_missing = true
+
+
+## Where a card of `card` size shows its good's picture: whole pixels a cell, centred.
+func _picture_box(item: String, card: Vector2) -> Rect2:
+	var size := _size_of(item)
+	var cell := mini(int((card.x - CARD_PAD * 2.0) / size.x), int(CARD_PICTURE / size.y))
+	var drawn := Vector2(size * cell)
+	return Rect2(Vector2((card.x - drawn.x) / 2.0, CARD_PAD + (CARD_PICTURE - drawn.y) / 2.0), drawn)
+
+
+## The good's full name where the card has room for it, else its short one. What a name says
+## in brackets (keys, "with its parts") is for the details.
+func _caption(item: String, font: Font, width: float) -> String:
+	var info: Dictionary = _inventory().call(&"item_info", item)
+	var full := str(info.get("name", item)).get_slice(" (", 0)
+	var fits := font.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, UiPalette.HINT).x <= width
+	return full if fits else _name_of(item)
+
+
+## A good's price as its card says it, with how many tokens you are short of it.
+func price_text(item: String) -> String:
+	var price := int(trader.call(&"price_of", item))
+	return str(price) if can_afford(item) else "%d · %d short" % [price, price - tokens()]
 
 
 func _draw_picture() -> void:
@@ -678,7 +715,7 @@ func _draw_picture() -> void:
 	var cell := mini(int(PICTURE_SIZE.x / size.x), int(PICTURE_SIZE.y / size.y))
 	# Left aligned like the text under it.
 	var at := Vector2(0.0, (PICTURE_SIZE.y - size.y * cell) / 2.0)
-	GridPainter.draw_tile(_picture, inventory, {"item": item}, at, size.x, size.y, cell, 1.0)
+	GridPainter.draw_tile(_picture, inventory, {"item": item}, at, size.x, size.y, cell, 1.0, false)
 	if inventory.call(&"item_icon_pending", item):
 		_icons_missing = true
 
@@ -765,7 +802,7 @@ func _build_ui() -> void:
 	var mine := VBoxContainer.new()
 	sides.add_child(mine)
 	mine.add_child(_label("YOU", 22, ACCENT))
-	mine.add_child(_label("Green tags: what the trader pays", 14, UiPalette.GOOD))
+	mine.add_child(_label("Green tags, bottom right: what the trader pays", 14, UiPalette.GOOD))
 	_gear = GearPanel.new()
 	_gear.inventory = _inventory()
 	_gear.gear_source = func() -> InventoryGear: return _inventory().call(&"grid_of", peer)
@@ -814,24 +851,22 @@ func _build_goods(sides: HBoxContainer) -> void:
 	# The goods scroll in a box of fixed size, so a long list never runs off the window.
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.custom_minimum_size = Vector2(GOODS_CELLS * CELL + SCROLLBAR_ROOM, STOCK_HEIGHT)
+	_scroll.custom_minimum_size = Vector2(GOODS_COLUMNS * CARD.x + SCROLLBAR_ROOM, STOCK_HEIGHT)
 	theirs.add_child(_scroll)
 	_shelf = Control.new()
 	_shelf.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_scroll.add_child(_shelf)
 	_order = _goods_in_order()
 	for item in _order:
-		var size := _size_of(item)
 		var tile := Control.new()
-		tile.custom_minimum_size = Vector2(size * CELL)
 		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tile.draw.connect(_draw_good.bind(tile, item))
 		_shelf.add_child(tile)
 		_tiles[item] = tile
 
 
-## The stock grouped by tab, and within a tab the tallest and widest first, so the small
-## goods fill the gaps beside them; otherwise in the trader's order.
+## The stock grouped by tab, and within a tab the tallest and widest first; otherwise in the
+## trader's order.
 func _goods_in_order() -> Array[String]:
 	var rank := {}
 	var i := 0
