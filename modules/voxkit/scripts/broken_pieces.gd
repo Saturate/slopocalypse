@@ -12,6 +12,8 @@ const KIND := {"shape": TYPE_STRING, "size": TYPE_ARRAY, "vary": TYPE_FLOAT, "sp
 const SHAPES: Array[String] = ["block", "chunk", "splinter", "flake", "rod"]
 ## Slower than this when it lands, metres a second, and a piece lies down.
 const RESTS_BELOW := 1.6
+## Slower than this, radians a second, and it does not turn.
+const SPINS_ABOVE := 0.01
 ## The share of its speed a piece has that only drops out of the hole.
 const CRUMBLING := 0.3
 ## Seconds a piece takes to lie flat.
@@ -204,7 +206,7 @@ func _fly(p: Piece, delta: float, space: PhysicsDirectSpaceState3D) -> void:
 	_ray.from = p.at
 	_ray.to = to
 	var hit := space.intersect_ray(_ray)
-	if p.spin.length_squared() > 0.0:
+	if p.spin.length() > SPINS_ABOVE:
 		p.turn = (Quaternion(p.spin.normalized(), p.spin.length() * delta) * p.turn).normalized()
 	if hit.is_empty():
 		p.at = to
