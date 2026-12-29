@@ -46,6 +46,18 @@ func triangles() -> int:
 	return indices.size() / 3
 
 
+## Everything in `other`, moved by `at`.
+func append(other: PanelMesh, at: Transform3D) -> void:
+	var first := points.size()
+	points.append_array(at * other.points)
+	for n in other.normals:
+		normals.append(at.basis * n)
+	colours.append_array(other.colours)
+	edges.append_array(other.edges)
+	for i in other.indices:
+		indices.append(first + i)
+
+
 ## Surface arrays with the points measured from `origin` (a hinge, an axle), for
 ## `ArrayMesh.add_surface_from_arrays` with `format()`.
 func arrays(origin := Vector3.ZERO) -> Array:

@@ -15,6 +15,7 @@ const REQUIRED := {
 	"crossing_width": TYPE_FLOAT, "crossing_setback": TYPE_FLOAT, "zebra_stripe": TYPE_FLOAT, "lamp_spacing": TYPE_FLOAT,
 	"lamp_inset": TYPE_FLOAT, "tree_spacing": TYPE_FLOAT, "tree_inset": TYPE_FLOAT, "tree_street_width": TYPE_FLOAT,
 	"tree_height": TYPE_FLOAT, "tree_crown": TYPE_FLOAT, "tree_trunk": TYPE_FLOAT, "door_clear": TYPE_FLOAT,
+	"things": TYPE_DICTIONARY, "cycle_track": TYPE_FLOAT,
 	"blast": TYPE_DICTIONARY, "collapse": TYPE_DICTIONARY, "spot_nudge": TYPE_FLOAT, "builds_per_frame": TYPE_FLOAT, "street_detail_distance": TYPE_FLOAT,
 }
 ## Clearing circles over the footprint are this far apart.
@@ -51,7 +52,7 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	var data: Variant = Data.load_json(CONFIG)
-	if not (data is Dictionary and Data.require(CONFIG, data, REQUIRED) and Data.require(CONFIG + " blast", data["blast"], BuildingBlast.REQUIRED) and Data.require(CONFIG + " collapse", data["collapse"], CityCollapse.REQUIRED) and Data.require(CONFIG + " hold", data["hold"], CityHold.REQUIRED)):
+	if not (data is Dictionary and Data.require(CONFIG, data, REQUIRED) and Data.require(CONFIG + " blast", data["blast"], BuildingBlast.REQUIRED) and Data.require(CONFIG + " collapse", data["collapse"], CityCollapse.REQUIRED) and Data.require(CONFIG + " hold", data["hold"], CityHold.REQUIRED) and Data.require(CONFIG + " things", data["things"], StreetThings.REQUIRED)):
 		return
 	config = data
 	var lit: Dictionary = config.get("lit_windows", {})

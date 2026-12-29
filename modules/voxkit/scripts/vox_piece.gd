@@ -23,6 +23,11 @@ var shared := false
 ## empty draws one mesh at the parameters' own voxel size at any distance.
 var lods: Array = []
 var lod_fade := 0.0
+## Only the first of those steps casts a shadow: for small things, whose shadow nobody sees from
+## further off.
+var near_shadow_only := false
+## For a piece drawn by the generator's own `looks`: not drawn past this many metres (0: always).
+var looks_seen := 0.0
 
 ## Shared meshes by generator, parameters and voxel size: {generator, params, job (while it
 ## is meshed), mesh (once built)}.
@@ -70,6 +75,10 @@ func _ready() -> void:
 		Ladders.add(self, global_transform * Transform3D(Basis.IDENTITY, climb.get_center()), climb.size / 2.0, global_basis * into)
 	if looks != null:
 		looks.name = "Looks"
+		if looks_seen > 0.0:
+			looks.shown.connect(func() -> void:
+				for part in looks.parts():
+					part.visibility_range_end = looks_seen)
 		add_child(looks)
 	elif _visual and shared:
 		_show_shared(gen)
@@ -123,6 +132,8 @@ func _show_ready() -> void:
 		inst.visibility_range_begin_margin = lod_fade if float(w["begin"]) > 0.0 else 0.0
 		inst.visibility_range_end_margin = lod_fade if float(w["until"]) > 0.0 else 0.0
 		inst.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		if near_shadow_only and float(w["begin"]) > 0.0:
+			inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(inst)
 
 

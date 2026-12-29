@@ -52,3 +52,20 @@ func test_a_stripped_car_stands_on_bricks_where_two_wheels_were() -> void:
 		var names := _parts(VoxParkedCar.HATCHBACK, VoxParkedCar.STRIPPED, seed_value).keys()
 		assert_int(names.filter(func(n: StringName) -> bool: return str(n).begins_with("Wheel")).size()).is_equal(2)
 		assert_int(names.filter(func(n: StringName) -> bool: return str(n).begins_with("Bricks")).size()).is_equal(2)
+
+
+func test_a_light_shell_inside_the_skin_casts_its_shadow() -> void:
+	for body in VoxParkedCar.BODIES.size():
+		var looks: PartedModel = VoxParkedCar.new().looks({"body": float(body)})
+		add_child(looks)
+		looks.show_now()
+		for seen: StringName in [&"Body", &"Wheels"]:
+			assert_int(looks.part(seen).cast_shadow).is_equal(GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+		var shade := looks.part(&"Shade")
+		assert_int(shade.cast_shadow).is_equal(GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+		assert_int((shade.mesh as ArrayMesh).surface_get_array_index_len(0) / 3).is_less(400)
+		var inside := shade.mesh.get_aabb()
+		var skin := looks.part(&"Body").mesh.get_aabb()
+		assert_bool(skin.encloses(AABB(Vector3(inside.position.x, skin.position.y, inside.position.z), Vector3(inside.size.x, inside.end.y - skin.position.y, inside.size.z)))).is_true()
+		assert_float(inside.get_volume()).is_greater(skin.get_volume() * 0.7)
+		looks.free()

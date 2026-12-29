@@ -21,7 +21,7 @@ func test_the_washing_line_has_no_gaps() -> void:
 		var half := VoxTownLife.SIZES[VoxTownLife.WASHING].x / 2.0
 		var x := -half + voxel
 		while x < half - voxel:
-			var column: Dictionary = model.copy_box(Vector3(x - voxel, 0.9, -0.1), Vector3(x + voxel, 1.3, 0.1))
+			var column: Dictionary = model.copy_box(Vector3(x - voxel, 1.9, -0.1), Vector3(x + voxel, 2.2, 0.1))
 			assert_int((column["model"] as VoxelModel).voxel_count()).override_failure_message("a gap at %.2f, voxel %s" % [x, voxel]).is_greater(0)
 			x += voxel * 2.0
 

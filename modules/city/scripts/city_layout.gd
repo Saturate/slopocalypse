@@ -23,6 +23,8 @@ const DEPTH_MIN := 8.0
 ## Metres between a tower and the row of houses behind it, at least.
 const TOWER_ALLEY := 4.0
 const TOWER_FACES := 3
+## Houses are at their lowest this share of the city's side from its middle.
+const LOWEST_AT := 0.58
 ## The smallest tower (VoxOffice), along the square and away from it, and the steps its size goes in.
 const TOWER_LEAST := Vector2(18.0, 16.0)
 const TOWER_STEP := 0.4
@@ -39,7 +41,9 @@ const SIDES: Array[Vector2] = [Vector2(0, -1), Vector2(0, 1), Vector2(-1, 0), Ve
 ## Array[Rect2], buildings: Array of {footprint: Rect2, facing: Vector2, yaw, doors:
 ## Array[Vector2] (a step out of each front door), door_out (the first of them), params, and for
 ## anything but an apartment block `generator`},
-## lamps: Array of {at: Vector2, out: Vector2 (toward the street)}, trees: Array[Vector2]}.
+## lamps: Array of {at: Vector2, out: Vector2 (toward the street)}, trees: Array[Vector2],
+## keep: Array[Rect2] (doors, gateways and crossings with room round them, for anything put
+## in the streets later to stay out of), cycle: CycleTracks.plan()}.
 ## `handmade`: the hand-made blocks to choose from (#339), each {name, size: Vector2, tags,
 ## markers}; a placed one replaces the block's generated buildings and is listed under
 ## `handmade` as {name, rect, centre, yaw, markers (in city metres)}.
@@ -162,7 +166,8 @@ static func make(cfg: Dictionary, seed: int, handmade: Array = []) -> Dictionary
 				trees.append_array(_edge_spots(block, out, tree_spacing, float(cfg.get("tree_inset", 1.1)), corner, -half, keep, nudge, on_edge, 2.5))
 	return {
 		"streets": streets, "blocks": blocks, "squares": squares, "passages": passages, "yards": yards, "handmade": placed,
-		"buildings": buildings, "crossings": crossings, "lamps": lamps, "trees": trees, "lines": lines, "widths": widths,
+		"buildings": buildings, "crossings": crossings, "lamps": lamps, "trees": trees, "lines": lines, "widths": widths, "keep": keep,
+		"cycle": CycleTracks.plan(lines, widths, n, cfg),
 	}
 
 
@@ -255,7 +260,7 @@ static func _building(foot: Rect2, facing: Vector2, size: float, cfg: Dictionary
 	# with the neighbours, no gaps along the street.
 	var stairwells := maxi(1, floori(length / SHORTEST))
 	var flat := maxf((length / stairwells - STAIR_BAY) / 2.0, FLAT_MIN)
-	var out := clampf(foot.get_center().length() / (size * 0.55), 0.0, 1.0)
+	var out := clampf(foot.get_center().length() / (size * LOWEST_AT), 0.0, 1.0)
 	var floors := clampi(roundi(lerpf(float(cfg["floors_middle"]), float(cfg["floors_edge"]), out)) + rng.randi_range(-1, 0), 3, 6)
 	var centre := foot.get_center()
 	var roofs: Array = style["roof"]

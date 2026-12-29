@@ -59,7 +59,7 @@ func _ready() -> void:
 	for i in 4:
 		var bicycle := {"kind": float(i / 2), "stance": float(i % 2), "paint": float([0, 1, 2, 3][i]), "seed": float(i)}
 		_stand("VoxBicycle", bicycle, Vector3((i - 1.5) * 2.1, 0.0, 100.0), 0.5)
-	_stand("VoxTownLife", {"kind": 0.0, "seed": 4.0}, Vector3(0.0, 0.75, 118.6), 0.0)
+	_stand("VoxTownLife", {"kind": 0.0, "seed": 4.0}, Vector3(0.0, 0.0, 118.6), 0.0)
 	_stand("VoxTownLife", {"kind": 1.0, "voxel": 0.01}, Vector3(0.0, 0.42, 119.4), 0.0)
 	for i in 4:
 		var small := {"kind": float([2, 2, 3, 4][i]), "pose": float(i % 2), "voxel": 0.0125, "seed": 2.0}

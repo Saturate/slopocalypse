@@ -12,6 +12,10 @@ extends Node3D
 ## Origin at the city's middle, on its level ground; -z toward the road it joins.
 
 const KERB := 0.15
+## A cycle track stands halfway between the road and the pavement.
+const TRACK := KERB / 2.0
+## Its own kerb stones are darker than the pavement's, so they aren't taken for a painted line.
+const TRACK_KERB_DARK := 0.3
 const PAVING := Color(0.62, 0.61, 0.58)
 const SQUARE_PAVING := Color(0.64, 0.59, 0.51)
 const KERB_STONE := Color(0.74, 0.73, 0.7)
@@ -33,6 +37,9 @@ const STREET_PIECE := 10.0
 const STREET_FAR_ACROSS := 1
 const STREET_FAR_ALONG := 5
 const TREE_VARIANTS := 3
+## The things in the streets: how fine, and how far off they are drawn twice as coarse.
+const THING_VOXEL := 0.03
+const THING_NEAR := 35.0
 ## How long `lay_ground` sleeps between looks at the mesher threads.
 const MESH_WAIT_USEC := 200
 ## Where VoxLeafTree's trunk forks, as a share of its height: the trunk's collision stops there.
@@ -48,8 +55,12 @@ var plan: Dictionary = {}
 var buildings: Array[CityBuilding] = []
 ## The hand-made blocks standing in the city (#339).
 var blocks_placed: Array[CityBlockNode] = []
+## Cars, bins, bicycles and the rest of what stands in the streets.
+var things: Array[VoxPiece] = []
 
 var _queue: Array[Dictionary] = []
+## What stands in the streets (StreetThings), still to put up.
+var _things: Array[Dictionary] = []
 ## Every apartment block that stands and can be cut, by an id alike on every instance: "b<n>"
 ## for the nth generated one, "h<block>.<piece>" for one in a hand-made block.
 var houses: Dictionary[String, CityBuilding] = {}
@@ -86,14 +97,22 @@ func _ready() -> void:
 	PhysicsServer3D.body_set_state(_body, PhysicsServer3D.BODY_STATE_TRANSFORM, global_transform)
 	for block: Rect2 in plan["blocks"]:
 		_box(Vector3(block.get_center().x, KERB / 2.0, block.get_center().y), Vector3(block.size.x, KERB, block.size.y))
+	for track: Dictionary in plan["cycle"]["tracks"]:
+		var strip: Rect2 = track["rect"]
+		_box(Vector3(strip.get_center().x, TRACK / 2.0, strip.get_center().y), Vector3(strip.size.x, TRACK, strip.size.y))
 	var trunk := float(config.get("tree_trunk", 0.3))
 	var fork := float(config.get("tree_height", 6.5)) * TREE_FORK
 	for at: Vector2 in plan["trees"]:
 		_box(Vector3(at.x, KERB + fork / 2.0, at.y), Vector3(trunk, fork, trunk))
+	if config.has("things"):
+		plan["things"] = StreetThings.make(plan, config, KERB)
+		_things.assign(plan["things"])
 	if _visual:
 		for block: Rect2 in plan["blocks"]:
 			_ground_steps.append(_paving.bind(block))
 		_queue_streets()
+		for track: Dictionary in plan["cycle"]["tracks"]:
+			_ground_steps.append(_cycle_track.bind(track))
 		for i in TREE_VARIANTS:
 			_ground_steps.append(_trees.bind(i))
 	_queue.assign(plan["buildings"])
@@ -115,14 +134,14 @@ func _ready() -> void:
 
 ## Buildings still to put up.
 func pending() -> int:
-	var n := _queue.size() + _ground_steps.size() + _meshing.size()
+	var n := _queue.size() + _things.size() + _ground_steps.size() + _meshing.size()
 	for b in blocks_placed:
 		n += b.pending()
 	return n
 
 
 func _process(_delta: float) -> void:
-	if _queue.is_empty() and _ground_steps.is_empty() and _meshing.is_empty():
+	if _queue.is_empty() and _things.is_empty() and _ground_steps.is_empty() and _meshing.is_empty():
 		return
 	var t := Prof.start()
 	var laying := not _ground_steps.is_empty()
@@ -139,6 +158,12 @@ func _process(_delta: float) -> void:
 			break
 		_put_up(_queue.pop_front())
 	Prof.stop(&"city/site", t)
+	if not _queue.is_empty():
+		return
+	t = Prof.start()
+	while not _things.is_empty() and FrameBudget.open(&"city"):
+		_stand(_things.pop_front())
+	Prof.stop(&"city/things", t)
 
 
 ## All of the ground now, for who shows the city straight away (the menu's backdrop).
@@ -178,6 +203,8 @@ func build_all() -> void:
 	lay_ground()
 	while not _queue.is_empty():
 		_put_up(_queue.pop_front())
+	while not _things.is_empty():
+		_stand(_things.pop_front())
 	for b in blocks_placed:
 		b.build_all()
 	VoxelChunkedMesh.finish_all()
@@ -206,6 +233,26 @@ func _put_up(b: Dictionary) -> void:
 	add_child(building)
 	buildings.append(building)
 	_stands("b%d" % (buildings.size() - 1), building)
+
+
+## Puts up one of the things in the streets. Many alike share a mesh; a bus shelter is drawn
+## alone, so its panes are glass.
+func _stand(thing: Dictionary) -> void:
+	var piece := VoxPiece.new()
+	piece.generator = thing["generator"]
+	piece.params = thing["params"]
+	var seen := float((config["things"] as Dictionary)["seen"])
+	match piece.generator:
+		"VoxBicycle":
+			piece.looks_seen = seen / 2.0
+		"VoxTownLife", "VoxStreetProp":
+			var fine := float(piece.params.get("voxel", THING_VOXEL))
+			piece.shared = piece.generator == "VoxTownLife" or int(piece.params["kind"]) != VoxStreetProp.BUS_SHELTER
+			piece.lods = [[THING_NEAR, fine], [seen, fine * 2.0]]
+			piece.near_shadow_only = true
+	piece.transform = Transform3D(Basis(Vector3.UP, float(thing["yaw"])), thing["at"])
+	add_child(piece)
+	things.append(piece)
 
 
 func _stands(id: String, house: CityBuilding) -> void:
@@ -426,6 +473,7 @@ func _road(rect: Rect2, along_x: bool, marked: bool, piece: int) -> void:
 	for crossing: Rect2 in plan["crossings"]:
 		if rect.grow(0.01).encloses(crossing):
 			_zebra(model, where, crossing, asphalt)
+	CycleTracks.paint_road(model, where, rect, plan)
 	var street := Node3D.new()
 	street.name = "Street%d" % piece
 	street.transform = where
@@ -435,6 +483,19 @@ func _road(rect: Rect2, along_x: bool, marked: bool, piece: int) -> void:
 	for i in count:
 		var from := i * deep - length / 2.0
 		_street_piece(street, model.copy_box(Vector3(-width, -1.0, from), Vector3(width, 1.0, from + deep)))
+
+
+func _cycle_track(track: Dictionary) -> void:
+	var boarding: Array[Rect2] = []
+	for thing: Dictionary in plan.get("things", []):
+		if thing.has("boarding") and (thing["boarding"] as Rect2).intersects(track["rect"]):
+			boarding.append(thing["boarding"])
+	var centre := (track["rect"] as Rect2).get_center()
+	var mesh := MeshInstance3D.new()
+	mesh.name = "CycleTrack"
+	mesh.position = Vector3(centre.x, 0.0, centre.y)
+	add_child(mesh, true)
+	_mesh_later(CycleTracks.build(track, TRACK, _asphalt().darkened(0.22), KERB_STONE.darkened(TRACK_KERB_DARK), boarding), func(made: ArrayMesh) -> void: mesh.mesh = WetGround.lay(made))
 
 
 ## One length of a street (`VoxelModel.copy_box` of it): every cell of it close by, and past
@@ -505,6 +566,7 @@ func _plant(mesh: ArrayMesh, variant: int) -> void:
 
 
 func _exit_tree() -> void:
+	VoxPiece.clear_shared()
 	for entry in _meshing:
 		VoxelModel.mesh_drop(int(entry["job"]))
 	_meshing.clear()

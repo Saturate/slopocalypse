@@ -11,6 +11,10 @@ extends RefCounted
 const BEHIND_WINDOW := 1.0
 const CORNER_INSET := 1.4
 const ROUTE_INSET := 1.5
+## Where a bus shelter stands on the pavement they pass behind it this far in, and have
+## stepped aside this far before it.
+const BEHIND_SHELTER := 2.05
+const STEP_ASIDE := 0.7
 ## In a tower, this far behind the front of its roof (its fans stand further in), and on storeys up to this one: from higher
 ## up nobody in the street is in range.
 const ROOF_INSET := 1.2
@@ -68,16 +72,40 @@ static func spots(plan: Dictionary, counts: Dictionary, seed: int) -> Dictionary
 				corners.append({"at": Vector3(at.x, CitySite.KERB, at.y), "yaw": atan2(-out.x, -out.y)})
 		if not squares.has(block):
 			var r := block.grow(-ROUTE_INSET)
-			routes.append([
-				Vector3(r.position.x, CitySite.KERB, r.position.y), Vector3(r.end.x, CitySite.KERB, r.position.y),
-				Vector3(r.end.x, CitySite.KERB, r.end.y), Vector3(r.position.x, CitySite.KERB, r.end.y),
-			])
+			routes.append(round_block(block, r, plan.get("things", [])))
 	return {
 		"windows": pick(windows, int(counts.get("window_posts", 0)), rng),
 		"roofs": pick(roofs, int(counts.get("roof_posts", 0)), rng),
 		"corners": pick(corners, int(counts.get("corner_posts", 0)), rng),
 		"routes": pick(routes, int(counts.get("patrols", 0)), rng),
 	}
+
+
+## Round the block's pavement along `r`, stepping behind any bus shelter in the way.
+static func round_block(block: Rect2, r: Rect2, things: Array) -> Array:
+	var corners: Array[Vector2] = [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
+	var shelters := things.filter(func(thing: Dictionary) -> bool:
+		return thing["generator"] == "VoxStreetProp" and int(thing["params"]["kind"]) == VoxStreetProp.BUS_SHELTER and block.encloses(thing["foot"]))
+	var out: Array = []
+	for i in corners.size():
+		var from := corners[i]
+		var to := corners[(i + 1) % corners.size()]
+		var along := (to - from).normalized()
+		# The block's middle lies to the right of the way round.
+		shelters.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return (a["foot"] as Rect2).get_center().dot(along) < (b["foot"] as Rect2).get_center().dot(along))
+		var inward := Vector2(-along.y, along.x) * (BEHIND_SHELTER - ROUTE_INSET)
+		out.append(Vector3(from.x, CitySite.KERB, from.y))
+		for thing: Dictionary in shelters:
+			var foot: Rect2 = thing["foot"]
+			if not foot.grow(0.4).intersects(Rect2(from, Vector2.ZERO).expand(to)):
+				continue
+			var middle := (foot.get_center() - from).dot(along)
+			var half := absf(foot.size.dot(along)) / 2.0 + STEP_ASIDE
+			for step: Array in [[middle - half - STEP_ASIDE, Vector2.ZERO], [middle - half, inward], [middle + half, inward], [middle + half + STEP_ASIDE, Vector2.ZERO]]:
+				var at: Vector2 = from + along * float(step[0]) + (step[1] as Vector2)
+				out.append(Vector3(at.x, CitySite.KERB, at.y))
+	return out
 
 
 ## Posts in an office tower: behind one pane in each bay or so of its lower storeys, and at the
