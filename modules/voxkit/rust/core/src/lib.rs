@@ -1009,10 +1009,11 @@ impl Grid {
         ids.dedup();
         ids.into_iter()
             .map(|section| {
+                // Its chunks' kept meshes are of before the edit.
                 for chunk in self.section_chunks(section) {
                     self.dirty[chunk] = false;
+                    self.meshed[chunk] = Default::default();
                 }
-                // Its chunks' kept meshes are of before the edit.
                 self.kept[section] = false;
                 (section, self.copy_section(section))
             })
@@ -2532,7 +2533,7 @@ mod tests {
         assert!(g.take_edited().is_empty(), "nothing is drawn yet");
         g.remesh_dirty_sections();
         assert!(g.take_edited().is_empty(), "nothing has changed");
-        g.fill_box([-0.6, 1.5, -5.0], [0.9, 6.6, -3.9], Op::Carve);
+        g.fill_box([-0.6, 1.5, -5.0], [0.7, 6.6, -3.9], Op::Carve);
         let edited = g.take_edited();
         assert!(!edited.is_empty() && g.is_drawn());
         let bounds = |m: &Mesh| {
@@ -2541,9 +2542,34 @@ mod tests {
                 (v.clone().min(), v.max())
             })
         };
+        // Its faces by how their corners are shaded, in place of their colour.
+        let shaded = |m: &Mesh| {
+            let mut m = m.clone();
+            for (colours, s) in m.colours.chunks_mut(4).zip(m.shade.chunks(4)) {
+                colours.fill(u32::from_le_bytes([s[0], s[1], s[2], s[3]]));
+            }
+            area_by_colour(&[m], g.voxel)
+        };
+        let mut panes = 0;
         for (section, copy) in edited {
-            let (mesh, _) = copy.mesh();
+            let (mesh, clear) = copy.mesh();
             let whole = g.mesh_chunks_of_section(section);
+            let mut whole_clear = Mesh::default();
+            for chunk in g.section_chunks(section) {
+                whole_clear.append(&g.mesh_chunk_clear(chunk));
+            }
+            panes += clear.positions.len();
+            assert_eq!(
+                area_by_colour(std::slice::from_ref(&clear), g.voxel),
+                area_by_colour(std::slice::from_ref(&whole_clear), g.voxel),
+                "glass of section {section}"
+            );
+            assert!(shaded(&mesh).len() > 6, "some corners are crowded");
+            assert_eq!(
+                shaded(&mesh),
+                shaded(&whole),
+                "corners of section {section}"
+            );
             assert_eq!(
                 area_by_colour(std::slice::from_ref(&mesh), g.voxel),
                 area_by_colour(std::slice::from_ref(&whole), g.voxel),
@@ -2551,6 +2577,7 @@ mod tests {
             );
             assert_eq!(bounds(&mesh), bounds(&whole), "section {section}");
         }
+        assert!(panes > 0, "the hole left some glass");
     }
 
     #[test]

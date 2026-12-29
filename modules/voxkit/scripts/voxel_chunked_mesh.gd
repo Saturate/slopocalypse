@@ -99,7 +99,7 @@ func redraw() -> void:
 ## sections, where joining one again takes longer than a frame has. What stood there is drawn
 ## until then.
 func redraw_soon() -> void:
-	if is_drawing():
+	if model == null or is_drawing():
 		return
 	if not FrameBudget.limited:
 		refresh()
@@ -203,7 +203,7 @@ static func _nearest(to: Vector3) -> VoxelChunkedMesh:
 
 
 func _finish() -> void:
-	set_process(false)
+	set_process(not _edited.is_empty())
 	_want_far()
 	if is_drawing():
 		_drawing.erase(self)

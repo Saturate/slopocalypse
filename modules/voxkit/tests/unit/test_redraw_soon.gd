@@ -35,6 +35,7 @@ func _wait(mesh: VoxelChunkedMesh) -> void:
 		if (mesh.get(&"_edited") as Dictionary).is_empty():
 			return
 		await get_tree().process_frame
+	fail("the changed sections were never put up")
 
 
 func _area(mesh: VoxelChunkedMesh) -> float:
@@ -67,7 +68,8 @@ func test_a_hole_shows_as_it_would_at_once() -> void:
 func test_a_second_hole_before_the_first_is_drawn_leaves_both() -> void:
 	var soon := _wall()
 	var at_once := _wall()
-	for x: float in [-1.4, 0.6]:
+	# In one section, so the second has to take the place of the first one's job.
+	for x: float in [-1.4, -3.4]:
 		_hole(x, 40, soon)
 		soon.redraw_soon()
 		_hole(x, 40, at_once)
@@ -95,3 +97,31 @@ func test_a_redraw_at_once_is_not_undone_by_an_older_job() -> void:
 		mesh.refresh()
 	await _wait(soon)
 	assert_float(_area(soon)).is_equal_approx(_area(at_once), 0.01)
+
+
+func test_a_hole_still_being_drawn_comes_up_when_something_else_is_redrawn() -> void:
+	var soon := _wall()
+	var at_once := _wall()
+	_hole(-1.4, 40, soon)
+	soon.redraw_soon()
+	soon.refresh()
+	_hole(-1.4, 40, at_once)
+	at_once.refresh()
+	await _wait(soon)
+	assert_float(_area(soon)).is_equal_approx(_area(at_once), 0.01)
+
+
+func test_holes_drawn_either_way_in_turn_all_stay() -> void:
+	var mixed := _wall()
+	var at_once := _wall()
+	for x: float in [-1.4, -3.4, -5.4]:
+		_hole(x, 40, at_once)
+	at_once.refresh()
+	_hole(-1.4, 40, mixed)
+	mixed.refresh()
+	_hole(-3.4, 40, mixed)
+	mixed.redraw_soon()
+	await _wait(mixed)
+	_hole(-5.4, 40, mixed)
+	mixed.refresh()
+	assert_float(_area(mixed)).is_equal_approx(_area(at_once), 0.01)
