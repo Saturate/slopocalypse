@@ -504,15 +504,41 @@ func type_changed() -> void:
 	_broadcast()
 
 
+## Whether the buildings put up from `ours` are the ones in `theirs` too, so they can stay.
+## Voxel edits don't count: they reach everyone as they are made, and only the server writes
+## them into its entries, so after one bullet hole every kill tore down and rebuilt the lot.
+## A shorter log is another matter: the same place, put up afresh.
+static func still_stand(ours: Array, theirs: Array) -> bool:
+	if ours.size() != theirs.size():
+		return false
+	for i in ours.size():
+		var a := (ours[i] as Dictionary).duplicate()
+		var b := (theirs[i] as Dictionary).duplicate()
+		for key: String in ["edits", "edits_base"]:
+			var had: PackedByteArray = a.get(key, PackedByteArray())
+			var has: PackedByteArray = b.get(key, PackedByteArray())
+			# A log cut short starts again from a new snapshot.
+			if has.size() < had.size() and a.get("edits_base") == b.get("edits_base"):
+				return false
+		for key: String in ["edits", "edits_base"]:
+			a.erase(key)
+			b.erase(key)
+		if a != b:
+			return false
+	return true
+
+
 ## Everywhere: takes the server's word for the mission state.
 func _on_changed(p: Dictionary) -> void:
 	offers = p.get("offers", offers)
 	current = p.get("current", {})
 	state = str(p.get("state", state))
 	zone = p.get("zone", zone)
-	if p.has("buildings") and p["buildings"] != buildings:
+	if p.has("buildings"):
+		var standing := _building_nodes.size() == (p["buildings"] as Array).size() and still_stand(buildings, p["buildings"])
 		buildings = p["buildings"]
-		_build_buildings()
+		if not standing:
+			_build_buildings()
 	if _key(current) != _key(_placed_for):
 		_place_dropoff_car()
 	_sync_type()
