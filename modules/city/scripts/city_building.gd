@@ -174,10 +174,11 @@ func fall(parts: Array, long_ago := false) -> bool:
 	var t := Prof.start()
 	var good := true
 	var arounds: Array[AABB] = []
+	var falling: Array[VoxelChunkedMesh] = []
 	for part: Dictionary in parts:
 		var box := (part["box"] as AABB).grow(model.voxel_size())
 		if pieces != null and not long_ago:
-			_show_falling(part)
+			falling.append_array(_show_falling(part))
 		if not model.apply_edits(part["edits"]):
 			good = false
 			continue
@@ -188,7 +189,7 @@ func fall(parts: Array, long_ago := false) -> bool:
 	if not arounds.is_empty():
 		_recut_collision(arounds)
 		if _mesh != null:
-			_mesh.redraw_soon()
+			_mesh.redraw_after(falling)
 			_put_out_broken_windows()
 	Prof.stop(&"city/building_fell", t)
 	return good
@@ -259,17 +260,23 @@ func _keep_slabs(part: Dictionary, copy: Dictionary) -> void:
 
 
 ## Client: `part`, still standing, starts to come down: in chunks, or as a few loose bits.
-func _show_falling(part: Dictionary) -> void:
+## Returns what draws the chunks.
+func _show_falling(part: Dictionary) -> Array[VoxelChunkedMesh]:
+	var out: Array[VoxelChunkedMesh] = []
 	if bool(part["crumb"]):
 		_drop_bits(part["box"], CRUMB_BITS)
-		return
+		return out
 	var copy := model.copy_of_cut(part["edits"])
 	if not copy.is_empty():
 		_keep_slabs(part, copy)
 		for chunk in FallingPart.chunks_of(part, copy, pieces, collapse):
 			if _details != null:
 				chunk.take(_details)
+			chunk.house_mesh = _mesh
 			add_child(chunk)
+			if chunk.mesh != null:
+				out.append(chunk.mesh)
+	return out
 
 
 ## Client: bits come loose over `box` as the house groans.

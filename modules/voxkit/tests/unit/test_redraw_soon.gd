@@ -125,3 +125,57 @@ func test_holes_drawn_either_way_in_turn_all_stay() -> void:
 	_hole(-5.4, 40, mixed)
 	mixed.refresh()
 	assert_float(_area(mixed)).is_equal_approx(_area(at_once), 0.01)
+
+
+func _undrawn() -> VoxelChunkedMesh:
+	var mesh: VoxelChunkedMesh = auto_free(VoxelChunkedMesh.new())
+	mesh.layered = true
+	mesh.editable = true
+	mesh.model = _wall().model.copy_box(Vector3(-7, 0, -0.5), Vector3(7, 3, 0.5))["model"]
+	add_child(mesh)
+	return mesh
+
+
+func test_a_model_never_drawn_comes_up_whole() -> void:
+	var soon := _undrawn()
+	var at_once := _undrawn()
+	soon.draw_soon()
+	at_once.refresh()
+	assert_bool(soon.is_up()).is_false()
+	assert_bool(soon.is_drawing()).is_false()
+	await _wait(soon)
+	assert_bool(soon.is_up()).is_true()
+	assert_float(_area(soon)).is_equal_approx(_area(at_once), 0.01)
+
+
+func test_what_stood_there_stays_until_what_replaces_it_is_up() -> void:
+	var wall := _wall()
+	var whole := _area(wall)
+	var piece := _undrawn()
+	piece.draw_soon()
+	piece.set_process(false)
+	_hole(-1.4, 60, wall)
+	wall.redraw_after([piece] as Array[VoxelChunkedMesh])
+	for i in 30:
+		await get_tree().process_frame
+	assert_float(_area(wall)).is_equal_approx(whole, 0.001)
+	piece.set_process(true)
+	await _wait(wall)
+	assert_bool(piece.is_up()).is_true()
+	assert_float(_area(wall)).is_not_equal(whole)
+
+
+func test_the_stand_in_goes_with_what_was_lost() -> void:
+	var wall := _wall()
+	var arrays := wall.model.mesh_arrays()
+	wall.show_far(arrays, [], arrays)
+	_hole(-1.4, 60, wall)
+	wall.redraw_soon()
+	await _wait(wall)
+	assert_int((wall.get(&"_far") as Array).size()).is_greater(0)
+	var gone := _undrawn()
+	_hole(-3.4, 60, wall)
+	wall.redraw_after([gone] as Array[VoxelChunkedMesh])
+	gone.free()
+	await _wait(wall)
+	assert_int((wall.get(&"_far") as Array).size()).is_equal(0)

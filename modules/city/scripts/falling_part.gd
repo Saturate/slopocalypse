@@ -14,6 +14,8 @@ const JAG := 5.0
 ## The highest chunk lets go this many seconds after the lowest, and each up to LAG late.
 const CLIMBS := 0.25
 const LAG := 0.18
+## It hangs until it and the house without it are on screen, at most this many seconds.
+const HANGS := 1.0
 ## One chunk in so many is heard landing.
 const HEARD := 4
 ## Places looked at for each piece thrown.
@@ -30,6 +32,9 @@ var heard := true
 var waits := 0.0
 var model: VoxelModel
 var pieces: BrokenPieces
+var mesh: VoxelChunkedMesh
+## What draws the house it came off.
+var house_mesh: VoxelChunkedMesh
 ## city.json `collapse`.
 var config: Dictionary = {}
 
@@ -37,7 +42,7 @@ var _fallen := 0.0
 var _speed := 0.0
 var _landed := false
 var _broken_to := 0.0
-var _mesh: VoxelChunkedMesh
+var _hung := 0.0
 var _rest := Vector3.ZERO
 ## Radians a second round the house's axes.
 var _tips := Vector3.ZERO
@@ -80,16 +85,24 @@ static func chunks_of(part: Dictionary, copy: Dictionary, with: BrokenPieces, cf
 
 func _ready() -> void:
 	model.set_clear_materials(PackedInt32Array([VoxMaterials.index_of("window_glass")]))
-	_mesh = VoxelChunkedMesh.new()
-	_mesh.layered = true
+	mesh = VoxelChunkedMesh.new()
+	mesh.layered = true
 	# Gone before it is ever far off.
-	_mesh.editable = true
-	_mesh.model = model
-	add_child(_mesh)
-	_mesh.redraw_soon()
+	mesh.editable = true
+	mesh.model = model
+	add_child(mesh)
+	mesh.draw_soon()
+
+
+func _is_up() -> bool:
+	return mesh == null or (mesh.is_up() and (house_mesh == null or house_mesh.is_up()))
 
 
 func _process(delta: float) -> void:
+	if _hung < HANGS and not _is_up():
+		_hung += delta
+		return
+	_hung = HANGS
 	waits -= delta
 	if waits > 0.0:
 		return
