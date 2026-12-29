@@ -12,9 +12,10 @@ const NEWSPAPER := 3
 const BAG := 4
 const POSES: Array[String] = ["Still", "Wings out"]
 ## Width, height and depth of each kind, metres.
-const SIZES: Array[Vector3] = [Vector3(4.0, 1.25, 0.12), Vector3(0.9, 0.2, 0.05), Vector3(0.72, 0.3, 0.42), Vector3(0.42, 0.06, 0.6), Vector3(0.34, 0.3, 0.28)]
+const SIZES: Array[Vector3] = [Vector3(4.0, 2.15, 0.12), Vector3(0.9, 0.2, 0.05), Vector3(0.72, 0.3, 0.42), Vector3(0.42, 0.06, 0.6), Vector3(0.34, 0.3, 0.28)]
 const CLOTH: Array[Color] = [Color(0.86, 0.85, 0.8), Color(0.26, 0.37, 0.52), Color(0.62, 0.22, 0.18), Color(0.78, 0.62, 0.3), Color(0.36, 0.42, 0.33), Color(0.62, 0.66, 0.7)]
 const ROPE := Color(0.72, 0.68, 0.58)
+const POST := Color(0.4, 0.45, 0.42)
 const PEG := Color(0.62, 0.47, 0.28)
 const ENAMEL := Color(0.07, 0.15, 0.36)
 const LETTER := Color(0.92, 0.92, 0.88)
@@ -86,12 +87,16 @@ func build(values: Dictionary) -> VoxelModel:
 	return m
 
 
-## Shirts, trousers, towels and socks pegged to a line that sags under them.
+## Shirts, trousers, towels and socks pegged to a line that sags between two posts.
 func _washing(m: VoxelModel, v: float, rng: RandomNumberGenerator) -> void:
 	var half := SIZES[WASHING].x / 2.0
 	var top := SIZES[WASHING].y - 0.05
 	var thin := v * 0.8
 	var sag := func(x: float) -> float: return top - 0.1 * (1.0 - pow(x / half, 2.0))
+	for side: float in [-1.0, 1.0]:
+		m.set_material(VoxMaterials.index_of("sheet_metal"))
+		m.fill_box(Vector3(side * (half - 0.03) - 0.025, 0.0, -0.025), Vector3(side * (half - 0.03) + 0.025, top + 0.05, 0.025), POST, 0.05, 8)
+	m.set_material(VoxMaterials.index_of("furniture"))
 	# One cell thick each way however it sags: a round rope this thin would slip between them.
 	for i in ceili(half * 2.0 / v):
 		var at := -half + (i + 0.5) * v

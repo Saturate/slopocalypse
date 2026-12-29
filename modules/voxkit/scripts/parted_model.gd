@@ -21,7 +21,8 @@ var _key := ""
 var _entry: Dictionary = {}
 
 
-## A model of the parts `make` returns, [{name, at (Transform3D), mesh (ImporterMesh)}], given
+## A model of the parts `make` returns, [{name, at (Transform3D), mesh (ImporterMesh), cast
+## (a GeometryInstance3D.ShadowCastingSetting, if not the usual)}], given
 ## what `materials` returns. Both run once for each `key`: `materials` here, because a shader
 ## loaded on another thread leaks, and `make` on a worker thread, where it may touch nothing but
 ## its own values.
@@ -120,6 +121,7 @@ func _show_when_ready() -> void:
 		instance.name = str(p["name"])
 		instance.mesh = p["mesh"]
 		instance.transform = p["at"]
+		instance.cast_shadow = p["cast"]
 		add_child(instance)
 	shown.emit()
 
@@ -136,7 +138,7 @@ static func _finish(entry: Dictionary) -> void:
 		var from: ImporterMesh = place["mesh"]
 		if not meshes.has(from):
 			meshes[from] = from.get_mesh()
-		out.append({"name": place["name"], "at": place["at"], "mesh": meshes[from]})
+		out.append({"name": place["name"], "at": place["at"], "mesh": meshes[from], "cast": place.get("cast", GeometryInstance3D.SHADOW_CASTING_SETTING_ON)})
 	entry["parts"] = out
 	entry.erase("places")
 	Prof.stop(&"voxkit/parted_model", t)

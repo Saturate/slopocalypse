@@ -92,3 +92,13 @@ func test_towers_have_guards_on_floors_and_roofs_that_are_there() -> void:
 			var outline: Rect2 = (layout["outlines"] as Array)[storey]
 			assert_bool(outline.has_point(Vector2(local.x, local.z))).is_true()
 	assert_int(posts).is_greater(8)
+
+
+func test_a_patrol_passes_two_shelters_on_one_edge_in_the_order_it_meets_them() -> void:
+	var block := Rect2(0.0, 0.0, 40.0, 40.0)
+	var shelter := func(x: float) -> Dictionary:
+		return {"generator": "VoxStreetProp", "params": {"kind": float(VoxStreetProp.BUS_SHELTER)}, "foot": Rect2(x, 0.05, 3.8, 1.4)}
+	var route := CityGuards.round_block(block, block.grow(-CityGuards.ROUTE_INSET), [shelter.call(26.0), shelter.call(9.0)])
+	assert_int(route.size()).is_equal(12)
+	for i in range(1, 9):
+		assert_float((route[i] as Vector3).x).is_greater((route[i - 1] as Vector3).x)

@@ -69,7 +69,7 @@ func looks(values: Dictionary) -> PartedModel:
 	return PartedModel.of("parked car %s" % JSON.stringify(p, "", true), VoxParkedCar._materials.bind(p), VoxParkedCar._make.bind(p))
 
 
-## The body's, the wheels' and the windows'.
+## The body's, the wheels', the windows' and the shadow's.
 static func _materials(p: Dictionary) -> Array[Material]:
 	var worn := 1.0 if int(p["state"]) == BURNT else float(p["wear"])
 	var out: Array[Material] = []
@@ -87,14 +87,26 @@ static func _materials(p: Dictionary) -> Array[Material]:
 	glass.set_shader_parameter("wear", worn)
 	glass.set_shader_parameter("seed", fmod(float(p["seed"]), 97.0))
 	out.append(glass)
+	out.append(StandardMaterial3D.new())
 	return out
 
 
 ## Runs on a worker thread.
 static func _make(materials: Array[Material], p: Dictionary) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
+	# In two meshes, not a dozen: streets are full of these and nobody opens their doors. A
+	# rough shell inside casts the shadow, as it is drawn again for every shadow pass.
+	var body := PanelMesh.new()
+	var glass := PanelMesh.new()
+	var wheels := PanelMesh.new()
 	for part in ParkedCarParts.build(p):
-		var origin: Vector3 = part["origin"]
-		var solid := materials[1] if bool(part.get("wheel", false)) else materials[0]
-		out.append({"name": part["name"], "at": part["at"], "mesh": PartedModel.mesh_from(part["solid"], part["glass"], origin, solid, materials[2])})
-	return out
+		var at: Transform3D = (part["at"] as Transform3D) * Transform3D(Basis.IDENTITY, -(part["origin"] as Vector3))
+		if bool(part["wheel"]):
+			wheels.append(part["solid"], at)
+			continue
+		body.append(part["solid"], at)
+		glass.append(part["glass"], at)
+	return [
+		{"name": &"Body", "at": Transform3D.IDENTITY, "mesh": PartedModel.mesh_from(body, glass, Vector3.ZERO, materials[0], materials[2]), "cast": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF},
+		{"name": &"Wheels", "at": Transform3D.IDENTITY, "mesh": PartedModel.mesh_from(wheels, null, Vector3.ZERO, materials[1], null), "cast": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF},
+		{"name": &"Shade", "at": Transform3D.IDENTITY, "mesh": PartedModel.mesh_from(ParkedCarParts.shade(p), null, Vector3.ZERO, materials[3], null), "cast": GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY},
+	]

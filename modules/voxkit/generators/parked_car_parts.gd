@@ -26,6 +26,7 @@ const ARCH_ROOM := 0.055
 const ARCH_STEPS := 26
 const SILL := 0.24
 const TYRE_WIDTH := 0.18
+const SHADE_INSET := 0.06
 const PILLAR := 0.045
 ## The tallest a lamp or the grille is, on a van's high front too.
 const MOST_LAMP := 0.17
@@ -101,6 +102,39 @@ static func build(p: Dictionary) -> Array[Dictionary]:
 		at.origin -= down
 		part["at"] = at
 	return parts._out
+
+
+## What casts the car's shadow: a shell of few faces just inside its skin, and a block in each
+## wheel.
+static func shade(p: Dictionary) -> PanelMesh:
+	var parts := ParkedCarParts.new(p)
+	var out := PanelMesh.new()
+	var side: PackedVector2Array = _largest(Geometry2D.offset_polygon(PackedVector2Array(parts._shape["line"]), -SHADE_INSET))
+	var down := Vector3(0.0, drop(p), 0.0)
+	var corner := func(q: Vector2, to: float) -> Vector3:
+		return Vector3(to * (parts._half(q) - SHADE_INSET), q.y, q.x) - down
+	var middle := Vector2.ZERO
+	for q in side:
+		middle += q / side.size()
+	var cut := Geometry2D.triangulate_polygon(side)
+	for to: float in [-1.0, 1.0]:
+		for i in range(0, cut.size(), 3):
+			var n := Vector3(to, 0.0, 0.0)
+			out.tri(out.add(corner.call(side[cut[i]], to), n), out.add(corner.call(side[cut[i + 1]], to), n), out.add(corner.call(side[cut[i + 2]], to), n))
+	for i in side.size():
+		var a := side[i]
+		var b := side[(i + 1) % side.size()]
+		var away := (b - a).orthogonal()
+		if away.dot((a + b) / 2.0 - middle) < 0.0:
+			away = -away
+		var n := Vector3(0.0, away.y, away.x)
+		out.quad(out.add(corner.call(a, -1.0), n), out.add(corner.call(b, -1.0), n), out.add(corner.call(b, 1.0), n), out.add(corner.call(a, 1.0), n))
+	parts._wheels()
+	for part in parts._out:
+		if bool(part["wheel"]):
+			var tall := parts._radius * 1.5
+			out.box((part["at"] as Transform3D).origin - down, Vector3(TYRE_WIDTH * 0.8, tall, tall), 0.0)
+	return out
 
 
 func _init(p: Dictionary) -> void:
