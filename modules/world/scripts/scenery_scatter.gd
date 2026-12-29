@@ -54,7 +54,6 @@ const ROAD_RIM_BITES := 7
 ## sticks out past the capsule).
 const TREE_HIT_SLACK := 0.5
 const DIRT := Color(0.32, 0.25, 0.17)
-const ASPHALT_CHIPS := Color(0.2, 0.2, 0.21)
 ## Furthest from a yard anything asks about it (grass keeps half a metre off), metres.
 const YARD_MARGIN := 1.0
 ## Rocks whose top is lower than this above the ground get no collision; feet clear them.
@@ -955,7 +954,7 @@ func on_dug(center: Vector3, radius: float) -> void:
 		var cfg := VoxelDebris.config(&"crater")
 		if not cfg.is_empty():
 			var count := clampi(int(radius * radius * float(cfg["count_per_m2"])), int(cfg["count_min"]), int(cfg["count"]))
-			VoxelDebris.burst(self, center + Vector3.UP * 0.3, Vector3.UP, ASPHALT_CHIPS if on_road else DIRT, &"crater", count, float(cfg["speed"]) + radius * float(cfg["speed_per_metre"]))
+			VoxelDebris.burst(self, center + Vector3.UP * 0.3, Vector3.UP, VoxelWorld.ASPHALT_CHIPS if on_road else DIRT, &"crater", count, float(cfg["speed"]) + radius * float(cfg["speed_per_metre"]))
 
 
 func _grass_mesh() -> Mesh:

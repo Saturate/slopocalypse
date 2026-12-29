@@ -52,6 +52,7 @@ var _ground_steps: Array[Callable] = []
 func _ready() -> void:
 	var t := Prof.start()
 	plan = CityLayout.make(config, int(config.get("seed", 1)), CityBlock.catalogue())
+	add_to_group(&"paved")
 	_body = PhysicsServer3D.body_create()
 	PhysicsServer3D.body_set_mode(_body, PhysicsServer3D.BODY_MODE_STATIC)
 	PhysicsServer3D.body_set_collision_layer(_body, PhysicsLayers.SOLID)
@@ -270,11 +271,31 @@ static func street_transform(rect: Rect2, along_x: bool) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, PI / 2.0) if along_x else Basis.IDENTITY, Vector3(rect.get_center().x, -VoxRoad.BED - VoxRoad.SURFACE, rect.get_center().y))
 
 
+func _asphalt() -> Color:
+	var rgb: Array = config.get("asphalt", [0.43, 0.43, 0.42])
+	return Color(float(rgb[0]), float(rgb[1]), float(rgb[2]))
+
+
+## What a blast at `point` (world) throws up: paving on a block, asphalt between them,
+## see-through outside the city.
+func debris_colour_at(point: Vector3, _normal: Vector3) -> Color:
+	var local := global_transform.affine_inverse() * point
+	var at := Vector2(local.x, local.z)
+	for block: Rect2 in plan["blocks"]:
+		if block.has_point(at):
+			return PAVING
+	var lines: Array = plan["lines"]
+	var last := float((plan["widths"] as Array).back())
+	for axis in 2:
+		if at[axis] < float(lines[axis][0]) or at[axis] > float((lines[axis] as Array).back()) + last:
+			return Color(0.0, 0.0, 0.0, 0.0)
+	return _asphalt()
+
+
 func _road(rect: Rect2, along_x: bool, marked: bool, piece: int) -> void:
 	var length := rect.size.x if along_x else rect.size.y
 	var width := rect.size.y if along_x else rect.size.x
-	var rgb: Array = config.get("asphalt", [0.43, 0.43, 0.42])
-	var asphalt := Color(float(rgb[0]), float(rgb[1]), float(rgb[2]))
+	var asphalt := _asphalt()
 	var values := {
 		"seed": piece + 7, "length": length, "lanes": 2.0, "lane_width": width / 2.0, "shoulder": 0.0,
 		"wear": 0.2, "potholes": 0.0, "edges": 0.0, "asphalt": asphalt,

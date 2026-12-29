@@ -118,12 +118,33 @@ func _on_explosion(p: Dictionary) -> void:
 	# Dust with a crisp shadow looks like rubble.
 	cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(cloud)
-	root.add_child(_burst(at, radius, _cubes(CLOD), int(debris["pieces"]), Vector2(6.0, 14.0), debris["seconds"], 9.8, _colour(debris)))
 	_shake(at, radius)
 	var ground := _ground_under(at, radius)
+	var thrown := debris_colour(ground, _colour(debris))
+	root.add_child(_burst(at, radius, _cubes(CLOD), int(debris["pieces"]), Vector2(6.0, 14.0), debris["seconds"], 9.8, thrown))
 	if not ground.is_empty():
-		marks.add(ground["position"], ground["normal"], radius, (ground["collider"] as Node).is_in_group(&"terrain"))
+		var body := ground["collider"] as Node
+		marks.add(ground["position"], ground["normal"], radius, body != null and body.is_in_group(&"terrain"))
 		root.add_child(_wave(ground["position"], radius))
+
+
+## The colour of what a blast throws off the surface `hit` (a ray hit, or empty): whatever was
+## hit says so with `debris_colour_at`, itself or the node its body sits under; else `fallback`.
+## Paving laid over the terrain has no body of its own: it is in the group `paved` and answers
+## first, see-through where it isn't.
+static func debris_colour(hit: Dictionary, fallback: Color) -> Color:
+	var body := hit.get("collider") as Node
+	if body == null:
+		return fallback
+	var asked: Array[Node] = [body, body.get_parent()]
+	if body.is_in_group(&"terrain"):
+		asked = body.get_tree().get_nodes_in_group(&"paved") + asked
+	for node in asked:
+		if node != null and node.has_method(&"debris_colour_at"):
+			var colour: Color = node.call(&"debris_colour_at", hit["position"], hit["normal"])
+			if colour.a > 0.0:
+				return Color(colour, 1.0)
+	return fallback
 
 
 ## The ray hit on the ground a blast at `at` sits on or just over, or empty in the air. The

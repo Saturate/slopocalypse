@@ -154,3 +154,14 @@ func test_the_city_says_where_its_lamps_go() -> void:
 		var arm := local.basis * Vector3.RIGHT
 		var out: Vector2 = lamp["out"]
 		assert_float(Vector2(arm.x, arm.z).dot(out)).is_greater(0.99)
+
+
+func test_a_blast_throws_paving_on_a_block_and_asphalt_in_the_street() -> void:
+	var site := _site()
+	var block: Rect2 = site.plan["blocks"][0]
+	var on_block := site.global_transform * Vector3(block.get_center().x, 0.0, block.get_center().y)
+	var in_street := site.global_transform * Vector3(block.position.x - 0.5, 0.0, block.get_center().y)
+	assert_that(site.debris_colour_at(on_block, Vector3.UP)).is_equal(CitySite.PAVING)
+	assert_that(site.debris_colour_at(in_street, Vector3.UP)).is_equal(site.call(&"_asphalt"))
+	assert_float(site.debris_colour_at(site.global_transform * Vector3(5000, 0, 0), Vector3.UP).a).is_equal(0.0)
+	assert_bool(site.is_in_group(&"paved")).is_true()
