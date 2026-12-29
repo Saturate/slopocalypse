@@ -154,6 +154,12 @@
         "ambient": 0.85,
         "fog_density": 0.7
       },
+      "keys": {
+        "9.0": {"sky_light": 0.2, "ambient_color": [0.76, 0.72, 0.69]},
+        "13.0": {"sky_light": 0.2, "ambient_color": [0.76, 0.72, 0.69]},
+        "17.0": {"sky_light": 0.2, "ambient_color": [0.74, 0.69, 0.68]},
+        "18.0": {"sky_light": 0.25, "ambient_color": [0.62, 0.57, 0.64]}
+      },
       "night": {
         "ambient": 0.75,
         "exposure": 0.9
