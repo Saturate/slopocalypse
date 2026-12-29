@@ -222,3 +222,15 @@ func test_the_cover_a_server_works_out_is_the_grass_clients_draw() -> void:
 			var at := corner + Vector2(i, j) * GrassMap.STEP
 			var drawn := image.get_pixel(i, j)
 			assert_float(_maps().cover_at(at.x, at.y, _shape.height_at, digs, none, no_yards)).is_equal_approx(drawn.g * drawn.a, 0.01)
+
+
+func test_thick_grass_switched_off_draws_fewer_clumps_at_once() -> void:
+	var field := GrassField.create(_cfg, _shape, _shape.biomes(), 7, "test")
+	add_child(auto_free(field))
+	var levels: Array[MultiMesh] = field.get(&"_levels")
+	assert_int(levels[0].visible_instance_count).is_equal(levels[0].instance_count)
+	Settings.set_value("thick_grass", false)
+	for mm in levels:
+		assert_int(mm.visible_instance_count).is_equal(ceili(mm.instance_count * float(_cfg["light_share"])))
+	Settings.set_value("thick_grass", true)
+	assert_int(levels[0].visible_instance_count).is_equal(levels[0].instance_count)

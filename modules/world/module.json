@@ -3,5 +3,8 @@
   "depends_on": ["voxkit"],
   "flag": "world",
   "entry": "world_module.gd",
-  "debug_calls": ["is_ready_at", "ground_height", "grass_at", "road_gap"]
+  "debug_calls": ["is_ready_at", "ground_height", "grass_at", "road_gap"],
+  "settings": [
+    {"key": "thick_grass", "type": "bool", "default": true, "label": "Thick grass", "order": 5}
+  ]
 }

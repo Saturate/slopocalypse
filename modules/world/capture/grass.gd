@@ -1,7 +1,7 @@
 extends Node3D
 ## Capture setup: a meadow where tall grass meets short, in the hour's own light: from
 ## standing height, crouched in it, and from above. `--hour=` picks the hour (13), `--look=`
-## the light. Films CELL_SECONDS of each view.
+## the light; `--light-grass` turns the "Thick grass" setting off. Films CELL_SECONDS of each view.
 ##   node tools/capture.ts --setup res://modules/world/capture/grass.gd
 ##     --out screenshots/grass.png --frames 360 --sheet 3
 
@@ -16,6 +16,7 @@ var _into := Vector3.FORWARD
 
 
 func _ready() -> void:
+	Settings.set_value("thick_grass", not OS.get_cmdline_user_args().has("--light-grass"))
 	var world := await VoxelWorld.add_and_wait(self, WORLD)
 	_terrain = world.get_node("Terrain")
 	var scenery: SceneryScatter = world.get_node("Scenery")
