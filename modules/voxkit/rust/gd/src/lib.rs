@@ -584,9 +584,27 @@ impl VoxelModel {
         };
         grid.corners = shading().is_some();
         let mut mesh = grid.mesh_max_run(max_run.max(1) as usize);
-        let centres: Vec<[f32; 3]> = centres.as_slice().iter().map(|c| [c.x, c.y, c.z]).collect();
-        let acrosses: Vec<[f32; 2]> = acrosses.as_slice().iter().map(|a| [a.x, a.y]).collect();
-        mesh.bend_rows(start, step, &centres, &acrosses);
+        bend(&mut mesh, start, step, &centres, &acrosses);
+        arrays_of(&mesh)
+    }
+
+    /// The model as seen from far above, a flat face per `across` x `along` columns (see
+    /// `Grid::mesh_tops` in voxkit_core), bent as `mesh_arrays_bent` does.
+    #[func]
+    fn mesh_tops_bent(
+        &self,
+        across: i64,
+        along: i64,
+        start: f32,
+        step: f32,
+        centres: PackedVector3Array,
+        acrosses: PackedVector2Array,
+    ) -> VarArray {
+        let Some(grid) = self.grid.as_ref() else {
+            return VarArray::new();
+        };
+        let mut mesh = grid.mesh_tops(across.max(1) as usize, along.max(1) as usize);
+        bend(&mut mesh, start, step, &centres, &acrosses);
         arrays_of(&mesh)
     }
 
@@ -777,6 +795,18 @@ fn to_color(c: Colour) -> Color {
 }
 
 /// Arrays for `ArrayMesh.add_surface_from_arrays`, or empty when there is nothing to draw.
+fn bend(
+    mesh: &mut Mesh,
+    start: f32,
+    step: f32,
+    centres: &PackedVector3Array,
+    acrosses: &PackedVector2Array,
+) {
+    let centres: Vec<[f32; 3]> = centres.as_slice().iter().map(|c| [c.x, c.y, c.z]).collect();
+    let acrosses: Vec<[f32; 2]> = acrosses.as_slice().iter().map(|a| [a.x, a.y]).collect();
+    mesh.bend_rows(start, step, &centres, &acrosses);
+}
+
 fn arrays_of(mesh: &Mesh) -> VarArray {
     buffers_of(mesh, shading()).arrays()
 }

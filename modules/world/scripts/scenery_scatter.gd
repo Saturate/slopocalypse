@@ -16,7 +16,7 @@ extends Node3D
 ## the frame waited on them (#522). Without a screen there is no
 ## frame to keep and no cap.
 const MAX_PLANS := 6
-const REQUIRED := {"seed": TYPE_FLOAT, "trees_per_hectare": TYPE_FLOAT, "rocks_per_hectare": TYPE_FLOAT, "clear_radius": TYPE_FLOAT, "max_steepness": TYPE_FLOAT, "road_clearance": TYPE_FLOAT, "load_distance": TYPE_FLOAT, "collision_distance": TYPE_FLOAT, "tree_detail_distance": TYPE_FLOAT, "variants": TYPE_FLOAT, "tree_hits": TYPE_FLOAT, "tree_blast_reach": TYPE_FLOAT, "tree_fall_seconds": TYPE_FLOAT, "tree_collapse": TYPE_FLOAT, "tree_wither_seconds": TYPE_FLOAT, "build_budget_ms": TYPE_FLOAT, "site_clearance": TYPE_DICTIONARY, "power_clearance": TYPE_DICTIONARY, "camp_clearance": TYPE_FLOAT}
+const REQUIRED := {"seed": TYPE_FLOAT, "trees_per_hectare": TYPE_FLOAT, "rocks_per_hectare": TYPE_FLOAT, "clear_radius": TYPE_FLOAT, "max_steepness": TYPE_FLOAT, "road_clearance": TYPE_FLOAT, "load_distance": TYPE_FLOAT, "collision_distance": TYPE_FLOAT, "tree_detail_distance": TYPE_FLOAT, "road_detail_distance": TYPE_FLOAT, "variants": TYPE_FLOAT, "tree_hits": TYPE_FLOAT, "tree_blast_reach": TYPE_FLOAT, "tree_fall_seconds": TYPE_FLOAT, "tree_collapse": TYPE_FLOAT, "tree_wither_seconds": TYPE_FLOAT, "build_budget_ms": TYPE_FLOAT, "site_clearance": TYPE_DICTIONARY, "power_clearance": TYPE_DICTIONARY, "camp_clearance": TYPE_FLOAT}
 
 const CHUNK := 64.0
 ## Chunks split across the width into cells, so distance culling works per cell.
@@ -27,6 +27,10 @@ const TREE_NEAR_VOXEL := 0.15
 const TREE_FAR_VOXEL := 0.45
 const ROCK_VOXEL := 0.1
 const ROAD_VOXEL := 0.1
+## A road far off is flat faces this many voxels across and along it, narrow enough to keep its
+## painted lines.
+const ROAD_FAR_ACROSS := 1
+const ROAD_FAR_ALONG := 5
 ## Length of one road piece, in metres; a chunk's road is cut into these.
 const ROAD_PIECE := 8.0
 ## Room for every piece of a chunk in the road keys (chunk * this + piece).
@@ -716,10 +720,8 @@ func _add_instances(node: Node3D, key: Array, transforms: Array) -> Array:
 	var tree: Dictionary = (_pines if kind == "pine" else _leafs)[v]
 	var near := _multimesh(node, tree["near"], transforms, [], centre)
 	near.visibility_range_end = detail
-	near.visibility_range_end_margin = 8.0
 	var far := _multimesh(node, tree["far"], transforms, [], centre)
 	far.visibility_range_begin = detail
-	far.visibility_range_begin_margin = 8.0
 	far.visibility_range_end = float(_cfg["load_distance"]) + CHUNK
 	return [near, far]
 
@@ -1065,7 +1067,14 @@ func _add_road_piece(node: Node3D, i: int, p: int) -> Dictionary:
 	var inst := MeshInstance3D.new()
 	inst.position = Vector3(at.x, 0.0, at.y)
 	node.add_child(inst)
-	var entry := {"model": model, "line": int(piece.x), "s": mid, "half_length": half, "mesh": inst}
+	var detail: float = _cfg["road_detail_distance"]
+	inst.visibility_range_end = detail
+	var away := MeshInstance3D.new()
+	away.position = inst.position
+	away.visibility_range_begin = detail
+	away.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(away)
+	var entry := {"model": model, "far": away, "line": int(piece.x), "s": mid, "half_length": half, "mesh": inst}
 	_roads[i * ROADS_PER_CHUNK + p] = entry
 	for d in _digs:
 		_carve_road(entry, Vector3(d.x, d.y, d.z), d.w)
@@ -1096,9 +1105,14 @@ func _mesh_map_road(entry: Dictionary) -> void:
 		# its right would mirror it and turn every face inside out.
 		acrosses[r] = -line.across_at(s)
 	var arrays := model.mesh_arrays_bent(int(ROAD_BEND_STEP / ROAD_VOXEL), start, ROAD_VOXEL, centres, acrosses)
-	if arrays.is_empty():
-		inst.mesh = null
-		return
+	inst.mesh = _road_mesh(arrays)
+	var away: MeshInstance3D = entry["far"]
+	away.mesh = _road_mesh(model.mesh_tops_bent(ROAD_FAR_ACROSS, ROAD_FAR_ALONG, start, ROAD_VOXEL, centres, acrosses))
+
+
+static func _road_mesh(arrays: Array) -> ArrayMesh:
+	if arrays.is_empty() or (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
+		return null
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	inst.mesh = WetGround.lay(mesh)
+	return WetGround.lay(mesh)

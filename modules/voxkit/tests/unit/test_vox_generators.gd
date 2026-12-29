@@ -139,3 +139,19 @@ func test_a_pothole_takes_only_the_asphalt() -> void:
 func test_rocks_and_pines_are_light_enough_to_read_in_shade() -> void:
 	assert_float(_mean_colour(VoxRock.new().build({"seed": 3})).get_luminance()).is_greater(0.4)
 	assert_float(_mean_colour(VoxPineTree.new().build({"seed": 3})).get_luminance()).is_greater(0.33)
+
+
+func test_a_coarse_tree_has_a_trunk_without_gaps() -> void:
+	const COARSE := 0.45
+	for gen: VoxGenerator in [VoxLeafTree.new(), VoxPineTree.new()]:
+		for seed_value in 12:
+			var height := 6.5 + seed_value * 0.5
+			var model := gen.build({"seed": seed_value, "height": height, "voxel": COARSE})
+			var y := COARSE / 2.0
+			while y < height * 0.6:
+				var solid := false
+				for x in range(-4, 5):
+					for z in range(-4, 5):
+						solid = solid or model.colour_at(Vector3(x * 0.2, y, z * 0.2)).a > 0.0
+				assert_bool(solid).override_failure_message("%s, seed %d: sky under the crown at %.1f m" % [gen.title(), seed_value, y]).is_true()
+				y += COARSE
