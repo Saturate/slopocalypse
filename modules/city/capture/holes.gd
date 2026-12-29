@@ -55,7 +55,7 @@ func _process(_delta: float) -> void:
 		for local: Vector3 in [Vector3(2.0, 1.2, -depth / 2.0), Vector3(5.5, 7.0, -depth / 2.0)]:
 			var t := Time.get_ticks_usec()
 			for cut: Dictionary in _site.blast_cuts(_site.buildings[0].global_transform * local, 3.0, blast, rng):
-				_site.cut(int(cut["index"]), cut["edits"], cut["around"])
+				_site.cut(cut["house"], cut["edits"], cut["around"])
 			_worst_ms = maxf(_worst_ms, (Time.get_ticks_usec() - t) / 1000.0)
 		var out := FileAccess.open("user://holes.txt", FileAccess.WRITE)
 		out.store_line("worst cut, drawing left for later, %.1f ms" % _worst_ms)

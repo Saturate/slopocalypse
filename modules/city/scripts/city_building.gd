@@ -18,6 +18,8 @@ const DEBRIS_BURSTS := 6
 const DEBRIS_TRIES := 40
 ## A cut wider than this, metres, is old damage being caught up on, not a blast to watch.
 const MOST_THROWN_FROM := 20.0
+## Bodies looked at round a cut for some that need waking.
+const MOST_WOKEN := 128
 
 ## VoxApartment's parameters.
 var params: Dictionary = {}
@@ -174,6 +176,21 @@ func _recut_collision(around: AABB) -> void:
 	for box: AABB in model.collision_boxes_within(touched, _skip):
 		_add_box(box)
 	PhysicsServer3D.body_set_space(_body, get_world_3d().space)
+	_wake(around)
+
+
+## Whatever lay asleep on what is gone: nothing else wakes it, and it would hang in the air.
+func _wake(around: AABB) -> void:
+	var box := BoxShape3D.new()
+	box.size = around.size + Vector3.ONE
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = box
+	query.transform = global_transform * Transform3D(Basis.IDENTITY, around.get_center())
+	query.exclude = [_body]
+	for hit in get_world_3d().direct_space_state.intersect_shape(query, MOST_WOKEN):
+		var body: RID = hit["rid"]
+		if PhysicsServer3D.body_get_mode(body) >= PhysicsServer3D.BODY_MODE_RIGID:
+			PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, false)
 
 
 ## The plan in metres (VoxApartment.layout), for placing people and checking reach.

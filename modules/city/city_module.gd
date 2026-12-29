@@ -34,7 +34,7 @@ var civilians: CityCivilians
 ## Players (server) and bots (local) that arrived before the city stood, for when it does.
 var _waiting_players: Array[Node3D] = []
 var _waiting_bots: Array[CityBot] = []
-## Client: holes made before this one joined that arrived before the city stood.
+## Client: holes that arrived before the city stood, in order.
 var _missed: Array[Dictionary] = []
 ## Server: how ragged each hole comes out.
 var _rng := RandomNumberGenerator.new()
@@ -78,28 +78,28 @@ func _on_explosion(p: Dictionary) -> void:
 		Net.server_broadcast(&"city.building_cut", cut)
 
 
-## Everywhere: the server cut a building.
+## Everywhere: the server cut a building. A client still loading keeps it for when its city
+## stands.
 func _on_building_cut(p: Dictionary) -> void:
-	if site != null:
-		site.cut(int(p["index"]), p["edits"], p["around"])
+	if site == null:
+		_missed.append(p)
+	else:
+		site.cut(p["house"], p["edits"], p["around"])
 
 
 ## Server: who joins later gets every hole made so far.
 func _on_peer_joined(peer: int) -> void:
 	if site == null or not multiplayer.is_server() or not multiplayer.get_peers().has(peer):
 		return
-	for i in site.buildings.size():
-		var edits := site.buildings[i].edits()
+	for id in site.houses:
+		var edits := site.houses[id].edits()
 		if not edits.is_empty():
-			_catch_up.rpc_id(peer, i, edits)
+			_catch_up.rpc_id(peer, id, edits)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _catch_up(index: int, edits: PackedByteArray) -> void:
-	if site == null:
-		_missed.append({"index": index, "edits": edits})
-		return
-	site.cut(index, edits, site.buildings[index].bounds() if index < site.buildings.size() else AABB())
+func _catch_up(house: String, edits: PackedByteArray) -> void:
+	_on_building_cut({"house": house, "edits": edits, "around": AABB()})
 
 
 func _on_hour(p: Dictionary) -> void:
@@ -190,7 +190,7 @@ func place(where: Transform3D) -> void:
 	site.transform = where
 	add_child(site)
 	for cut in _missed:
-		site.cut(int(cut["index"]), cut["edits"], AABB())
+		site.cut(cut["house"], cut["edits"], cut["around"])
 	_missed.clear()
 	if multiplayer.is_server():
 		garrison = CityGarrison.new()

@@ -1,8 +1,12 @@
 class_name CityBlockNode
 extends Node3D
-## A hand-made block (CityBlock) stood on the ground: one VoxPiece per piece, put up a few a
+## A hand-made block (CityBlock) stood on the ground: one VoxPiece per piece, or a CityBuilding
+## for an apartment block so it breaks as the rest of the city's do, put up a few a
 ## frame like the city's generated buildings. `vary` keys on a piece are reseeded per placement
 ## from `variation_seed`, so the same block looks a little different each place it stands.
+
+## Piece `index` is an apartment block and now stands.
+signal house_stands(index: int, house: CityBuilding)
 
 var block: CityBlock
 var variation_seed := 0
@@ -11,7 +15,8 @@ var builds_per_frame := 2
 var lit_windows: Dictionary = {}
 
 var _queue: Array[Dictionary] = []
-var pieces: Array[VoxPiece] = []
+## VoxPieces and CityBuildings, in the block's order.
+var pieces: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -60,12 +65,24 @@ func build_all() -> void:
 
 
 func _put_up(p: Dictionary) -> void:
-	var piece := VoxPiece.new()
+	var piece: Node3D = _house(p) if p["generator"] == "VoxApartment" else _piece(p)
 	piece.name = "Piece%d" % pieces.size()
-	piece.generator = p["generator"]
-	piece.params = p["params"]
 	piece.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(float(p["yaw"]))), p["at"])
 	add_child(piece)
 	pieces.append(piece)
-	if piece.generator == "VoxApartment":
-		WindowLights.add_to(piece, piece.params, lit_windows)
+	if piece is CityBuilding:
+		house_stands.emit(pieces.size() - 1, piece as CityBuilding)
+
+
+func _house(p: Dictionary) -> CityBuilding:
+	var house := CityBuilding.new()
+	house.params = p["params"]
+	house.lit_windows = lit_windows
+	return house
+
+
+func _piece(p: Dictionary) -> VoxPiece:
+	var piece := VoxPiece.new()
+	piece.generator = p["generator"]
+	piece.params = p["params"]
+	return piece
