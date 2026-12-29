@@ -98,7 +98,19 @@
     "clumps_per_m2": 14.0,
     "near": 7.0,
     "distance": 64.0,
-    "far_share": 0.12
+    "far_share": 0.12,
+    "press": {
+      "_comment": "What bends the grass within 30 m of the camera (GrassPress). groups: scene groups whose members press it, each with lean (0 upright to 1 flat), seconds until it stands again (at least 1.5) and either radius (metres, pushed outward) or, for cars, wheels (metres from the middle to a wheel), tyre (half its width), width, length and track_seconds (how long wheel tracks last). blast_reach: a blast lays it down out to this many times its radius, for blast_seconds.",
+      "groups": {
+        "players": {"radius": 0.6, "lean": 0.75, "seconds": 2.5},
+        "enemies": {"radius": 0.6, "lean": 0.75, "seconds": 2.5},
+        "vehicles": {"wheels": 0.85, "tyre": 0.3, "width": 1.9, "length": 4.2, "lean": 0.65, "seconds": 20.0, "track_seconds": 60.0},
+        "corpses": {"radius": 1.0, "lean": 1.0, "seconds": 4.0},
+        "loot": {"radius": 0.45, "lean": 1.0, "seconds": 2.5}
+      },
+      "blast_reach": 2.5,
+      "blast_seconds": 7.0
+    }
   },
   "scatter": {
     "_comment": "Trees and rocks (TWEAKING.md lists the rest). site_clearance: metres round each map site's pad, by site kind, kept free of trees and rocks so they don't crowd what stands there; default for kinds not listed. power_clearance: metres either side of a high-voltage line and of a pole line (at most 32) kept free of trees and rocks, so no crown grows into the wires. camp_clearance: metres round the players' camp pad kept free of trees and rocks. max_steepness: no tree or rock on ground steeper than this (rise over run) (keep it at or under ground.ledge_grade). build_budget_ms: milliseconds a frame may spend putting new scenery chunks together (collision, road pieces); the rest waits for the next frame.",

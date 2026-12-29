@@ -142,6 +142,16 @@ func ground_height(x: float, z: float) -> Variant:
 	return float(ground.call(&"ground_height", x, z))
 
 
+## The grass this client draws at (x, z) (`SceneryScatter.grass_at`).
+func grass_at(x: float, z: float) -> Dictionary:
+	return _scenery.grass_at(x, z) if _scenery != null else {}
+
+
+## Metres from (x, z) to the nearest road's edge.
+func road_gap(x: float, z: float) -> float:
+	return _voxels.heights.road_edge_distance(x, z) if _voxels != null and _voxels.heights != null else INF
+
+
 ## Which world this instance plays, as a save keys it (#472): "flat", or the map's recipe, a
 ## hash of the recipe file (an edited recipe moves things) and its seed.
 func map_key() -> String:
@@ -322,6 +332,8 @@ func _on_explosion(p: Dictionary) -> void:
 	if _hold(_on_explosion.bind(p)) or _voxels == null:
 		return
 	_voxels.server_dig(p["position"], float(p["radius"]))
+	if _scenery != null:
+		_scenery.blast_grass(p["position"], float(p["radius"]))
 	if _is_server() and _scenery != null:
 		var blasted := _scenery.server_blast_trees(p["position"], float(p["radius"]))
 		for id: Vector2i in blasted:

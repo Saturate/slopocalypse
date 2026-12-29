@@ -194,7 +194,12 @@ func _process(_delta: float) -> void:
 func _process_tick(_delta: float) -> void:
 	if _heights == null:
 		return
-	update_around(_focus_points(), rush_ms if rush_ms > 0.0 else float(_cfg["build_budget_ms"]), true)
+	var focus := _focus_points()
+	update_around(focus, rush_ms if rush_ms > 0.0 else float(_cfg["build_budget_ms"]), true)
+	if _grass != null and not focus.is_empty():
+		var tg := Prof.start()
+		_grass.bend(_delta, focus[0])
+		Prof.stop(&"world/grass_bend", tg)
 	for i: int in _roads_dirty:
 		if _roads.has(i):
 			_mesh_map_road(_roads[i])
@@ -979,6 +984,20 @@ func _ground() -> Node:
 		if g.get_parent() == get_parent():
 			return g
 	return grounds[0] if grounds.size() == 1 else null
+
+
+## A blast lays the grass round it down, away from it.
+func blast_grass(at: Vector3, radius: float) -> void:
+	if _grass != null and _grass.press != null:
+		_grass.press.blast(at, radius)
+
+
+## The grass at (x, z) as {height (metres, before craters and yards), pressed (0 upright to 1
+## flat)}: zeros where this machine draws none.
+func grass_at(x: float, z: float) -> Dictionary:
+	if _grass == null:
+		return {"height": 0.0, "pressed": 0.0}
+	return {"height": _grass.maps.open_height(x, z), "pressed": _grass.press.pressed(x, z) if _grass.press != null else 0.0}
 
 
 ## Grows the grass round `eye`, all of it right here with `all`.
