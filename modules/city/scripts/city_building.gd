@@ -54,6 +54,7 @@ var _mesh: VoxelChunkedMesh
 ## What lies round it (RubbleHeap), empty when nothing does.
 var rubble: Dictionary = {}
 var _heap: RubbleHeap
+var _details: ApartmentDetails
 ## Client: whole pieces of what is falling, for the heap: {model, size}.
 var _slabs: Array[Dictionary] = []
 ## VoxApartment.windows, worked out on first use.
@@ -85,6 +86,7 @@ func _ready() -> void:
 		add_child(_mesh)
 		_mesh.refresh_gradually()
 		WindowLights.add_to(self, params, lit_windows)
+		_details = ApartmentDetails.add_to(self, params)
 	Prof.stop(&"city/building", t)
 
 
@@ -306,6 +308,8 @@ func windows() -> Array[Dictionary]:
 
 
 func _put_out_broken_windows() -> void:
+	if _details != null:
+		_details.keep(model)
 	var lights := get_node_or_null(^"WindowLights") as WindowLights
 	if lights == null:
 		return
