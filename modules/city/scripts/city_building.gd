@@ -45,7 +45,7 @@ func _ready() -> void:
 		mesh.layered = true
 		mesh.model = model
 		add_child(mesh)
-		mesh.refresh()
+		mesh.refresh_gradually()
 		WindowLights.add_to(self, params, lit_windows)
 	Prof.stop(&"city/building", t)
 

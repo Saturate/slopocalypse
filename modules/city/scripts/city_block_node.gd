@@ -56,6 +56,7 @@ func _process(_delta: float) -> void:
 func build_all() -> void:
 	while not _queue.is_empty():
 		_put_up(_queue.pop_front())
+	VoxelChunkedMesh.finish_all()
 
 
 func _put_up(p: Dictionary) -> void:

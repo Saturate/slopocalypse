@@ -878,57 +878,53 @@ impl Grid {
     /// draw keeps nothing; once it is edited its chunks' meshes are kept, so later edits mesh
     /// only the chunks they touch.
     pub fn remesh_dirty_sections(&mut self) -> Vec<(usize, Mesh, Mesh)> {
-        let ids = self.dirty_chunks();
-        let mut changed = vec![false; self.dirty.len()];
-        let mut touched: Vec<usize> = Vec::new();
-        for &id in &ids {
-            changed[id] = true;
-            self.dirty[id] = false;
-            let section = self.section_of_chunk(id);
-            if !touched.contains(&section) {
-                touched.push(section);
+        let mut out: Vec<(usize, Mesh, Mesh)> =
+            std::iter::from_fn(|| self.remesh_next_section()).collect();
+        out.sort_unstable_by_key(|(section, _, _)| *section);
+        out
+    }
+
+    /// One section of what `remesh_dirty_sections` would return, or `None` once everything is
+    /// drawn as it stands: a whole building in one go takes longer than a frame has.
+    pub fn remesh_next_section(&mut self) -> Option<(usize, Mesh, Mesh)> {
+        let first = self.dirty.iter().position(|&d| d)?;
+        let section = self.section_of_chunk(first);
+        let chunks = self.section_chunks(section);
+        let mut mesh = Mesh::default();
+        let mut clear = Mesh::default();
+        if !self.built[section] {
+            self.built[section] = true;
+            for chunk in chunks {
+                self.dirty[chunk] = false;
+                mesh.append(&self.mesh_chunk(chunk));
+                clear.append(&self.mesh_chunk_clear(chunk));
             }
+            return Some((section, mesh, clear));
         }
-        touched.sort_unstable();
-        touched
-            .into_iter()
-            .map(|section| {
-                let mut mesh = Mesh::default();
-                let mut clear = Mesh::default();
-                let chunks = self.section_chunks(section);
-                if !self.built[section] {
-                    self.built[section] = true;
-                    for chunk in chunks {
-                        mesh.append(&self.mesh_chunk(chunk));
-                        clear.append(&self.mesh_chunk_clear(chunk));
-                    }
-                    return (section, mesh, clear);
-                }
-                // A one-chunk section is only ever redrawn for its own chunk: nothing to keep.
-                if chunks.len() == 1 {
-                    let chunk = chunks[0];
-                    return (
-                        section,
-                        self.mesh_chunk(chunk),
-                        self.mesh_chunk_clear(chunk),
-                    );
-                }
-                // Edited: from now on this section keeps its chunks' meshes.
-                let fresh = !self.kept[section];
-                self.kept[section] = true;
-                for &chunk in &chunks {
-                    if fresh || changed[chunk] {
-                        let mut kept = (self.mesh_chunk(chunk), self.mesh_chunk_clear(chunk));
-                        kept.0.shrink();
-                        kept.1.shrink();
-                        self.meshed[chunk] = kept;
-                    }
-                    mesh.append(&self.meshed[chunk].0);
-                    clear.append(&self.meshed[chunk].1);
-                }
-                (section, mesh, clear)
-            })
-            .collect()
+        // A one-chunk section is only ever redrawn for its own chunk: nothing to keep.
+        if chunks.len() == 1 {
+            self.dirty[first] = false;
+            return Some((
+                section,
+                self.mesh_chunk(first),
+                self.mesh_chunk_clear(first),
+            ));
+        }
+        // Edited: from now on this section keeps its chunks' meshes.
+        let fresh = !self.kept[section];
+        self.kept[section] = true;
+        for &chunk in &chunks {
+            if fresh || self.dirty[chunk] {
+                let mut kept = (self.mesh_chunk(chunk), self.mesh_chunk_clear(chunk));
+                kept.0.shrink();
+                kept.1.shrink();
+                self.meshed[chunk] = kept;
+            }
+            self.dirty[chunk] = false;
+            mesh.append(&self.meshed[chunk].0);
+            clear.append(&self.meshed[chunk].1);
+        }
+        Some((section, mesh, clear))
     }
 
     /// Section `id` meshed from scratch, for tests and tools.
@@ -1930,6 +1926,36 @@ mod tests {
             // Nothing changed: nothing to draw again.
             assert!(g.remesh_dirty_sections().is_empty());
         }
+    }
+
+    #[test]
+    fn sections_drawn_one_at_a_time_add_up_to_the_whole_mesh() {
+        for mut g in sample_models() {
+            let whole = area_by_colour(&[g.mesh()], g.voxel);
+            let mut meshes = Vec::new();
+            let mut ids = Vec::new();
+            while let Some((id, mesh, _)) = g.remesh_next_section() {
+                ids.push(id);
+                meshes.push(mesh);
+            }
+            ids.sort_unstable();
+            assert_eq!(ids, (0..g.section_count()).collect::<Vec<_>>());
+            assert_eq!(area_by_colour(&meshes, g.voxel), whole);
+        }
+    }
+
+    #[test]
+    fn an_edit_while_only_some_sections_are_drawn_leaves_none_out() {
+        let mut g = Grid::new([12.8, 1.6, 1.6], 0.1);
+        g.fill_box([-6.4, 0.0, -0.8], [6.4, 1.6, 0.8], fill(RED));
+        assert_eq!(g.remesh_next_section().map(|(id, _, _)| id), Some(0));
+        g.set(8, 8, 8, BLUE);
+        let rest = g.remesh_dirty_sections();
+        assert_eq!(
+            rest.iter().map(|(id, _, _)| *id).collect::<Vec<_>>(),
+            vec![0, 1]
+        );
+        assert!(g.remesh_next_section().is_none());
     }
 
     #[test]

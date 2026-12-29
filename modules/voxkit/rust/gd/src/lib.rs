@@ -672,10 +672,21 @@ impl VoxelModel {
         if let Some(grid) = self.grid.as_mut() {
             grid.corners = shading().is_some();
             for (id, mesh, clear) in grid.remesh_dirty_sections() {
-                let mut pair = VarArray::new();
-                pair.push(&arrays_of(&mesh).to_variant());
-                pair.push(&arrays_of(&clear).to_variant());
-                out.set(id as i64, &pair);
+                out.set(id as i64, &section_pair(&mesh, &clear));
+            }
+        }
+        out
+    }
+
+    /// One section of what `remesh_dirty_sections` returns, in the same form; empty once
+    /// everything is drawn as it stands.
+    #[func]
+    fn remesh_next_section(&mut self) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        if let Some(grid) = self.grid.as_mut() {
+            grid.corners = shading().is_some();
+            if let Some((id, mesh, clear)) = grid.remesh_next_section() {
+                out.set(id as i64, &section_pair(&mesh, &clear));
             }
         }
         out
@@ -691,6 +702,13 @@ impl VoxelModel {
             godot_error!("VoxelModel: call setup() before filling");
         }
     }
+}
+
+fn section_pair(mesh: &Mesh, clear: &Mesh) -> VarArray {
+    let mut pair = VarArray::new();
+    pair.push(&arrays_of(mesh).to_variant());
+    pair.push(&arrays_of(clear).to_variant());
+    pair
 }
 
 fn v3(v: Vector3) -> [f32; 3] {
