@@ -34,6 +34,8 @@
     "concrete": {"concrete_slab": 1, "concrete_chunk": 4, "concrete_bit": 5, "steel_bar": 1},
     "plaster": {"plaster_flake": 5, "half_brick": 2, "mortar_bit": 2},
     "steel_beam": {"steel_bar": 3, "concrete_chunk": 3, "concrete_bit": 4},
+    "reinforced_concrete": {"steel_bar": 2, "concrete_slab": 1, "concrete_chunk": 4, "concrete_bit": 4},
+    "cladding": {"concrete_slab": 2, "concrete_chunk": 3, "concrete_bit": 5},
     "rafter": {"splinter": 6, "sliver": 3},
     "lath": {"plaster_flake": 5, "sliver": 3, "splinter": 2},
     "roof_tile": {"tile_shard": 1},

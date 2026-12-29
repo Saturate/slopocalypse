@@ -400,7 +400,7 @@ static func surface_material() -> ShaderMaterial:
 	if _surfaces == null:
 		_surfaces = ShaderMaterial.new()
 		_surfaces.shader = load("res://modules/voxkit/shaders/voxel_surface.gdshader")
-		for name: String in ["brick", "concrete", "plaster", "lath", "roof_tile", "wood"]:
+		for name: String in ["brick", "concrete", "reinforced_concrete", "cladding", "plaster", "lath", "roof_tile", "wood"]:
 			_surfaces.set_shader_parameter(name, VoxMaterials.index_of(name))
 	return _surfaces
 
