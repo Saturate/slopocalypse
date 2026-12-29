@@ -45,7 +45,10 @@ const MIN_ROOM := 2.25
 ## The living room needs a sofa facing a TV across it.
 const MIN_LIVING := 2.7
 
-const PLASTER := Color(0.92, 0.9, 0.86)
+const PLASTER := Color(0.84, 0.82, 0.77)
+## What people painted or papered their walls with, faded: a house torn open shows them all.
+const PAINTS := [Color(0.78, 0.75, 0.68), Color(0.75, 0.67, 0.54), Color(0.6, 0.66, 0.55), Color(0.53, 0.62, 0.67), Color(0.72, 0.55, 0.49), Color(0.74, 0.6, 0.38)]
+const BATH_PAINT := Color(0.68, 0.76, 0.75)
 const OAK_FLOOR := Color(0.74, 0.58, 0.4)
 const KITCHEN_FLOOR := Color(0.58, 0.58, 0.56)
 const TILE := Color(0.86, 0.88, 0.89)
@@ -249,6 +252,15 @@ static func _span_rect(span: Vector2, z0: float, z1: float) -> Rect2:
 	return Rect2(minf(span.x, span.y), z0, absf(span.y - span.x), z1 - z0)
 
 
+## The wall colour of `room` on the storey at `level`: by where it is, so a house always has
+## the same ones.
+static func paint_of(room: Dictionary, level: float) -> Color:
+	if room["kind"] == "bath":
+		return BATH_PAINT
+	var at: Vector2 = (room["rect"] as Rect2).position
+	return PAINTS[absi(roundi(at.x * 10.0) * 7 + roundi(at.y * 10.0) * 13 + roundi(level * 10.0) * 3) % PAINTS.size()]
+
+
 ## Partitions, doorways and wall and floor finishes for one storey of a flat whose floor
 ## inside its walls is `inner`; without `partitions`, the flat is one plastered room.
 static func build_rooms(m: VoxelModel, plan: Dictionary, inner: Rect2, level: float, ceiling: float, partitions: bool) -> void:
@@ -271,6 +283,7 @@ static func build_rooms(m: VoxelModel, plan: Dictionary, inner: Rect2, level: fl
 		var r: Rect2 = room["rect"]
 		var grown := r.grow(v)
 		m.paint_box(Vector3(grown.position.x, level, grown.position.y), Vector3(grown.end.x, ceiling + v, grown.end.y), PLASTER, 0.02, 0)
+		m.paint_box(Vector3(grown.position.x, level, grown.position.y), Vector3(grown.end.x, ceiling, grown.end.y), paint_of(room, level), 0.03, 0)
 		m.mark_box(Vector3(grown.position.x, level, grown.position.y), Vector3(grown.end.x, ceiling, grown.end.y), VoxMaterials.index_of("plaster"))
 		var floor := OAK_FLOOR
 		match room["kind"]:

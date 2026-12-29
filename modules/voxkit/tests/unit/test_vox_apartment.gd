@@ -492,3 +492,14 @@ func test_brick_walls_have_burnt_bricks_and_rendered_ones_do_not() -> void:
 func test_wall_colours_are_fired_clay_and_render_not_paint() -> void:
 	for colour: Color in VoxApartment.WALL_COLOURS:
 		assert_float(colour.s).override_failure_message("%s is too strong a colour for a wall" % colour).is_less(0.53)
+
+
+func test_rooms_are_painted_in_more_than_one_colour_and_the_same_each_time() -> void:
+	var seen: Dictionary[Color, bool] = {}
+	for storey in 4:
+		for i in 6:
+			var room := {"kind": "bedroom", "rect": Rect2(i * 3.1 - 8.0, -4.0, 3.0, 4.0)}
+			var paint := ApartmentRooms.paint_of(room, storey * 3.0)
+			assert_that(ApartmentRooms.paint_of(room, storey * 3.0)).is_equal(paint)
+			seen[paint] = true
+	assert_int(seen.size()).is_greater(3)
