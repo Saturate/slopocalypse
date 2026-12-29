@@ -2,7 +2,9 @@ class_name VoxCar
 extends VoxGenerator
 ## A homemade-looking utility car: a boxy cab-forward pickup with a hood, a glassed cab,
 ## an open bed, chunky bumpers, a roof rack and a spare wheel, weathered with rust and mud.
-## Wheels are a separate model (`wheel()`), since they turn on their own.
+##
+## What you see is `looks()`: curved panels in separate parts (CarParts, CarWheel). The voxels
+## `build()` makes, without wheels, are only what a parked one stops you with (VoxPiece).
 ##
 ## Local frame: nose towards +Z (cars drive along +Z), x across, y up from the ground the
 ## tyres stand on. Wheel arches are cut where `wheel_x`/`wheel_z` say.
@@ -20,11 +22,12 @@ const MUD := Color(0.36, 0.29, 0.2)
 const SEAT := Color(0.2, 0.17, 0.14)
 const TYRE := Color(0.1, 0.1, 0.1)
 const RIM := Color(0.55, 0.55, 0.53)
-const HUB := Color(0.3, 0.3, 0.3)
 ## Body bottom above the ground, and the tops of the body sides and the cab.
 const SILL := 0.45
 const BELT := 1.12
 const ROOF := 1.86
+const SURFACE_SHADER := "res://modules/voxkit/shaders/vehicle_surface.gdshader"
+const GLASS_SHADER := "res://modules/voxkit/shaders/vehicle_glass.gdshader"
 
 
 func title() -> String:
@@ -40,6 +43,7 @@ func params() -> Array[Dictionary]:
 		param("wheel_x", "Wheel track / 2 (m)", 0.6, 1.0, 0.01, 0.85),
 		param("wheel_z", "Wheelbase / 2 (m)", 0.9, 1.8, 0.01, 1.35),
 		param("wheel_radius", "Wheel radius (m)", 0.28, 0.5, 0.01, 0.38),
+		param("wheel_width", "Wheel width (m)", 0.2, 0.4, 0.01, 0.3),
 		param("wear", "Rust and mud", 0.0, 1.0, 0.05, 0.5),
 		choice("rack", "Roof rack", ["No", "Yes"], 1),
 		voxel_param(0.04, 0.15, 0.08),
@@ -62,18 +66,27 @@ func build(values: Dictionary) -> VoxelModel:
 	# Ladder frame, then the body tub with the arches cut out of it.
 	m.fill_box(Vector3(-hw + 0.25, SILL - 0.1, -hl + 0.2), Vector3(hw - 0.25, SILL + 0.05, hl - 0.2), FRAME, 0.05, seed)
 	m.fill_box(Vector3(-hw, SILL, -hl + 0.1), Vector3(hw, BELT, hl - 0.15), paint, 0.06, seed + 1)
-	var cab_front := hl - 1.25
-	var cab_back := cab_front - 1.55
-	_hood(m, p, paint, cab_front, hl, seed)
-	_cab(m, p, paint, cab_back, cab_front, seed)
-	_bed(m, p, paint, -hl + 0.1, cab_back, seed)
+	var front := cab_front(p)
+	var back := cab_back(p)
+	_hood(m, p, paint, front, hl, seed)
+	_cab(m, p, paint, back, front, seed)
+	_bed(m, p, paint, -hl + 0.1, back, seed)
 	_arches(m, p)
 	_bumpers(m, p, seed)
 	_lights(m, p)
 	if int(p["rack"]) == 1:
-		_rack(m, p, cab_back, cab_front, seed)
+		_rack(m, p, back, front, seed)
 	_wear(m, p, rng)
 	return m
+
+
+## Where the cab begins and ends along the car.
+static func cab_front(p: Dictionary) -> float:
+	return float(p["length"]) / 2.0 - 1.25
+
+
+static func cab_back(p: Dictionary) -> float:
+	return cab_front(p) - 1.55
 
 
 ## The hood slopes down a little towards the grille.
@@ -202,13 +215,61 @@ func _wear(m: VoxelModel, p: Dictionary, rng: RandomNumberGenerator) -> void:
 			m.paint_ellipsoid(Vector3(side * hw, SILL + 0.3, z - 0.5), Vector3(0.2, 0.35 * wear, 0.5), MUD, 0.25, 98)
 
 
-## A wheel lying along x (its axle), centred on its origin.
-static func wheel(radius: float, width: float, voxel: float = 0.04) -> VoxelModel:
-	var m := new_model()
-	m.setup(Vector3(radius * 2.0 + voxel * 4.0, width + voxel * 2.0, radius * 2.0 + voxel * 4.0), voxel)
-	# Built standing on y, then turned by whoever shows it; tyre, sidewall ring, rim, hub.
-	m.fill_cylinder(Vector3.ZERO, radius, width, TYRE, 0.08, 1)
-	m.paint_ellipsoid(Vector3(0, width, 0), Vector3(radius * 0.85, voxel * 1.5, radius * 0.85), TYRE.lightened(0.08), 0.05, 2)
-	m.fill_cylinder(Vector3(0, width * 0.2, 0), radius * 0.6, width * 0.82, RIM, 0.06, 3)
-	m.fill_cylinder(Vector3(0, width * 0.2, 0), radius * 0.22, width * 0.88, HUB, 0.04, 4)
-	return m
+## The part a car always has whose mesh is a wheel, for whoever turns the wheels itself.
+const WHEEL_PART := &"SpareWheel"
+
+
+func looks(values: Dictionary) -> PartedModel:
+	return car_looks(values, true)
+
+
+## The car in its parts, `with_wheels` or for a car that hangs its own.
+static func car_looks(values: Dictionary, with_wheels: bool) -> PartedModel:
+	var p := VoxCar.new().with_defaults(values)
+	# Not part of what is seen; the same car must not be made twice over it.
+	p.erase("voxel")
+	return PartedModel.of("car %s %s" % [with_wheels, JSON.stringify(p, "", true)], VoxCar._make_parts.bind(p, with_wheels, _surface(p, false), _surface(p, true), _glazing(p)))
+
+
+## Runs on a worker thread. The materials come ready made: a shader loaded there leaks.
+static func _make_parts(p: Dictionary, with_wheels: bool, painted: Material, rubber: Material, glazed: Material) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for part in CarParts.build(p):
+		var origin: Vector3 = part["origin"]
+		out.append({"name": part["name"], "at": Transform3D(Basis.IDENTITY, origin), "mesh": PartedModel.mesh_from(part["solid"], part["glass"], origin, painted, glazed)})
+	var width := float(p["wheel_width"])
+	# Lying in the middle of the bed, which runs from the cab to the tail.
+	var middle := (cab_back(p) - float(p["length"]) / 2.0 + 0.1) / 2.0
+	var wheel := PartedModel.mesh_from(CarWheel.solid(float(p["wheel_radius"]), width), null, Vector3.ZERO, rubber, null)
+	var bed := Vector3(0.0, CarParts.BED + width / 2.0, middle)
+	out.append({"name": WHEEL_PART, "at": Transform3D(Basis(Vector3.BACK, PI / 2.0), bed), "mesh": wheel})
+	if with_wheels:
+		for side: float in [1.0, -1.0]:
+			for end: float in [1.0, -1.0]:
+				var at := Vector3(side * float(p["wheel_x"]), float(p["wheel_radius"]), end * float(p["wheel_z"]))
+				out.append({"name": StringName("Wheel%s%s" % ["F" if end > 0.0 else "R", "L" if side > 0.0 else "R"]), "at": Transform3D(wheel_turn(side), at), "mesh": wheel})
+	return out
+
+
+## Turns a wheel, made with its face towards +x, to face out on `side` of the car.
+static func wheel_turn(side: float) -> Basis:
+	return Basis.IDENTITY if side > 0.0 else Basis(Vector3.UP, PI)
+
+
+static func _glazing(p: Dictionary) -> ShaderMaterial:
+	var out := ShaderMaterial.new()
+	out.shader = load(GLASS_SHADER)
+	for key: String in ["wear", "seed"]:
+		out.set_shader_parameter(key, float(p[key]))
+	return out
+
+
+static func _surface(p: Dictionary, is_wheel: bool) -> ShaderMaterial:
+	var out := ShaderMaterial.new()
+	out.shader = load(SURFACE_SHADER)
+	out.set_shader_parameter("wear", float(p["wear"]))
+	out.set_shader_parameter("seed", fmod(float(p["seed"]), 97.0))
+	out.set_shader_parameter("axle", float(p["wheel_z"]))
+	out.set_shader_parameter("mud_top", SILL + 0.35 * float(p["wear"]))
+	out.set_shader_parameter("wheel", is_wheel)
+	return out
