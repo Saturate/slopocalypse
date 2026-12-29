@@ -30,6 +30,11 @@ const REQUIRED := {
 }
 ## How squarely you must face the board or a car to use it.
 const FACING := 0.7
+## How high the board's middle is, and how much further off than the reach it can be read.
+const BOARD_MIDDLE := 1.2
+const BOARD_ROOM := 1.5
+## The first row of riders is set down this far ahead of the drop-off, clear of the lorry's nose.
+const SET_DOWN := TruckParts.NOSE + 1.0
 const MARKER_COLOUR := Color(1.0, 0.85, 0.5)
 const MARKER_PIXEL_SIZE := 0.0008
 ## Markers are faint, and fade out over `MARKER_FADE` metres as you come within
@@ -304,16 +309,19 @@ func facing(player: Node3D) -> String:
 	var reach := float(config.get("reach", 2.6))
 	var best := ""
 	var best_facing := FACING
-	for entry: Array in [[_board, "board", 1.2], [_transport, "ride_out", 0.9], [_dropoff_car, "ride_home", 0.9]]:
-		var node := entry[0] as Node3D
-		if node == null or not is_instance_valid(node):
+	if is_instance_valid(_board):
+		var to := _board.global_position + Vector3.UP * BOARD_MIDDLE - eye
+		if to.length() < reach + BOARD_ROOM and forward.dot(to.normalized()) > best_facing:
+			best = "board"
+			best_facing = forward.dot(to.normalized())
+	for ride: Array in [[_transport, "ride_out"], [_dropoff_car, "ride_home"]]:
+		var lorry := ride[0] as TransportCar
+		if not is_instance_valid(lorry):
 			continue
-		var to: Vector3 = node.global_position + Vector3.UP * float(entry[2]) - eye
-		var f := forward.dot(to.normalized())
-		# A car is long: measure to its nearest end, roughly.
-		if to.length() < reach + 1.5 and f > best_facing:
-			best = entry[1]
-			best_facing = f
+		var faced := lorry.faced_by(eye, forward, reach)
+		if faced > best_facing:
+			best = ride[1]
+			best_facing = faced
 	return best
 
 
@@ -411,7 +419,7 @@ func server_ride_out() -> bool:
 		var player := riders[i]
 		_out[int(player.get_meta(&"peer_id", 1))] = true
 		# Lined up a little on toward the site, not on top of each other.
-		var spot := at + up * (2.5 + spread * (i / 3)) + across * (spread * (i % 3 - 1))
+		var spot := at + up * (SET_DOWN + spread * (i / 3)) + across * (spread * (i % 3 - 1))
 		spot.y = ground_y(spot.x, spot.z) + 0.5
 		EventBus.publish(&"player.move_requested", {"player": player, "position": spot})
 	EventBus.publish(&"missions.started", {"mission": current.get("id", ""), "riders": _out.keys()})

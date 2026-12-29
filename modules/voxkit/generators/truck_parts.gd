@@ -70,6 +70,7 @@ const STROKES := {0: "TFABCD", 1: "BC", 2: "TBMAF", 3: "TBMCF", 4: "DBMC", 5: "T
 var paint: Color
 var cloth: Color
 var number := 7
+var lit := false
 
 var _glass := PanelMesh.new()
 var _arc := PackedFloat32Array()
@@ -84,6 +85,7 @@ func _init(values: Dictionary) -> void:
 	paint = VoxTruck.PAINT[int(values["paint"])]
 	cloth = CLOTH
 	number = int(values["number"])
+	lit = int(values["lamps"]) == 1
 	_arc.append(0.0)
 	for i in range(1, OVER.size()):
 		_arc.append(_arc[i - 1] + OVER[i].distance_to(OVER[i - 1]))
@@ -359,7 +361,8 @@ func _headlight(m: PanelMesh, side: int) -> void:
 	m.frame = ahead
 	m.turned(PackedVector2Array([Vector2(0.001, -0.13), Vector2(0.06, -0.12), Vector2(0.105, -0.07), Vector2(0.122, 0.0), Vector2(0.122, 0.035), Vector2(0.108, 0.04)]), 24, 0.6, 0.6)
 	# A bowl of polished metal with the bulb behind a small lens in its middle.
-	m.use(PanelMesh.MIRROR, Color(0.8, 0.81, 0.8))
+	# With the bulb on, the whole bowl shines.
+	m.use(PanelMesh.LAMP if lit else PanelMesh.MIRROR, Color(0.98, 0.94, 0.82) if lit else Color(0.8, 0.81, 0.8))
 	m.turned(PackedVector2Array([Vector2(0.108, 0.036), Vector2(0.09, 0.008), Vector2(0.06, -0.012), Vector2(0.04, -0.018)]), 24, 1.2)
 	m.use(PanelMesh.LAMP, LENS)
 	m.turned(PackedVector2Array([Vector2(0.055, -0.02), Vector2(0.05, 0.002), Vector2(0.03, 0.016), Vector2(0.001, 0.021)]), 20, 1.2)
@@ -679,7 +682,22 @@ func _tailgate(m: PanelMesh) -> void:
 			var t := i / 8.0
 			links.append(from.lerp(to, t) + Vector3(0.0, -0.05 * sin(t * PI), -0.05 * sin(t * PI)))
 		m.tube(links, 0.009, 5)
-	_plate(m, Vector3(0.0, BED - 0.27, z - 0.028), Vector3.FORWARD)
+	_plate(m, Vector3(0.62, BED - 0.27, z - 0.028), Vector3.FORWARD)
+	_steps(m, z - 0.05)
+
+
+## Steps hooked over the edge of the bed for climbing in, leaning out a little at the foot.
+func _steps(m: PanelMesh, z: float) -> void:
+	var top := Vector3(0.0, BED + 0.02, z)
+	var foot := Vector3(0.0, 0.22, z - 0.14)
+	m.use(PanelMesh.STEEL, Color(0.5, 0.49, 0.46))
+	for side: int in [1, -1]:
+		var x := Vector3(side * 0.27, 0.0, 0.0)
+		m.tube(PackedVector3Array([top + x + Vector3(0.0, 0.0, 0.14), top + x + Vector3(0.0, 0.02, 0.04), top + x, foot + x]), 0.02, 8)
+	for i in 3:
+		var at := top.lerp(foot, (i + 0.75) / 2.95)
+		m.use(PanelMesh.WOOD, PLANK)
+		m.box(at, Vector3(0.52, 0.03, 0.15), 0.008)
 
 
 # --- The canvas --------------------------------------------------------------------------
