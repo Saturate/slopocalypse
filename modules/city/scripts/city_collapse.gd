@@ -23,6 +23,8 @@ const SOOT_KEPT := 0.25
 const MOST_KINDS := 24
 ## Over the heap, metres, where whoever it would have buried is put.
 const ON_TOP := 0.1
+## How far out into the street its dust starts, metres.
+const DUST_OUT := 5.0
 ## How far round someone, and round the middle of a car, the heap must be under them.
 const BODY_REACH := 0.35
 const CAR_REACH := 2.4
@@ -218,7 +220,9 @@ func _crush(id: String, part: Dictionary, footprint: PackedVector2Array, hurt: A
 	var floor_y := box.position.y - float(part["drop"])
 	var middle := house.global_transform * Vector3(box.get_center().x, floor_y, box.get_center().z)
 	for i in clampi(ceili(float(part["kilos"]) / float(config["dust_weight"])), 0, int(config["most_dust"])):
-		var along := Vector3(randf_range(-0.4, 0.4) * box.size.x, 0.5, randf_range(-0.4, 0.4) * box.size.z)
+		# Rolling out into the street and up the front, not a bank along its foot.
+		var out := signf(box.get_center().z) * randf_range(0.0, DUST_OUT)
+		var along := Vector3(randf_range(-0.45, 0.45) * box.size.x, 0.5 + randf() * randf() * box.size.y * 0.6, out)
 		EventBus.publish(&"smoke.wanted", {"position": middle + house.global_basis * along, "kind": "collapse"})
 	var damage := damage_of(part, config)
 	if damage <= 0.0:
