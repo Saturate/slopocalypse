@@ -40,6 +40,11 @@ const TREE_VARIANTS := 3
 ## The things in the streets: how fine, and how far off they are drawn twice as coarse.
 const THING_VOXEL := 0.03
 const THING_NEAR := 35.0
+## Open ground for birds: this far round a spot, tried every so many metres.
+const OPEN_REACH := 2.0
+const OPEN_STEP := 5.0
+const OPEN_SKY := 120.0
+const LIFE_SETTLES := 0.7
 ## How long `lay_ground` sleeps between looks at the mesher threads.
 const MESH_WAIT_USEC := 200
 ## Where VoxLeafTree's trunk forks, as a share of its height: the trunk's collision stops there.
@@ -48,6 +53,9 @@ const TREE_FORK := 0.42
 const TREE_TURN := 2.39996
 
 signal house_stood(id: String)
+## `life_spots` gives something else than before: the whole city stands, a house got its first
+## hole, or rubble fell. Told once for everything within `LIFE_SETTLES` seconds.
+signal life_spots_changed
 
 ## city.json.
 var config: Dictionary = {}
@@ -72,6 +80,10 @@ var _pieces: BrokenPieces
 var _early_cuts: Dictionary[String, PackedByteArray] = {}
 ## House id -> the rubble round it, from before it was put up.
 var _early_rubble: Dictionary[String, Dictionary] = {}
+var _stands_whole := false
+var _life_in := -1.0
+## House id -> VoxApartment.roof_spots, worked out once.
+var _roof_spots: Dictionary[String, Dictionary] = {}
 var _body := RID()
 ## What stops eyes only (PhysicsLayers.SIGHT): the hedges.
 var _leaves := RID()
@@ -151,7 +163,14 @@ func pending() -> int:
 	return n
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _life_in >= 0.0:
+		_life_in -= delta
+		if _life_in < 0.0 and _stands_whole:
+			life_spots_changed.emit()
+	if not _stands_whole and pending() == 0:
+		_stands_whole = true
+		life_spots_changed.emit()
 	if _queue.is_empty() and _things.is_empty() and _ground_steps.is_empty() and _meshing.is_empty():
 		return
 	var t := Prof.start()
@@ -232,6 +251,68 @@ func lamp_spots() -> Array[Transform3D]:
 	return out
 
 
+## Where small life has room, in world space: open ground under the sky with nothing standing
+## on it ({at, reach}; the server's alone), the ridges of whole houses ({from, to}), their chimneys' tops, and the streets
+## ({where, size}, x and z in `where`'s space).
+func life_spots() -> Dictionary:
+	var open: Array[Dictionary] = []
+	for place: Rect2 in ((plan["squares"] as Array) + (plan["yards"] as Array)) if multiplayer.is_server() else []:
+		var inner := place.grow(-OPEN_REACH - 1.0)
+		var steps := Vector2i(maxi(0, floori(inner.size.x / OPEN_STEP)), maxi(0, floori(inner.size.y / OPEN_STEP)))
+		if inner.size.x <= 0.0 or inner.size.y <= 0.0:
+			continue
+		for i in steps.x + 1:
+			for k in steps.y + 1:
+				var at := inner.position + Vector2(i, k) * OPEN_STEP
+				if _is_open(at):
+					open.append({"at": global_transform * Vector3(at.x, KERB, at.y), "reach": OPEN_REACH})
+	var ridges: Array[Dictionary] = []
+	var chimneys: Array[Vector3] = []
+	for id in houses:
+		var house := houses[id]
+		if house.generator != "VoxApartment" or not house.edits().is_empty():
+			continue
+		if not _roof_spots.has(id):
+			_roof_spots[id] = VoxApartment.roof_spots(house.params)
+		var roof := _roof_spots[id]
+		if roof.is_empty():
+			continue
+		ridges.append({"from": house.global_transform * (roof["ridge"][0] as Vector3), "to": house.global_transform * (roof["ridge"][1] as Vector3)})
+		for top: Vector3 in roof["chimneys"]:
+			chimneys.append(house.global_transform * top)
+	var streets: Array[Dictionary] = []
+	for street: Rect2 in plan["streets"]:
+		streets.append({"where": global_transform * Transform3D(Basis.IDENTITY, Vector3(street.get_center().x, 0.0, street.get_center().y)), "size": street.size})
+	return {"open": open, "ridges": ridges, "chimneys": chimneys, "streets": streets}
+
+
+## Whether nothing solid stands within `OPEN_REACH` of `at` over the kerb, nor anything over
+## it. People and cars come and go, so they don't count.
+func _is_open(at: Vector2) -> bool:
+	var room := CylinderShape3D.new()
+	room.radius = OPEN_REACH
+	room.height = 1.6
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = room
+	query.collision_mask = PhysicsLayers.SOLID
+	query.transform = global_transform * Transform3D(Basis.IDENTITY, Vector3(at.x, KERB + 1.1, at.y))
+	var space := get_world_3d().direct_space_state
+	for hit in space.intersect_shape(query, 8):
+		if not hit["collider"] is CharacterBody3D and not hit["collider"] is RigidBody3D:
+			return false
+	var ground := global_transform * Vector3(at.x, KERB + 0.1, at.y)
+	return space.intersect_ray(PhysicsRayQueryParameters3D.create(ground + Vector3.UP * OPEN_SKY, ground, PhysicsLayers.SOLID, _passers_by())).is_empty()
+
+
+func _passers_by() -> Array[RID]:
+	var out: Array[RID] = []
+	for group: StringName in [&"players", &"enemies", &"civilians", &"vehicles"]:
+		for one: Node in get_tree().get_nodes_in_group(group):
+			if one is CollisionObject3D:
+				out.append((one as CollisionObject3D).get_rid())
+	return out
+
+
 func _put_up(b: Dictionary) -> void:
 	var foot: Rect2 = b["footprint"]
 	var building := CityBuilding.new()
@@ -289,8 +370,11 @@ func cut(id: String, bytes: PackedByteArray, around := AABB(), long_ago := false
 		return
 	var house := houses[id]
 	var known := around.has_volume()
+	var was_whole := house.edits().is_empty()
 	if not house.apply_edits(bytes, around if known else house.bounds(), long_ago or not known):
 		Log.warn(&"city", "house %s: unreadable cuts from the server" % id)
+	elif was_whole:
+		_life_in = LIFE_SETTLES
 
 
 ## `parts` of house `id` come down, or are gone already when it doesn't stand yet or `long_ago`.
@@ -305,6 +389,7 @@ func fall(id: String, parts: Array, long_ago := false) -> void:
 ## `rubble` (RubbleHeap's) lies round house `id`, now or once it stands.
 func pile_up(id: String, rubble: Dictionary, long_ago := false) -> void:
 	if houses.has(id):
+		_life_in = LIFE_SETTLES
 		houses[id].pile_up(rubble, long_ago)
 	else:
 		_early_rubble[id] = rubble

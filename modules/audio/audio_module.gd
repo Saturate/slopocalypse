@@ -7,7 +7,7 @@ extends Node
 ## (`suppression.near_miss`, {position}), plus quiet wind, birds by day and crickets at night.
 ## Things that break say what they are made of (`missions.surface_hit`, `surface_broke`,
 ## `surface_landed`, `{position, material}`): a knock on wood, a ping off metal, glass
-## shattering, masonry crumbling, a rumble when a building part lands. Never changes game
+## shattering, masonry crumbling, a rumble when a building part lands. Pigeons clatter up. Never changes game
 ## state. Sounds come from SoundBank (a recording when there is one, else made in code);
 ## volumes and the per-play pitch and volume jitter are in data/audio.json.
 
@@ -73,6 +73,7 @@ func _ready() -> void:
 	EventBus.subscribe(&"city.part_landed", _on_surface_landed)
 	EventBus.subscribe(&"city.building_strains", _on_building_strains)
 	EventBus.subscribe(&"suppression.near_miss", _on_near_miss)
+	EventBus.subscribe(&"street_life.flew", _on_flock_flew)
 	var wind := AudioStreamPlayer.new()
 	wind.name = "Wind"
 	wind.stream = SoundBank.get_sound("wind")
@@ -114,6 +115,12 @@ func _exit_tree() -> void:
 	EventBus.unsubscribe(&"city.part_landed", _on_surface_landed)
 	EventBus.unsubscribe(&"city.building_strains", _on_building_strains)
 	EventBus.unsubscribe(&"suppression.near_miss", _on_near_miss)
+	EventBus.unsubscribe(&"street_life.flew", _on_flock_flew)
+
+
+## A flock of pigeons clatters up from where it sat.
+func _on_flock_flew(p: Dictionary) -> void:
+	play_at("flutter", (p["from"] as Dictionary)["from"], float(config.get("flutter_range", 95.0)))
 
 
 ## Which shot sound a weapon makes: a suppressor on its build quiets it, a gun whose bolt

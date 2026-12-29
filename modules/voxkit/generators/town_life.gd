@@ -34,8 +34,8 @@ const GLYPHS := {
 const GREY := Color(0.47, 0.5, 0.55)
 const PALE := Color(0.63, 0.66, 0.7)
 const BAR := Color(0.13, 0.14, 0.17)
-const NECK := Color(0.16, 0.38, 0.33)
-const LEG := Color(0.68, 0.3, 0.26)
+const NECK := Color(0.3, 0.39, 0.39)
+const LEG := Color(0.45, 0.26, 0.24)
 const BEAK := Color(0.2, 0.19, 0.19)
 const PAPER := Color(0.83, 0.81, 0.74)
 const INK := Color(0.33, 0.33, 0.33)
@@ -187,7 +187,7 @@ func _pigeon(m: VoxelModel, flying: bool, v: float) -> void:
 		for z: float in [-0.055, -0.095]:
 			m.paint_box(body + Vector3(side * 0.06 - 0.02, -0.03, z), body + Vector3(side * 0.06 + 0.02, 0.05, z + maxf(v, 0.014)), BAR, 0.0, 0)
 		m.fill_capsule(Vector3(side * 0.025, 0.0, 0.0), Vector3(side * 0.025, 0.08, -0.01), v * 0.6, v * 0.6, LEG, 0.0, 0)
-		m.fill_box(Vector3(side * 0.025 - v, 0.0, -0.01), Vector3(side * 0.025 + v, v, 0.045), LEG, 0.0, 0)
+		m.fill_box(Vector3(side * 0.025 - v * 0.5, 0.0, 0.0), Vector3(side * 0.025 + v * 0.5, v, 0.04), LEG, 0.0, 0)
 
 
 ## Two pages open on the ground, a corner lifting, columns of print and a picture.

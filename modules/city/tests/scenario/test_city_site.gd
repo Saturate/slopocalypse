@@ -130,6 +130,45 @@ func _on_lamp_spots(p: Dictionary) -> void:
 	_published.append(p)
 
 
+func test_the_city_says_where_birds_and_smoke_have_room() -> void:
+	_published.clear()
+	EventBus.subscribe(&"city.life_spots", _on_lamp_spots)
+	var module: Node = auto_free((load(MODULE) as GDScript).new())
+	module.set(&"config", _cfg)
+	add_child(module)
+	module.call(&"place", Transform3D(Basis(Vector3.UP, 0.5), Vector3(20, 3, -40)))
+	var site: CitySite = module.get(&"site")
+	site.build_all()
+	for i in 3:
+		await get_tree().physics_frame
+	assert_int(_published.size()).is_equal(1)
+	var spots := _published[0]
+	assert_int((spots["open"] as Array).size()).is_greater(3)
+	assert_int((spots["ridges"] as Array).size()).is_greater(1)
+	assert_int((spots["chimneys"] as Array).size()).is_greater_equal((spots["ridges"] as Array).size())
+	var space := site.get_world_3d().direct_space_state
+	for spot: Dictionary in spots["open"]:
+		var up := PhysicsRayQueryParameters3D.create((spot["at"] as Vector3) + Vector3.UP * 0.3, (spot["at"] as Vector3) + Vector3.UP * 100.0, PhysicsLayers.SOLID)
+		assert_dict(space.intersect_ray(up)).is_empty()
+	# A roof carries them: just under its ridge something is solid, just over it nothing is.
+	for ridge: Dictionary in spots["ridges"]:
+		var middle: Vector3 = ((ridge["from"] as Vector3) * 0.4 + (ridge["to"] as Vector3) * 0.6)
+		var down := PhysicsRayQueryParameters3D.create(middle + Vector3.UP * 0.6, middle + Vector3.DOWN * 0.4, PhysicsLayers.SOLID)
+		var hit := space.intersect_ray(down)
+		assert_dict(hit).is_not_empty()
+		assert_float((hit["position"] as Vector3).y).is_equal_approx(middle.y, 0.25)
+	var id: String = site.houses.keys().filter(func(house: String) -> bool: return site.houses[house].generator == "VoxApartment" and int(site.houses[house].params.get("roof", 0)) != 2)[0]
+	var house := site.houses[id]
+	Net.server_broadcast(&"explosion", {"position": house.global_transform * Vector3(house.bounds().size.x * 0.2, 5.0, -float(house.plan()["depth"]) / 2.0), "radius": 2.0})
+	assert_bool(house.edits().is_empty()).is_false()
+	for i in 200:
+		await get_tree().process_frame
+		if _published.size() > 1:
+			break
+	EventBus.unsubscribe(&"city.life_spots", _on_lamp_spots)
+	assert_int((_published[-1]["ridges"] as Array).size()).is_less((spots["ridges"] as Array).size())
+
+
 func test_the_city_says_where_its_lamps_go() -> void:
 	_published.clear()
 	EventBus.subscribe(&"city.lamp_spots", _on_lamp_spots)

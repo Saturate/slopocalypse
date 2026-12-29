@@ -4,7 +4,8 @@ extends Node
 ## can walk into and fight through. Placed the same on the server and every client from the
 ## map, so nothing about it is sent. Its street lamps are the lights module's: once the city stands, it publishes
 ## where they go on `city.lamp_spots` ({spots: Array[Transform3D]}), so either works with
-## the other switched off.
+## the other switched off. `city.life_spots` (CitySite.life_spots) says in the same way where
+## birds, smoke and litter have room, again whenever a house gets its first hole.
 
 const CONFIG := "res://modules/city/data/city.json"
 const REQUIRED := {
@@ -288,6 +289,7 @@ func place(where: Transform3D) -> void:
 		var at := where * Vector3(spot.x, 0.0, spot.y)
 		return ground != null and ground.has_method(&"near_road") and bool(ground.call(&"near_road", at, CityEdge.WIDE / 2.0, CityEdge.MOUTH_ROOM)))
 	site.house_stood.connect(_hang_flags)
+	site.life_spots_changed.connect(func() -> void: EventBus.publish(&"city.life_spots", site.life_spots()))
 	add_child(site)
 	for cut in _missed:
 		site.cut(cut["house"], cut["edits"], cut["around"], true)

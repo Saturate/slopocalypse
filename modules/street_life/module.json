@@ -1,0 +1,7 @@
+{
+  "id": "street_life",
+  "depends_on": ["voxkit"],
+  "flag": "street_life",
+  "entry": "street_life_module.gd",
+  "debug_calls": ["flocks_known"]
+}
