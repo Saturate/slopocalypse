@@ -678,14 +678,21 @@ impl VoxelModel {
         out
     }
 
-    /// One section of what `remesh_dirty_sections` returns, in the same form; empty once
-    /// everything is drawn as it stands.
+    /// Whether everything is drawn as it stands.
     #[func]
-    fn remesh_next_section(&mut self) -> VarDictionary {
+    fn is_drawn(&self) -> bool {
+        self.grid.as_ref().is_none_or(|g| g.is_drawn())
+    }
+
+    /// Part of `remesh_dirty_sections`, for a caller with a frame to keep to: meshes up to
+    /// `chunks` chunks of a section's first draw, and returns that section in the same form
+    /// once it is whole. Empty means more is to come, unless `is_drawn`.
+    #[func]
+    fn remesh_some(&mut self, chunks: i64) -> VarDictionary {
         let mut out = VarDictionary::new();
         if let Some(grid) = self.grid.as_mut() {
             grid.corners = shading().is_some();
-            if let Some((id, mesh, clear)) = grid.remesh_next_section() {
+            if let Some((id, mesh, clear)) = grid.remesh_some(chunks.max(1) as usize) {
                 out.set(id as i64, &section_pair(&mesh, &clear));
             }
         }
