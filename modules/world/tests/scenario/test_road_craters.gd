@@ -100,17 +100,24 @@ func test_a_road_far_off_is_far_lighter_and_lies_where_the_near_one_does() -> vo
 ## margins on both, whatever loads near the change shows neither.
 func test_near_and_far_versions_leave_no_distance_with_neither() -> void:
 	_scatter.update_around([_road_point()], INF)
-	var ends := {}
-	var begins := {}
+	var pairs := {"roads": 0, "trees": 0}
 	for node: Node in _scatter.find_children("*", "GeometryInstance3D", true, false):
-		var g := node as GeometryInstance3D
-		if g.visibility_range_fade_mode != GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED:
+		var far := node as GeometryInstance3D
+		if far.visibility_range_fade_mode != GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED:
 			continue
-		assert_float(g.visibility_range_end_margin).is_equal(0.0)
-		assert_float(g.visibility_range_begin_margin).is_equal(0.0)
-		ends[g.visibility_range_end] = true
-		if g.visibility_range_begin > 0.0:
-			begins[g.visibility_range_begin] = true
-	assert_int(begins.size()).is_equal(2)
-	for from: float in begins:
-		assert_bool(ends.has(from)).is_true()
+		assert_float(far.visibility_range_end_margin).is_equal(0.0)
+		assert_float(far.visibility_range_begin_margin).is_equal(0.0)
+		if far.visibility_range_begin <= 0.0:
+			continue
+		# The near one of a pair is put in just before the far one.
+		var near := far.get_parent().get_child(far.get_index() - 1) as GeometryInstance3D
+		assert_float(near.visibility_range_begin).is_equal(0.0)
+		if far is MultiMeshInstance3D:
+			pairs["trees"] += 1
+			# Trees change over one by one, so both are there while any of the cell's may need either.
+			assert_float(near.visibility_range_end - far.visibility_range_begin).is_greater_equal(TreeLook.BLEND * 2.0)
+		else:
+			pairs["roads"] += 1
+			assert_float(near.visibility_range_end).is_equal(far.visibility_range_begin)
+	assert_int(pairs["roads"]).is_greater(0)
+	assert_int(pairs["trees"]).is_greater(0)

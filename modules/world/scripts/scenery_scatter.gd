@@ -16,15 +16,13 @@ extends Node3D
 ## the frame waited on them (#522). Without a screen there is no
 ## frame to keep and no cap.
 const MAX_PLANS := 6
-const REQUIRED := {"seed": TYPE_FLOAT, "trees_per_hectare": TYPE_FLOAT, "rocks_per_hectare": TYPE_FLOAT, "clear_radius": TYPE_FLOAT, "max_steepness": TYPE_FLOAT, "road_clearance": TYPE_FLOAT, "load_distance": TYPE_FLOAT, "collision_distance": TYPE_FLOAT, "tree_detail_distance": TYPE_FLOAT, "road_detail_distance": TYPE_FLOAT, "variants": TYPE_FLOAT, "tree_hits": TYPE_FLOAT, "tree_blast_reach": TYPE_FLOAT, "tree_fall_seconds": TYPE_FLOAT, "tree_collapse": TYPE_FLOAT, "tree_wither_seconds": TYPE_FLOAT, "build_budget_ms": TYPE_FLOAT, "site_clearance": TYPE_DICTIONARY, "power_clearance": TYPE_DICTIONARY, "camp_clearance": TYPE_FLOAT}
+const REQUIRED := {"seed": TYPE_FLOAT, "trees_per_hectare": TYPE_FLOAT, "rocks_per_hectare": TYPE_FLOAT, "clear_radius": TYPE_FLOAT, "max_steepness": TYPE_FLOAT, "road_clearance": TYPE_FLOAT, "load_distance": TYPE_FLOAT, "collision_distance": TYPE_FLOAT, "tree_detail_distance": TYPE_FLOAT, "road_detail_distance": TYPE_FLOAT, "variants": TYPE_FLOAT, "pines": TYPE_ARRAY, "leaf_trees": TYPE_ARRAY, "tree_hits": TYPE_FLOAT, "tree_blast_reach": TYPE_FLOAT, "tree_fall_seconds": TYPE_FLOAT, "tree_collapse": TYPE_FLOAT, "tree_wither_seconds": TYPE_FLOAT, "build_budget_ms": TYPE_FLOAT, "site_clearance": TYPE_DICTIONARY, "power_clearance": TYPE_DICTIONARY, "camp_clearance": TYPE_FLOAT}
 
 const CHUNK := 64.0
 ## Chunks split across the width into cells, so distance culling works per cell.
 const CELL := 64.0
 ## Longest road face before it is bent, in metres.
 const ROAD_BEND_STEP := 1.0
-const TREE_NEAR_VOXEL := 0.15
-const TREE_FAR_VOXEL := 0.45
 const ROCK_VOXEL := 0.1
 const ROAD_VOXEL := 0.1
 ## A road far off is flat faces this many voxels across and along it, narrow enough to keep its
@@ -48,9 +46,11 @@ const ROAD_SCORCH := 0.35
 const ROAD_SCORCH_COLOUR := Color(0.09, 0.085, 0.08)
 ## Smaller bites taken out round a crater's edge in the road.
 const ROAD_RIM_BITES := 7
-## A bullet this far outside a trunk's capsule still counts as hitting it (the voxel bark
-## sticks out past the capsule).
+## A bullet this far outside a trunk's capsule still counts as hitting it (its roots
+## stick out past the capsule and it bends).
 const TREE_HIT_SLACK := 0.5
+## The trunk's capsule stands under its middle at this height, metres: chest high.
+const TRUNK_HELD_AT := 1.4
 const DIRT := Color(0.32, 0.25, 0.17)
 ## Rocks whose top is lower than this above the ground get no collision; feet clear them.
 const STEP_OVER_HEIGHT := 0.3
@@ -64,7 +64,7 @@ var _chunks: Dictionary[int, Node3D] = {}
 ## Circles kept free of trees, rocks and grass (where another module puts buildings), as
 ## (x, z, radius).
 var _clearings: Array[Vector3] = []
-## Variant lists per kind: {near: Mesh, far: Mesh, height, trunk} for trees,
+## Variant lists: {kind, near: Mesh, far: Mesh, height, trunk, crown, shape: TreeShape} for trees,
 ## {mesh: Mesh, shape: Shape3D, top} for rocks.
 var _pines: Array[Dictionary] = []
 var _leafs: Array[Dictionary] = []
@@ -463,27 +463,41 @@ func _make_variants() -> void:
 		var mesh := VoxGenerator.to_mesh(rock.build(p))
 		var top := mesh.get_aabb().end.y
 		_rocks.append({"mesh": mesh, "shape": mesh.create_convex_shape(true, true), "top": top})
-		_pines.append(_tree(VoxPineTree.new(), {"seed": _seed + 100 + v, "height": 8.0 + v * 1.3}))
-		_leafs.append(_tree(VoxLeafTree.new(), {"seed": _seed + 300 + v, "height": 6.5 + v * 1.0}))
-
-
-func _tree(gen: VoxGenerator, p: Dictionary) -> Dictionary:
-	var values := gen.with_defaults(p)
-	var h := float(values["height"])
-	# Crown as (centre height, radius, length) for the sight blocker.
-	var crown := Vector3(h * 0.6, float(values.get("width", 0.3)) * h * 0.8, h * 0.75)
-	if values.has("crown"):
-		var size := float(values["crown"])
-		crown = Vector3(h - size * 0.45, size * 0.8, size * 1.4)
-	var out := {"height": h, "trunk": float(values["trunk"]), "crown": crown}
 	if _visual:
-		values["voxel"] = TREE_NEAR_VOXEL
-		out["near"] = VoxGenerator.to_mesh(gen.build(values))
-		# For rebuilding one tree on its own when it is cut down.
-		out["gen"] = gen
-		out["values"] = values.duplicate()
-		values["voxel"] = TREE_FAR_VOXEL
-		out["far"] = VoxGenerator.to_mesh(gen.build(values))
+		LeafSheets.begin()
+	for named in _kinds_in("pines"):
+		_pines.append(_tree(named, _seed + 100 + _pines.size()))
+	for named in _kinds_in("leaf_trees"):
+		_leafs.append(_tree(named, _seed + 300 + _leafs.size()))
+
+
+## The kinds of tree world.json lists as `field`; the first there is when it names none.
+func _kinds_in(field: String) -> Array[String]:
+	var out: Array[String] = []
+	if TreeShape.kinds().is_empty():
+		return out
+	for named: Variant in _cfg[field]:
+		if TreeShape.kinds().has(named):
+			out.append(str(named))
+		else:
+			Log.error(&"world", "scatter.%s: there is no tree '%s' in trees.json" % [field, named])
+	if out.is_empty():
+		out.append(str(TreeShape.kinds().keys()[0]))
+	return out
+
+
+## A kind of tree as it stands in the woods. Which one stands where is the server's plan as much
+## as everyone's, so every machine grows it; only a client draws it.
+func _tree(named: String, seed_value: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var shape := TreeShape.grow(named, seed_value, rng.randf())
+	var out := {"kind": named, "height": shape.height, "trunk": shape.trunk, "crown": shape.crown(), "widest": shape.widest(), "shape": shape}
+	if _visual:
+		var detail := float(_cfg["tree_detail_distance"])
+		var seen := float(_cfg["load_distance"])
+		out["near"] = TreeLook.faded(shape.whole(false), false, detail, seen)
+		out["far"] = TreeLook.faded(shape.whole(true), true, detail, seen)
 	return out
 
 
@@ -598,6 +612,8 @@ func _spot(rng: RandomNumberGenerator, area: Rect2, weight: Callable, clearings:
 
 func _plan_trees(rng: RandomNumberGenerator, area: Rect2, clearings: Array[Vector3]) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	if _pines.is_empty() or _leafs.is_empty():
+		return out
 	var tries := int(float(_cfg["trees_per_hectare"]) * area.get_area() / 10000.0)
 	var weight := func(x: float, z: float) -> float:
 		# Squared so only forest cores are dense; most woodland is open enough to see through.
@@ -612,8 +628,20 @@ func _plan_trees(rng: RandomNumberGenerator, area: Rect2, clearings: Array[Vecto
 		var v := rng.randi_range(0, (_pines if pine else _leafs).size() - 1)
 		var scale := rng.randf_range(0.8, 1.2)
 		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * scale)
+		v = _clear_of_wires(at, _pines if pine else _leafs, v, scale)
 		out.append({"at": at, "xform": Transform3D(basis, at + Vector3.DOWN * 0.2), "pine": pine, "v": v, "scale": scale})
 	return out
+
+
+## Variant `v` of `trees`, or the next one slim enough to stand at `at` without its leaves in
+## a pole line's wires. The spots themselves stay as they are: saves know felled trees by number.
+func _clear_of_wires(at: Vector3, trees: Array[Dictionary], v: int, scale: float) -> int:
+	var pylons := float(_cfg["power_clearance"]["high_voltage"])
+	for k in trees.size():
+		var next := (v + k) % trees.size()
+		if not _heights.near_power(at.x, at.z, pylons, float(trees[next]["widest"]) * scale):
+			return next
+	return v
 
 
 func _add_trees(chunk: int, planned: Array, collision: StaticBody3D, placed: Dictionary) -> void:
@@ -634,17 +662,20 @@ func _add_trees(chunk: int, planned: Array, collision: StaticBody3D, placed: Dic
 		capsule.radius = float(tree["trunk"]) * 0.4 * scale
 		capsule.height = float(tree["height"]) * 0.6 * scale
 		shape.shape = capsule
-		shape.position = at + Vector3.UP * capsule.height * 0.5
+		var leans := xform.basis * (tree["shape"] as TreeShape).lean(TRUNK_HELD_AT)
+		shape.position = at + leans + Vector3.UP * capsule.height * 0.5
 		collision.add_child(shape)
 		# The crown hides you from guards without stopping you or your bullets.
-		var crown: Vector3 = tree["crown"]
-		var leaves := CollisionShape3D.new()
-		var ball := CapsuleShape3D.new()
-		ball.radius = crown.y * scale
-		ball.height = maxf(crown.z * scale, ball.radius * 2.0)
-		leaves.shape = ball
-		leaves.position = at + Vector3.UP * crown.x * scale
-		_sight_body(collision).add_child(leaves)
+		var leaves: CollisionShape3D = null
+		if (tree["shape"] as TreeShape).has_leaves():
+			var crown: Vector3 = tree["crown"]
+			leaves = CollisionShape3D.new()
+			var ball := CapsuleShape3D.new()
+			ball.radius = crown.y * scale
+			ball.height = maxf(crown.z * scale, ball.radius * 2.0)
+			leaves.shape = ball
+			leaves.position = at + Vector3.UP * crown.x * scale
+			_sight_body(collision).add_child(leaves)
 		trees.append({"at": at, "xform": xform, "kind": key[0], "v": v, "key": key, "slot": slot, "trunk": shape, "leaves": leaves, "radius": capsule.radius, "trunk_height": float(tree["height"]) * 0.6})
 
 
@@ -719,15 +750,17 @@ func _add_instances(node: Node3D, key: Array, transforms: Array) -> Array:
 		return []
 	var tree: Dictionary = (_pines if kind == "pine" else _leafs)[v]
 	var near := _multimesh(node, tree["near"], transforms, [], centre)
-	near.visibility_range_end = detail
+	# Each tree changes over by its own distance, in the shader; the nodes are only left out
+	# where none of theirs can show. Uphill cells are as tall as the slope, so their box says it.
+	var reach := TreeLook.reach(near.get_aabb().size.length() / 2.0)
+	near.visibility_range_end = detail + reach
 	var far := _multimesh(node, tree["far"], transforms, [], centre)
-	far.visibility_range_begin = detail
-	far.visibility_range_end = float(_cfg["load_distance"]) + CHUNK
+	far.visibility_range_begin = maxf(detail - reach, 0.0)
+	far.visibility_range_end = float(_cfg["load_distance"]) + reach
 	return [near, far]
 
 
-## Instances are stored relative to `centre`, where the node sits, so visibility ranges are
-## measured from the cell rather than the world origin.
+## Instances are stored relative to `centre`, where the node sits.
 func _multimesh(node: Node3D, mesh: Mesh, transforms: Array, colours: Array, centre: Vector3) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -857,7 +890,7 @@ func tree_record(id: Vector2i) -> Dictionary:
 	return (_trees[id.x] as Array)[id.y]
 
 
-## The generator, its values and meshes for the kind of tree `id` is.
+## The shape and meshes of the kind of tree `id` is.
 func tree_variant(id: Vector2i) -> Dictionary:
 	var tree := tree_record(id)
 	return ((_pines if tree["kind"] == "pine" else _leafs) as Array)[int(tree["v"])]
@@ -872,13 +905,15 @@ func chunk_node(i: int) -> Node3D:
 
 
 ## Drops a tree's standing copy from its MultiMeshes (a zero basis draws nothing;
-## MultiMesh has no way to remove one instance).
+## MultiMesh has no way to remove one instance). It keeps its place: anywhere else it would
+## stretch the box the others' visibility range is measured from.
 func hide_standing_tree(id: Vector2i) -> void:
 	var tree := tree_record(id)
 	if tree.is_empty() or not _tree_meshes.has(id.x):
 		return
 	for node: Variant in (_tree_meshes[id.x] as Dictionary).get(tree["key"], []):
-		(node as MultiMeshInstance3D).multimesh.set_instance_transform(int(tree["slot"]), Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
+		var standing := node as MultiMeshInstance3D
+		standing.multimesh.set_instance_transform(int(tree["slot"]), Transform3D(Basis().scaled(Vector3.ZERO), (tree["xform"] as Transform3D).origin - standing.position))
 
 
 func is_felled(id: Vector2i) -> bool:
@@ -893,6 +928,10 @@ func felled() -> Dictionary[Vector2i, Dictionary]:
 ## `direction`; `blast` is a chunk an explosion took out of it (local centre, radius).
 func fell_tree(id: Vector2i, direction: Vector3, cut: float = 1.0, blast: Vector4 = Vector4.ZERO, seconds_ago: float = 0.0) -> void:
 	_damage.fell(id, direction, cut, blast, seconds_ago)
+
+
+func ground_height(x: float, z: float) -> float:
+	return _heights.height_at(x, z)
 
 
 ## Seconds since tree `id` fell.

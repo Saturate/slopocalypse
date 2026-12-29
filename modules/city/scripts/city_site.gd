@@ -30,7 +30,6 @@ const KERB_STONE_LENGTH := 1.0
 const GRATE_SIZE := Vector2(1.2, 0.5)
 ## The share of paving slabs a shade off the rest.
 const RELAID := 0.18
-const TREE_VOXEL := 0.1
 ## Streets are drawn in lengths of about this many metres, near ones whole.
 const STREET_PIECE := 10.0
 ## Columns under one face of a street far off, across and along it.
@@ -47,8 +46,6 @@ const OPEN_SKY := 120.0
 const LIFE_SETTLES := 0.7
 ## How long `lay_ground` sleeps between looks at the mesher threads.
 const MESH_WAIT_USEC := 200
-## Where VoxLeafTree's trunk forks, as a share of its height: the trunk's collision stops there.
-const TREE_FORK := 0.42
 ## Each tree turned by the golden angle from the last, so neighbours never look alike.
 const TREE_TURN := 2.39996
 
@@ -119,10 +116,11 @@ func _ready() -> void:
 	for hedge in _hedges:
 		var middle := hedge.get_center()
 		_box(Vector3(middle.x, KERB + CityEdge.HEDGE_HIGH / 2.0, middle.y), Vector3(hedge.size.x, CityEdge.HEDGE_HIGH, hedge.size.y), _leaves)
-	var trunk := float(config.get("tree_trunk", 0.3))
-	var fork := float(config.get("tree_height", 6.5)) * TREE_FORK
-	for at: Vector2 in plan["trees"]:
-		_box(Vector3(at.x, KERB + fork / 2.0, at.y), Vector3(trunk, fork, trunk))
+	var spots: Array = plan["trees"]
+	var trunks: Array = range(TREE_VARIANTS).map(func(i: int) -> AABB: return VoxTree.collision(_tree_values(i))[0])
+	for i in spots.size():
+		var trunk: AABB = trunks[i % TREE_VARIANTS]
+		_box(Vector3(spots[i].x, KERB, spots[i].y) + trunk.get_center(), trunk.size)
 	if config.has("things"):
 		plan["things"] = StreetThings.make(plan, config, KERB)
 		_things.assign(plan["things"])
@@ -136,8 +134,7 @@ func _ready() -> void:
 			_ground_steps.append(_footway.bind(stretch))
 		for hedge in _hedges:
 			_ground_steps.append(_hedge.bind(hedge))
-		for i in TREE_VARIANTS:
-			_ground_steps.append(_trees.bind(i))
+		_ground_steps.append(_plant_trees)
 	_queue.assign(plan["buildings"])
 	for h: Dictionary in plan["handmade"]:
 		var node := CityBlockNode.new()
@@ -206,6 +203,8 @@ func lay_ground() -> void:
 			OS.delay_usec(MESH_WAIT_USEC)
 		_use_meshed(entry)
 	_meshing.clear()
+	for tree: PartedModel in find_children("Tree*", "PartedModel", false, false):
+		tree.show_now()
 
 
 ## Meshes `model` off the main thread and gives `use` the mesh once it is there. The model is
@@ -669,26 +668,27 @@ func _zebra(model: VoxelModel, where: Transform3D, crossing: Rect2, asphalt: Col
 		x += stripe * 2.0
 
 
-## Street trees: a few variants built once, one drawn at each spot, each turned its own way.
-## This puts up the ones of `variant`.
-func _trees(variant: int) -> void:
-	var spots: Array = plan["trees"]
-	if variant >= spots.size():
+## How tree `i` along the streets grows: a few are shared by all of them.
+func _tree_values(i: int) -> Dictionary:
+	var variant := i % TREE_VARIANTS
+	return {"seed": float(int(config.get("seed", 1)) + 40 + variant), "kind": float(_tree_kind()), "tall": float(variant) / (TREE_VARIANTS - 1)}
+
+
+func _tree_kind() -> int:
+	return maxi(VoxTree.kinds().find(str(config.get("tree_kind", "linden"))), 0)
+
+
+## The trees along the streets, each turned its own way.
+func _plant_trees() -> void:
+	if VoxTree.kinds().is_empty():
 		return
-	var model := VoxLeafTree.new().build({
-		"seed": int(config.get("seed", 1)) + 40 + variant, "height": float(config.get("tree_height", 6.5)) + variant * 0.4,
-		"crown": float(config.get("tree_crown", 1.3)), "trunk": float(config.get("tree_trunk", 0.3)), "branches": 5.0, "voxel": TREE_VOXEL,
-	})
-	_mesh_later(model, _plant.bind(variant))
-
-
-func _plant(mesh: ArrayMesh, variant: int) -> void:
+	if not str(config.get("tree_kind", "linden")) in VoxTree.kinds():
+		Log.error(&"city", "city.json tree_kind: there is no tree '%s' in trees.json" % config["tree_kind"])
 	var spots: Array = plan["trees"]
-	for i in range(variant, spots.size(), TREE_VARIANTS):
+	for i in spots.size():
 		var at: Vector2 = spots[i]
-		var tree := MeshInstance3D.new()
+		var tree := VoxTree.new().looks(_tree_values(i))
 		tree.name = "Tree%d" % i
-		tree.mesh = mesh
 		tree.transform = Transform3D(Basis(Vector3.UP, float(i) * TREE_TURN), Vector3(at.x, KERB, at.y))
 		add_child(tree)
 

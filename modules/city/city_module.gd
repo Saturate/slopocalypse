@@ -15,7 +15,7 @@ const REQUIRED := {
 	"floors_middle": TYPE_FLOAT, "style": TYPE_STRING, "asphalt": TYPE_ARRAY, "kerb_width": TYPE_FLOAT, "tile_size": TYPE_FLOAT,
 	"crossing_width": TYPE_FLOAT, "crossing_setback": TYPE_FLOAT, "zebra_stripe": TYPE_FLOAT, "lamp_spacing": TYPE_FLOAT,
 	"lamp_inset": TYPE_FLOAT, "tree_spacing": TYPE_FLOAT, "tree_inset": TYPE_FLOAT, "tree_street_width": TYPE_FLOAT,
-	"tree_height": TYPE_FLOAT, "tree_crown": TYPE_FLOAT, "tree_trunk": TYPE_FLOAT, "door_clear": TYPE_FLOAT,
+	"tree_kind": TYPE_STRING, "door_clear": TYPE_FLOAT,
 	"things": TYPE_DICTIONARY, "cycle_track": TYPE_FLOAT,
 	"blast": TYPE_DICTIONARY, "collapse": TYPE_DICTIONARY, "spot_nudge": TYPE_FLOAT, "builds_per_frame": TYPE_FLOAT, "street_detail_distance": TYPE_FLOAT,
 }

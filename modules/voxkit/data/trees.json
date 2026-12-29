@@ -1,0 +1,35 @@
+{
+  "_comment": "The kinds of tree, grown by TreeShape. height: metres, [shortest, tallest]. trunk: width over height. first, last: where on the trunk the lowest and highest branches leave it, as shares of the height. reach: how far the longest branch goes out, over the height. outline: how far branches go at four heights from the lowest to the highest, as shares of reach. branches: how many. rise: how steeply they climb (metres up per metre out, below 0 they hang). sheet: which leaves (broad, small, bough, tuft). clump: how big a clump of leaves is, over reach; flat: its height over its width. cards, far_cards: pictures of leaves in a clump, near and far. card: how big one is, metres. leaves: colours, one picked for each clump. bark, bark_top: the trunk's colour at the foot and in the crown. bark_style: ridged or birch. The hand-made city blocks name a kind by its place in this list, so a new one goes last.",
+  "kinds": {
+    "oak": {
+      "form": "crown", "height": [9.5, 12.0], "trunk": 0.066, "first": 0.27, "last": 0.86, "reach": 0.34, "outline": [0.82, 1.0, 0.86, 0.46], "branches": 12.0, "rise": 0.42,
+      "sheet": "broad", "clump": 0.4, "flat": 0.74, "cards": 19.0, "far_cards": 5.0, "card": 1.3,
+      "leaves": [[0.27, 0.4, 0.14], [0.31, 0.44, 0.16], [0.24, 0.37, 0.14]], "bark": [0.35, 0.3, 0.24], "bark_top": [0.39, 0.34, 0.27], "bark_style": "ridged"
+    },
+    "birch": {
+      "form": "crown", "height": [9.5, 13.0], "trunk": 0.026, "first": 0.32, "last": 0.93, "reach": 0.2, "outline": [0.8, 1.0, 0.78, 0.34], "branches": 13.0, "rise": 0.62,
+      "sheet": "small", "clump": 0.42, "flat": 1.15, "cards": 11.0, "far_cards": 4.0, "card": 1.15,
+      "leaves": [[0.4, 0.52, 0.2], [0.44, 0.55, 0.22], [0.36, 0.49, 0.2]], "bark": [0.83, 0.82, 0.77], "bark_top": [0.72, 0.68, 0.6], "bark_style": "birch"
+    },
+    "linden": {
+      "form": "crown", "height": [6.5, 8.0], "trunk": 0.044, "first": 0.4, "last": 0.9, "reach": 0.18, "outline": [0.86, 1.0, 0.8, 0.4], "branches": 9.0, "rise": 0.7,
+      "sheet": "small", "clump": 0.52, "flat": 0.9, "cards": 15.0, "far_cards": 5.0, "card": 1.0,
+      "leaves": [[0.36, 0.46, 0.19], [0.41, 0.51, 0.21], [0.33, 0.43, 0.18]], "bark": [0.37, 0.33, 0.28], "bark_top": [0.41, 0.36, 0.3], "bark_style": "ridged"
+    },
+    "spruce": {
+      "form": "whorls", "height": [11.0, 15.5], "trunk": 0.034, "first": 0.07, "last": 0.97, "reach": 0.2, "outline": [1.0, 0.78, 0.45, 0.07], "branches": 200.0, "rise": -0.2,
+      "sheet": "bough", "clump": 0.0, "flat": 0.0, "cards": 2.0, "far_cards": 1.0, "card": 0.56,
+      "leaves": [[0.31, 0.45, 0.21], [0.36, 0.5, 0.23], [0.28, 0.41, 0.2]], "bark": [0.32, 0.25, 0.2], "bark_top": [0.36, 0.28, 0.21], "bark_style": "ridged"
+    },
+    "scots_pine": {
+      "form": "crown", "height": [11.0, 14.5], "trunk": 0.032, "first": 0.52, "last": 0.95, "reach": 0.21, "outline": [0.72, 1.0, 0.95, 0.5], "branches": 9.0, "rise": 0.34,
+      "sheet": "tuft", "clump": 0.42, "flat": 0.5, "cards": 15.0, "far_cards": 5.0, "card": 1.2,
+      "leaves": [[0.29, 0.42, 0.21], [0.33, 0.46, 0.22], [0.26, 0.39, 0.2]], "bark": [0.37, 0.27, 0.21], "bark_top": [0.66, 0.4, 0.24], "bark_style": "ridged"
+    },
+    "dead": {
+      "form": "crown", "height": [7.0, 10.0], "trunk": 0.045, "first": 0.34, "last": 0.9, "reach": 0.24, "outline": [0.7, 1.0, 0.7, 0.4], "branches": 8.0, "rise": 0.6,
+      "sheet": "small", "clump": 0.0, "flat": 1.0, "cards": 0.0, "far_cards": 0.0, "card": 1.0,
+      "leaves": [[0.4, 0.33, 0.2]], "bark": [0.44, 0.41, 0.37], "bark_top": [0.5, 0.47, 0.42], "bark_style": "ridged"
+    }
+  }
+}

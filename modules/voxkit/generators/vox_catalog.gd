@@ -4,7 +4,7 @@ extends RefCounted
 
 
 static func all() -> Array[VoxGenerator]:
-	return [VoxRoad.new(), VoxPineTree.new(), VoxLeafTree.new(), VoxRock.new(), VoxShed.new(), VoxFence.new(), VoxApartment.new(), VoxOffice.new(), VoxSupplyCrate.new(), VoxBarrel.new(), VoxTunnel.new(), VoxCar.new(), VoxGear.new(), VoxAmmo.new(), VoxMagazine.new(), VoxArmour.new(), VoxHelmet.new(), VoxMedical.new(), VoxFood.new(), VoxLimb.new(), VoxWall.new(), VoxStreetLamp.new(), VoxWaterTower.new(), VoxLatticeMast.new(), VoxLatticePylon.new(), VoxPowerPole.new(), VoxTerminalGantry.new(), VoxSubstation.new(), VoxLookoutTower.new(), VoxBoltRifle.new(), VoxMachineGun.new(), VoxFiveSeven.new(), VoxDesertEagle.new(), VoxPython.new(), VoxJetty.new(), VoxBoatShed.new(), VoxHarbourProp.new(), VoxStreetProp.new(), VoxParkedCar.new(), VoxBicycle.new(), VoxTownLife.new(), VoxBarricade.new(), VoxBoat.new(), VoxWarehouse.new(), VoxShelving.new(), VoxFlatPack.new()]
+	return [VoxRoad.new(), VoxTree.new(), VoxRock.new(), VoxShed.new(), VoxFence.new(), VoxApartment.new(), VoxOffice.new(), VoxSupplyCrate.new(), VoxBarrel.new(), VoxTunnel.new(), VoxCar.new(), VoxGear.new(), VoxAmmo.new(), VoxMagazine.new(), VoxArmour.new(), VoxHelmet.new(), VoxMedical.new(), VoxFood.new(), VoxLimb.new(), VoxWall.new(), VoxStreetLamp.new(), VoxWaterTower.new(), VoxLatticeMast.new(), VoxLatticePylon.new(), VoxPowerPole.new(), VoxTerminalGantry.new(), VoxSubstation.new(), VoxLookoutTower.new(), VoxBoltRifle.new(), VoxMachineGun.new(), VoxFiveSeven.new(), VoxDesertEagle.new(), VoxPython.new(), VoxJetty.new(), VoxBoatShed.new(), VoxHarbourProp.new(), VoxStreetProp.new(), VoxParkedCar.new(), VoxBicycle.new(), VoxTownLife.new(), VoxBarricade.new(), VoxBoat.new(), VoxWarehouse.new(), VoxShelving.new(), VoxFlatPack.new()]
 
 
 ## The roadside scene as [generator, params, transform] entries, laid out from a seed so it
@@ -24,8 +24,7 @@ static func roadside(seed: int) -> Array[Array]:
 		var at := Vector3(side * rng.randf_range(10.0, 22.0), 0, rng.randf_range(-22.0, 22.0))
 		if side < 0.0 and absf(at.z - 4.0) < 6.0:
 			at.z += 12.0
-		var gen: VoxGenerator = VoxPineTree.new() if rng.randf() < 0.6 else VoxLeafTree.new()
-		out.append([gen, {"seed": seed + 10 + i, "height": rng.randf_range(7.0, 12.0)}, Transform3D(Basis.IDENTITY, at)])
+		out.append([VoxTree.new(), {"seed": seed + 10 + i, "kind": float(rng.randi_range(0, VoxTree.kinds().size() - 1)), "tall": rng.randf()}, Transform3D(Basis.IDENTITY, at)])
 	for i in 6:
 		var side := -1.0 if rng.randf() < 0.5 else 1.0
 		out.append([VoxRock.new(), {"seed": seed + 30 + i, "width": rng.randf_range(0.6, 2.4)}, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(side * rng.randf_range(6.5, 16.0), 0, rng.randf_range(-22.0, 22.0)))])
