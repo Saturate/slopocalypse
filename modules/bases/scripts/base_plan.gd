@@ -1,10 +1,37 @@
 class_name BasePlan
 extends RefCounted
 ## Which faction has which of the map's bases, and where its soldiers and its flag stand there
-## (bases.json). Pure and the same on every machine, since the map is.
+## (bases.json). The same on every machine, since the map is.
 
 const REQUIRED := {"posts": TYPE_ARRAY, "routes": TYPE_ARRAY, "replace": TYPE_DICTIONARY, "flag": TYPE_DICTIONARY, "clear": TYPE_FLOAT}
+const POST := {"at": TYPE_ARRAY, "yaw": TYPE_FLOAT}
+const REPLACE := {"seconds": TYPE_FLOAT, "away": TYPE_FLOAT}
+const FLAG := {"at": TYPE_ARRAY, "height": TYPE_FLOAT, "cloth": TYPE_ARRAY}
 const KIND := "base"
+
+
+## Whether bases.json has what it needs, down to every post and route; says what is missing.
+static func valid(path: String, cfg: Dictionary) -> bool:
+	if not (Data.require(path, cfg, REQUIRED) and Data.require(path + " replace", cfg["replace"], REPLACE) and Data.require(path + " flag", cfg["flag"], FLAG)):
+		return false
+	var points: Array = [cfg["flag"]["at"]]
+	for post: Variant in cfg["posts"]:
+		if not (post is Dictionary and Data.require(path + " posts", post, POST)):
+			return false
+		points.append(post["at"])
+	for route: Variant in cfg["routes"]:
+		if not route is Array or (route as Array).is_empty():
+			Log.error(&"bases", "%s: every route needs points" % path)
+			return false
+		points.append_array(route)
+	if (cfg["flag"]["cloth"] as Array).size() != 2 or not points.all(_is_point):
+		Log.error(&"bases", "%s: a place is [x, y, z] and the flag's cloth [width, height]" % path)
+		return false
+	return true
+
+
+static func _is_point(at: Variant) -> bool:
+	return at is Array and (at as Array).size() == 3 and (at as Array).all(func(v: Variant) -> bool: return v is float)
 
 
 ## The bases among `sites` (VoxelWorld.map_site_list), each {faction, frame (Transform3D: its

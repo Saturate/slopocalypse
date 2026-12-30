@@ -5,7 +5,7 @@ extends GdUnitTestSuite
 
 const MODULE := "res://modules/sites/sites_module.gd"
 const PLAYER := "res://modules/player/scenes/player.tscn"
-const BUILT := ["farm", "cabin", "antenna", "lookout", "warehouse"]
+const BUILT := ["farm", "cabin", "antenna", "lookout", "warehouse", "base"]
 
 
 ## Stands in for the voxel world: the map's sites, nothing else.
@@ -86,7 +86,8 @@ func test_a_server_builds_them_all_solid_on_world_ready() -> void:
 		if piece.get_meta(&"site_kind") == "lookout":
 			lookouts += 1
 	assert_int(lookouts).is_greater(0)
-	assert_int(Ladders.count() - ladders_before).is_equal(lookouts)
+	var towers := SiteLayout.plan(ground.shape.site_list(), _config()).filter(func(p: Dictionary) -> bool: return p["generator"] == "VoxLookoutTower")
+	assert_int(Ladders.count() - ladders_before).is_equal(towers.size())
 	# Only once, however often the world says it is ready.
 	EventBus.publish(&"world.ready", {})
 	assert_int((module.get(&"pieces") as Array).size()).is_equal(pieces.size())

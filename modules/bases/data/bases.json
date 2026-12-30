@@ -1,5 +1,5 @@
 {
-  "_comment": "Each faction's main base (#343): the map's `base` sites (their buildings are in sites.json), one to a faction. Everything here is in the site's frame, as in sites.json: metres from its middle, -z the side its track arrives at, +x to the right, yaw in degrees (0 looks out toward the track, 90 toward -x). posts: soldiers who stand and watch, at [x, y, z] and yaw. routes: points a soldier walks round and round. replace: seconds between a dead soldier's replacements walking out at `door`, only while no player is within `away` metres. clear: metres round a base in which none of the map's wandering squads appear, so a rival one does not start out in a fight with it. flag: where its pole stands (`at`), how tall it is and the cloth's [width, height].",
+  "_comment": "Each faction's main base (#343): the map's `base` sites (their buildings are in sites.json), one to a faction. Everything here is in the site's frame, as in sites.json: metres from its middle, -z the side its track arrives at, +x to the right, yaw in degrees (0 looks out toward the track, 90 toward -x). posts: soldiers who stand and watch, at [x, y, z] and yaw. routes: points a soldier walks round and round. replace: seconds between two of the fallen being replaced, only while no player is within `away` metres (more than net.json relevance_distance, so nobody sees one appear). clear: metres round a base in which none of the map's wandering squads appear, so a rival one does not start out in a fight with it. flag: where its pole stands (`at`), how tall it is and the cloth's [width, height].",
   "posts": [
     {"at": [-20.0, 6.4, -19.5], "yaw": 0.0},
     {"at": [20.0, 6.4, 19.0], "yaw": 180.0},
@@ -31,8 +31,7 @@
   ],
   "replace": {
     "seconds": 45.0,
-    "away": 180.0,
-    "door": [-13.0, 0.1, 11.4]
+    "away": 350.0
   },
   "clear": 160.0,
   "flag": {

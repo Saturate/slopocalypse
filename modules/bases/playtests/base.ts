@@ -24,6 +24,8 @@ export default playtest({ title: "A faction's main base", needs: ["bases", "site
 	const ana = s.client("Ana");
 	await ana.worldReady();
 	await s.server.node(`${(await s.player("Ana")).path}/Health`).set("invulnerable", true);
+	const camp = parseVec3(await s.server.node((await s.player("Ana")).path).get("global_position"));
+	if (camp === undefined) throw new Error("Ana is nowhere");
 	await t.expect.poll(async () => (await basesOf(s.server)).map((b) => b.alive).join(" "), { what: "soldiers in each base", timeout: 30_000 }).toBe([MEN, MEN, MEN].join(" "));
 	const all = await basesOf(s.server);
 	t.expect(new Set(all.map((b) => b.faction)).size, "factions with a base").toBe(3);
@@ -54,5 +56,10 @@ export default playtest({ title: "A faction's main base", needs: ["bases", "site
 		await s.lookAt("Ana", spot(-8, 1.6, 12));
 		await sleep(3000);
 		await ana.screenshot("yard", { expect: "Inside the yard: wooden huts, crates, sandbags and a flag, fallen soldiers but nobody standing." });
+	});
+
+	await t.step("with her gone it fills up again", async () => {
+		await s.teleport("Ana", camp);
+		await t.expect.poll(async () => (await mine()).alive, { what: "soldiers back", timeout: 70_000 }).toBe(1);
 	});
 });

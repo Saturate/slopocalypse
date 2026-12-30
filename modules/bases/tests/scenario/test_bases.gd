@@ -22,6 +22,13 @@ class Factions:
 		return {"tint": [0.5, 0.4, 0.3]}
 
 
+class Cars:
+	extends Node
+
+	func car_spot_of(_player: Node3D) -> Variant:
+		return Vector3(30.0, 5.0, 0.0)
+
+
 class Soldiers:
 	extends Node
 	var posted: Array[Dictionary] = []
@@ -87,7 +94,7 @@ func test_a_full_base_gets_nobody_more() -> void:
 	assert_int(_soldiers.posted.size()).is_equal(_full())
 
 
-func test_the_dead_are_replaced_from_the_barracks_once_nobody_is_near() -> void:
+func test_the_dead_are_replaced_at_their_post_once_nobody_is_near() -> void:
 	_run(_full())
 	(_soldiers.posted[2]["man"] as Node).set_meta(&"dead", true)
 	var player: Node3D = auto_free(Node3D.new())
@@ -99,15 +106,32 @@ func test_the_dead_are_replaced_from_the_barracks_once_nobody_is_near() -> void:
 	player.global_position = Vector3(2000.0, 5.0, 0.0)
 	_run(2.0)
 	assert_int(_alive()).is_equal(_full())
-	var door := BasePlan.point((_module.get("config") as Dictionary)["replace"]["door"])
-	assert_vector((_soldiers.posted.back()["man"] as Node3D).global_position).is_equal_approx(Vector3(0.0, 5.0, 0.0) + door, Vector3.ONE * 0.01)
+	assert_vector(_soldiers.posted.back()["at"]).is_equal(_soldiers.posted[2]["at"])
 
 
-func test_a_dead_lookouts_replacement_is_up_the_tower() -> void:
+func test_one_who_gave_up_is_replaced_and_taken_away() -> void:
 	_run(_full())
-	(_soldiers.posted[0]["man"] as Node).set_meta(&"dead", true)
+	var man: Node = _soldiers.posted[2]["man"]
+	man.set_meta(&"surrendered", true)
+	assert_int(_alive()).is_equal(_full() - 1)
 	_run(60.0)
-	assert_float((_soldiers.posted.back()["man"] as Node3D).global_position.y).is_greater(10.0)
+	assert_int(_alive()).is_equal(_full())
+	assert_bool(man.is_queued_for_deletion()).is_true()
+
+
+## Someone at the wheel is where the car is; their body stays where they got in.
+func test_a_player_driving_in_counts_as_near() -> void:
+	_run(_full())
+	(_soldiers.posted[2]["man"] as Node).set_meta(&"dead", true)
+	var player: Node3D = auto_free(Node3D.new())
+	add_child(player)
+	player.global_position = Vector3(2000.0, 5.0, 0.0)
+	player.add_to_group(&"players")
+	var cars: Cars = auto_free(Cars.new())
+	cars.add_to_group(&"cars_api")
+	add_child(cars)
+	_run(200.0)
+	assert_int(_alive()).is_equal(_full() - 1)
 
 
 func test_a_soldier_gone_from_the_world_counts_as_lost() -> void:

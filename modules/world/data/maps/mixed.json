@@ -405,7 +405,7 @@
         "max_grade": 0.06
       },
       "base": {
-        "max_track": 300.0,
+        "max_track": 600.0,
         "count": [
           3,
           3
@@ -420,14 +420,14 @@
         ],
         "road": [
           45.0,
-          220.0
+          350.0
         ],
-        "spacing": 550.0,
+        "spacing": 450.0,
         "size": [
           56.0,
           56.0
         ],
-        "max_grade": 0.08
+        "max_grade": 0.1
       }
     }
   },

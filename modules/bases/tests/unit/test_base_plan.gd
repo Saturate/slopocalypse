@@ -18,7 +18,32 @@ func _config() -> Dictionary:
 
 
 func test_the_shipped_data_has_every_field() -> void:
-	assert_bool(Data.require(CONFIG, _config(), BasePlan.REQUIRED)).is_true()
+	assert_bool(BasePlan.valid(CONFIG, _config())).is_true()
+
+
+func test_a_field_missing_deeper_down_is_reported() -> void:
+	Log.begin_capture()
+	for broken: Callable in [
+		func(cfg: Dictionary) -> void: (cfg["replace"] as Dictionary).erase("seconds"),
+		func(cfg: Dictionary) -> void: (cfg["posts"][0] as Dictionary).erase("yaw"),
+		func(cfg: Dictionary) -> void: cfg["posts"][0]["at"] = [1.0, 2.0],
+		func(cfg: Dictionary) -> void: cfg["routes"] = [[]],
+		func(cfg: Dictionary) -> void: cfg["flag"]["cloth"] = [1.0]]:
+		var cfg := _config().duplicate(true)
+		broken.call(cfg)
+		assert_bool(BasePlan.valid(CONFIG, cfg)).is_false()
+	Log.end_capture()
+
+
+func test_both_shipped_maps_have_a_base_for_each_faction() -> void:
+	assert_bool(WorldMaps.select_default()).is_true()
+	var seed_value := WorldMaps.seed_value()
+	for recipe: String in ["grassland", "mixed"]:
+		WorldMaps.clear()
+		WorldMaps.select(recipe, seed_value)
+		var bases := BasePlan.of(WorldMaps.shape().site_list(), FACTIONS)
+		assert_int(bases.size()).override_failure_message("%s has %d bases" % [recipe, bases.size()]).is_equal(3)
+	WorldMaps.clear()
 
 
 func test_each_of_three_bases_has_a_faction_of_its_own() -> void:
