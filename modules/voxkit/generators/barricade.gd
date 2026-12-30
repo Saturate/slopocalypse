@@ -16,7 +16,8 @@ const LOOKOUT := 6
 ## Width, height and depth of each kind, metres; the window boards' opening is a setting.
 const SIZES: Array[Vector3] = [Vector3(2.4, 1.05, 0.5), Vector3(1.9, 1.05, 1.9), Vector3(1.6, 1.6, 0.16), Vector3(1.5, 2.3, 0.16), Vector3(1.9, 1.1, 1.3), Vector3(2.4, 1.1, 0.6), Vector3(2.0, 2.4, 2.0)]
 const BAG := Vector3(0.48, 0.15, 0.27)
-const BURLAP: Array[Color] = [Color(0.56, 0.48, 0.33), Color(0.5, 0.44, 0.31), Color(0.61, 0.54, 0.39), Color(0.44, 0.42, 0.31)]
+## Close to one another: bags in many browns read as a stack of firewood.
+const BURLAP: Array[Color] = [Color(0.62, 0.57, 0.43), Color(0.59, 0.545, 0.42), Color(0.645, 0.59, 0.455), Color(0.585, 0.55, 0.425)]
 const WOOD: Array[Color] = [Color(0.5, 0.38, 0.25), Color(0.44, 0.34, 0.23), Color(0.57, 0.45, 0.3), Color(0.4, 0.36, 0.3)]
 const NAIL := Color(0.2, 0.19, 0.19)
 const RUBBER := Color(0.085, 0.085, 0.09)
@@ -115,21 +116,21 @@ func _row(m: VoxelModel, from: Vector3, along: Vector3, length: float, shift: fl
 ## One bag lying along `along`: flat where bags press on it, round at the ends and sides,
 ## tied at one end, sagging a little in the middle. `long` is its length in whole bags.
 func _bag(m: VoxelModel, middle: Vector3, along: Vector3, long: float, rng: RandomNumberGenerator) -> void:
-	var colour := BURLAP[rng.randi() % BURLAP.size()] * rng.randf_range(0.9, 1.06)
+	var colour := BURLAP[rng.randi() % BURLAP.size()] * rng.randf_range(0.95, 1.04)
 	var across := Vector3(along.z, 0.0, -along.x)
 	var seed := rng.randi()
 	# Slices along the bag, each a flat-bottomed oval, so it has the corners a filled bag has.
 	var slices := 9
 	for i in slices:
 		var t := (i + 0.5) / slices * 2.0 - 1.0
-		var full := pow(1.0 - pow(absf(t), 4.0), 0.5)
+		var full := pow(1.0 - pow(absf(t), 3.0), 0.5)
 		var at := middle + along * t * BAG.x * 0.47 * long + Vector3.DOWN * 0.012 * (1.0 - t * t)
 		var half := BAG.z * 0.5 * (0.72 + 0.28 * full) - BAG.y * 0.45
-		var thick := BAG.y * (0.36 + 0.21 * full)
+		var thick := BAG.y * (0.2 + 0.31 * full)
 		m.fill_capsule(at - across * half, at + across * half, thick, thick, colour, 0.06, seed)
 		m.fill_capsule(at - across * half * 0.5, at + across * half * 0.5, thick * 1.04, thick * 1.04, colour, 0.06, seed)
 	var end := middle + along * BAG.x * 0.47 * long * (1.0 if rng.randf() < 0.5 else -1.0)
-	m.paint_ellipsoid(end, Vector3(0.03, BAG.y * 0.5, BAG.z * 0.5), colour.darkened(0.3), 0.05, 3)
+	m.paint_ellipsoid(end, Vector3(0.03, BAG.y * 0.5, BAG.z * 0.5), colour.darkened(0.12), 0.05, 3)
 
 
 ## Planks nailed across an opening `size` wide and high, none quite level, with two uprights
