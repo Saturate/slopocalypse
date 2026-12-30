@@ -40,3 +40,11 @@ func test_where_a_soldier_died_stays_quiet() -> void:
 	assert_float(_against(spot)).is_equal(0.0)
 	(_enemies.get(&"_spots") as SquadSpots).note_death(spot, _enemies.call(&"_now"))
 	assert_float(_against(spot)).is_greater(0.0)
+
+
+func test_ground_somebody_holds_counts_against_a_spot() -> void:
+	var spot := Vector3(600.0, 0.0, 250.0)
+	assert_float(_against(spot)).is_equal(0.0)
+	_enemies.call(&"server_keep_clear", spot + Vector3(100.0, 30.0, 0.0), 160.0)
+	assert_float(_against(spot)).is_greater(0.0)
+	assert_float(_against(spot + Vector3(-80.0, 0.0, 0.0))).is_equal(0.0)

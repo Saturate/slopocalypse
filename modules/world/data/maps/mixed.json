@@ -403,6 +403,31 @@
           64.0
         ],
         "max_grade": 0.06
+      },
+      "base": {
+        "max_track": 300.0,
+        "count": [
+          3,
+          3
+        ],
+        "zones": [
+          "flat",
+          "open"
+        ],
+        "remoteness": [
+          0.2,
+          0.9
+        ],
+        "road": [
+          45.0,
+          220.0
+        ],
+        "spacing": 550.0,
+        "size": [
+          56.0,
+          56.0
+        ],
+        "max_grade": 0.08
       }
     }
   },

@@ -108,6 +108,8 @@ func test_no_grass_comes_up_through_a_shed() -> void:
 			sheds += 1
 			var at := Vector2(float(piece["at"][0]), float(piece["at"][2]))
 			var size := Vector2(float(piece["params"]["width"]), float(piece["params"]["depth"]))
+			if absf(sin(deg_to_rad(float(piece["yaw"])))) > 0.5:
+				size = Vector2(size.y, size.x)
 			var covered := (layout.get("bare", []) as Array).any(func(r: Array) -> bool:
 				return Rect2(float(r[0]), float(r[1]), float(r[2]) - float(r[0]), float(r[3]) - float(r[1])).grow(0.5).encloses(Rect2(at - size / 2.0, size)))
 			assert_bool(covered).override_failure_message("grass in a shed at the %s" % kind).is_true()

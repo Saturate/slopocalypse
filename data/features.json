@@ -43,6 +43,7 @@
     "suppression": true,
     "harbour": true,
     "weather": true,
-    "loading": true
+    "loading": true,
+    "bases": true
   }
 }

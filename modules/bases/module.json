@@ -1,0 +1,7 @@
+{
+  "id": "bases",
+  "depends_on": ["world", "sites", "enemies", "factions"],
+  "flag": "bases",
+  "entry": "bases_module.gd",
+  "debug_calls": ["bases"]
+}

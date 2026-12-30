@@ -3,13 +3,9 @@ extends Node3D
 ## Client: the long flags a faction hangs on a house it holds (CityHold), in its colour. A flag
 ## goes with the wall it hangs on.
 
-const SHADER := preload("res://modules/city/shaders/flag.gdshader")
 const CLOTH := Vector2(1.1, 3.3)
 const OFF_THE_WALL := 0.12
-const FOLDS := 10
 const LOOKS_EVERY := 0.5
-## The cloth is darker than the faction's uniform tint, which only colours cloth over cloth.
-const DYE := 0.5
 ## The pole a flag hangs from sticks out past the cloth by this much on each side.
 const POLE_PAST := 0.08
 const POLE_THICK := 0.045
@@ -23,20 +19,7 @@ static func on(house: CityBuilding, held: Dictionary) -> HouseFlags:
 	var flags := HouseFlags.new()
 	flags._house = house
 	flags.name = "HouseFlags"
-	var tint: Array = held["tint"]
-	var colour := Color(float(tint[0]), float(tint[1]), float(tint[2])) * DYE
-	var mesh := PlaneMesh.new()
-	mesh.size = CLOTH
-	mesh.orientation = PlaneMesh.FACE_Z
-	mesh.subdivide_depth = FOLDS
-	mesh.subdivide_width = 3
-	mesh.center_offset = Vector3(0.0, -CLOTH.y / 2.0, 0.0)
-	var cloth := ShaderMaterial.new()
-	cloth.shader = SHADER
-	cloth.set_shader_parameter(&"dye", colour)
-	cloth.set_shader_parameter(&"mark", absi(hash(held["faction"])) % 3)
-	cloth.set_shader_parameter(&"size", CLOTH)
-	mesh.material = cloth
+	var mesh := FactionFlag.cloth(CLOTH, str(held["faction"]), held["tint"])
 	var pole := _pole()
 	for at: Vector3 in held["flags"]:
 		var flag := MeshInstance3D.new()
