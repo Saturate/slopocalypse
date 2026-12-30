@@ -45,6 +45,14 @@ func _ready() -> void:
 	add_child(ground)
 	add_child(_camera)
 	_camera.fov = 50.0
+	_show()
+
+
+func _views() -> Array[Array]:
+	return VIEWS
+
+
+func _show() -> void:
 	for body in VoxParkedCar.BODIES.size():
 		var x := (body - 1) * 3.6
 		_stand("VoxParkedCar", {"body": float(body), "paint": float([1, 3, 0][body]), "seed": 3.0 + body}, Vector3(x, 0.0, 0.0), 0.25)
@@ -76,6 +84,7 @@ func _stand(generator: String, params: Dictionary, at: Vector3, turn: float) -> 
 
 
 func _process(_delta: float) -> void:
-	var view: Array = VIEWS[mini(_ticks / STEP, VIEWS.size() - 1)]
+	var views := _views()
+	var view: Array = views[mini(_ticks / STEP, views.size() - 1)]
 	_camera.look_at_from_position(view[0], view[1])
 	_ticks += 1

@@ -3,7 +3,7 @@ extends VoxGenerator
 ## What people put up to hold a place: sandbags in courses, straight or round a corner, planks
 ## nailed over a window or a door, a heap of tyres, a striped road barrier, and a deck that
 ## straddles a roof ridge for a lookout. Each on y 0, centred, the side it guards toward -Z.
-## Boards lie flat against z 0, so they go straight on a wall's face.
+## Sandbags are curved (SandBags), the rest voxels. Boards lie flat against z 0, so they go straight on a wall's face.
 
 const KINDS: Array[String] = ["Sandbags", "Sandbag corner", "Window boards", "Door boards", "Tyres", "Road barrier", "Roof lookout"]
 const SANDBAGS := 0
@@ -15,8 +15,6 @@ const BARRIER := 5
 const LOOKOUT := 6
 ## Width, height and depth of each kind, metres; the window boards' opening is a setting.
 const SIZES: Array[Vector3] = [Vector3(2.4, 1.05, 0.5), Vector3(1.9, 1.05, 1.9), Vector3(1.6, 1.6, 0.16), Vector3(1.5, 2.3, 0.16), Vector3(1.9, 1.1, 1.3), Vector3(2.4, 1.1, 0.6), Vector3(2.0, 2.4, 2.0)]
-const BAG := Vector3(0.48, 0.15, 0.27)
-const BURLAP: Array[Color] = [Color(0.56, 0.48, 0.33), Color(0.5, 0.44, 0.31), Color(0.61, 0.54, 0.39), Color(0.44, 0.42, 0.31)]
 const WOOD: Array[Color] = [Color(0.5, 0.38, 0.25), Color(0.44, 0.34, 0.23), Color(0.57, 0.45, 0.3), Color(0.4, 0.36, 0.3)]
 const NAIL := Color(0.2, 0.19, 0.19)
 const RUBBER := Color(0.085, 0.085, 0.09)
@@ -73,12 +71,9 @@ func build(values: Dictionary) -> VoxelModel:
 	var m := new_model()
 	m.setup(SIZES[kind] + Vector3(0.3, 0.2, 0.3) + Vector3.ONE * v * 2.0, v)
 	match kind:
-		SANDBAGS:
-			_row(m, Vector3(-SIZES[kind].x / 2.0, 0.0, 0.0), Vector3.RIGHT, SIZES[kind].x, 0.0, rng)
-		CORNER:
-			var s := SIZES[kind]
-			_row(m, Vector3(-s.x / 2.0, 0.0, -s.z / 2.0 + 0.22), Vector3.RIGHT, s.x, 0.0, rng)
-			_row(m, Vector3(-s.x / 2.0 + 0.22, 0.0, -s.z / 2.0 + 0.3), Vector3.BACK, s.z - 0.3, 0.5, rng)
+		SANDBAGS, CORNER:
+			m.set_material(VoxMaterials.index_of("furniture"))
+			SandBags.fill(m, _bags(kind, int(p["seed"])))
 		WINDOW_BOARDS:
 			_boards(m, Vector2(p["width"], p["height"]), float(p["slit"]) > 0.5, v, rng)
 		DOOR_BOARDS:
@@ -92,44 +87,29 @@ func build(values: Dictionary) -> VoxelModel:
 	return m
 
 
-## Courses of filled bags from `from` along `along`, each course half a bag on from the one
-## under it, the top one with a bag or two gone.
-func _row(m: VoxelModel, from: Vector3, along: Vector3, length: float, shift: float, rng: RandomNumberGenerator) -> void:
-	m.set_material(VoxMaterials.index_of("furniture"))
-	var courses := int(SIZES[SANDBAGS].y / BAG.y)
-	var across := Vector3(along.z, 0.0, along.x)
-	for course in courses:
-		var at := 0.0
-		var first := 0.55 if fposmod(course + shift * 2.0, 2.0) >= 1.0 else 1.0
-		while at < length - BAG.x * 0.3:
-			var long := minf(first, (length - at) / BAG.x)
-			var here := at + BAG.x * long / 2.0
-			at += BAG.x * long
-			first = 1.0
-			if course == courses - 1 and rng.randf() < 0.35:
-				continue
-			var middle := from + along * here + across * rng.randf_range(-0.025, 0.025) + Vector3.UP * (BAG.y * (course + 0.5) + 0.01)
-			_bag(m, middle, along.rotated(Vector3.UP, rng.randf_range(-0.07, 0.07)), long, rng)
+## The bags of a row or a corner, the top course with one or two gone.
+static func _bags(kind: int, seed: int) -> Array[Dictionary]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed, kind])
+	var s := SIZES[kind]
+	var keep := func(course: int, _middle: Vector3) -> bool: return course < SandBags.COURSES - 1 or rng.randf() > 0.35
+	if kind == SANDBAGS:
+		return SandBags.courses(SandBags.straight(Vector3(-s.x / 2.0, 0.0, 0.0), Vector3(s.x / 2.0, 0.0, 0.0)), SandBags.COURSES, 0.0, keep, rng)
+	var front := -s.z / 2.0 + 0.22
+	var side := -s.x / 2.0 + 0.22
+	var out := SandBags.courses(SandBags.straight(Vector3(-s.x / 2.0, 0.0, front), Vector3(s.x / 2.0, 0.0, front)), SandBags.COURSES, 0.0, keep, rng)
+	out.append_array(SandBags.courses(SandBags.straight(Vector3(side, 0.0, front + 0.08), Vector3(side, 0.0, s.z / 2.0)), SandBags.COURSES, 0.5, keep, rng))
+	return out
 
 
-## One bag lying along `along`: flat where bags press on it, round at the ends and sides,
-## tied at one end, sagging a little in the middle. `long` is its length in whole bags.
-func _bag(m: VoxelModel, middle: Vector3, along: Vector3, long: float, rng: RandomNumberGenerator) -> void:
-	var colour := BURLAP[rng.randi() % BURLAP.size()] * rng.randf_range(0.9, 1.06)
-	var across := Vector3(along.z, 0.0, -along.x)
-	var seed := rng.randi()
-	# Slices along the bag, each a flat-bottomed oval, so it has the corners a filled bag has.
-	var slices := 9
-	for i in slices:
-		var t := (i + 0.5) / slices * 2.0 - 1.0
-		var full := pow(1.0 - pow(absf(t), 4.0), 0.5)
-		var at := middle + along * t * BAG.x * 0.47 * long + Vector3.DOWN * 0.012 * (1.0 - t * t)
-		var half := BAG.z * 0.5 * (0.72 + 0.28 * full) - BAG.y * 0.45
-		var thick := BAG.y * (0.36 + 0.21 * full)
-		m.fill_capsule(at - across * half, at + across * half, thick, thick, colour, 0.06, seed)
-		m.fill_capsule(at - across * half * 0.5, at + across * half * 0.5, thick * 1.04, thick * 1.04, colour, 0.06, seed)
-	var end := middle + along * BAG.x * 0.47 * long * (1.0 if rng.randf() < 0.5 else -1.0)
-	m.paint_ellipsoid(end, Vector3(0.03, BAG.y * 0.5, BAG.z * 0.5), colour.darkened(0.3), 0.05, 3)
+func looks(values: Dictionary) -> PartedModel:
+	var p := with_defaults(values)
+	var kind := int(p["kind"])
+	if kind != SANDBAGS and kind != CORNER:
+		return null
+	var seed := int(p["seed"])
+	return PartedModel.of("sandbags %d %d" % [kind, seed], YardParts.surface.bind(seed, 0.2), func(materials: Array[Material]) -> Array[Dictionary]:
+		return YardParts.whole(SandBags.mesh(VoxBarricade._bags(kind, seed)), materials[0]))
 
 
 ## Planks nailed across an opening `size` wide and high, none quite level, with two uprights
@@ -250,7 +230,8 @@ func _lookout(m: VoxelModel, v: float, rng: RandomNumberGenerator) -> void:
 		var x := -half + i * v
 		var fold := 0.03 * sin(x * 13.0)
 		m.fill_box(Vector3(x, DECK + 0.06, -half - PLANK - v + fold - 0.03), Vector3(x + v * 1.01, DECK + RAIL + 0.01, -half - PLANK + fold - 0.03), TARP.darkened(0.12 * (0.5 + 0.5 * sin(x * 13.0))), 0.04, 6)
-	for i in 3:
-		_bag(m, Vector3(-0.55 + i * 0.5, DECK + BAG.y / 2.0, -half + 0.24), Vector3.RIGHT, 1.0, rng)
-	for i in 2:
-		_bag(m, Vector3(-0.3 + i * 0.5, DECK + BAG.y * 1.5, -half + 0.24), Vector3.RIGHT, 1.0, rng)
+	var bags: Array[Dictionary] = []
+	for i in 5:
+		var course := i / 3
+		bags.append({"middle": Vector3(-0.55 + (i % 3) * 0.5 + course * 0.25, DECK + SandBags.BAG.y * (course + 0.5), -half + 0.24), "along": Vector3.RIGHT, "long": 1.0, "seed": rng.randi()})
+	SandBags.fill(m, bags)
