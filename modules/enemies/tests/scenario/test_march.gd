@@ -78,3 +78,15 @@ func test_after_a_chase_it_goes_on_with_its_march() -> void:
 		return not brain.is_marching())
 	assert_float(nearest[0]).override_failure_message("it cut straight to the end").is_less(EnemyBrain.ARRIVED + 0.3)
 	assert_float((man as Node3D).global_position.distance_to(POINTS[1])).is_less(EnemyBrain.ARRIVED + 0.3)
+
+
+func test_a_foe_gone_from_the_world_in_mid_fight_is_forgotten() -> void:
+	var man := _squad(1)[0]
+	var brain := _brain(man)
+	var gone := (load("res://modules/player/scenes/player.tscn") as PackedScene).instantiate() as Node3D
+	brain.target = gone
+	brain.state = EnemyBrain.State.FIGHT
+	gone.free()
+	await _walk(20.0, func() -> bool: return not brain.is_marching())
+	assert_int(brain.state).is_equal(EnemyBrain.State.PATROL)
+	assert_float((man as Node3D).global_position.distance_to(POINTS[1])).is_less(EnemyBrain.ARRIVED + 0.3)

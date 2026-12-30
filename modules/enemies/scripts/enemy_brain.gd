@@ -324,6 +324,10 @@ func _physics_tick(delta: float) -> void:
 	_refresh_rivals(delta)
 	_walking = false
 	_walk_keeps_look = false
+	# A foe can leave the world in the middle of a fight: a squad taken out of it, a player who
+	# disconnects. A freed one compares equal to null.
+	if state != State.PATROL and not is_instance_valid(target):
+		_forget()
 	var seen := _find_target()
 	if seen != null:
 		if target != seen:
@@ -339,14 +343,8 @@ func _physics_tick(delta: float) -> void:
 		# Ducking out of sight behind cover should not cost the whole aim: it fades.
 		_seen_for = maxf(_seen_for - delta * 2.0, 0.0)
 		_lost_for += delta
-		if _lost_for > float(config["forget_seconds"]) or not is_instance_valid(target):
-			target = null
-			_engaged_with = null
-			state = State.PATROL
-			if _marching.is_empty():
-				_goal = _patrol_point()
-			else:
-				_next_leg()
+		if _lost_for > float(config["forget_seconds"]):
+			_forget()
 		elif _lost_for > float(config["chase_seconds"]):
 			state = State.PATROL
 		else:
@@ -389,6 +387,17 @@ func _physics_tick(delta: float) -> void:
 	intent.look_yaw = _yaw
 	intent.look_pitch = _pitch
 	intent.remote_look = true
+
+
+## Back to its patrol, post or march with nobody in mind.
+func _forget() -> void:
+	target = null
+	_engaged_with = null
+	state = State.PATROL
+	if _marching.is_empty():
+		_goal = _patrol_point()
+	else:
+		_next_leg()
 
 
 func _patrol(delta: float, intent: PlayerIntent) -> void:
