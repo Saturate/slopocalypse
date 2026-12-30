@@ -39,7 +39,8 @@ export default playtest({ title: "A faction's main base", needs: ["bases", "site
 		await s.teleport("Ana", spot(3, 0.6, -40));
 		await ana.worldReady();
 		await s.lookAt("Ana", spot(0, 2.5, -10));
-		await sleep(2500);
+		await t.expect.poll(async () => await ana.call("sites:pending"), { what: "Ana: buildings still going up", timeout: 60_000 }).toBe(0);
+		await sleep(1500);
 		await ana.screenshot("gate", { expect: "The gate of a walled yard held by armed soldiers: a watchtower, sandbags at the gate, huts behind it and a flag on a pole." });
 	});
 

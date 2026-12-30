@@ -63,6 +63,8 @@ func test_a_point_walled_in_is_passed_over() -> void:
 func test_after_a_chase_it_goes_on_with_its_march() -> void:
 	var man := _squad(1)[0]
 	var brain := _brain(man)
+	var gone: PlayerController = auto_free((load("res://modules/player/scenes/player.tscn") as PackedScene).instantiate())
+	brain.target = gone
 	brain.state = EnemyBrain.State.CHASE
 	brain.last_seen = (man as Node3D).global_position
 	brain.set(&"_lost_for", 1000.0)
