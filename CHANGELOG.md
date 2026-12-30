@@ -1,5 +1,181 @@
 # Changelog
 
+## 0.15.0 - 2026-12-30
+
+### slopocalypse
+
+#### The city runs much faster: buildings and streets far away are drawn simpler, and look the same
+
+#### A squad that captures a house boards up its windows, puts sandbags by the door and posts a lookout on the roof
+
+#### The pickup has round wheels, sloped and rounded panels, see-through windows, and shiny paint that wears to bare metal, rust and mud
+
+#### No more stutter at a mission after every kill once its buildings have been shot at
+
+#### Trees about 70 metres away no longer go missing, and distant roads cost far less to draw
+
+#### Shorter stutters while city buildings come into view
+
+#### The trader's goods are bigger, with a name and price under each and how many tokens you are short; counts stay visible on your gear while you sell
+
+#### Vests and helmets are cut to the body: soft vests, plate carriers and heavy armour each have their own shape, and you can see the eyes under a helmet
+
+#### Headshots land on someone crawling who looks up or down
+
+#### Farm and outpost huts stand on grass instead of ragged brown patches
+
+#### Smoother frames while trees, rocks and grass load in around you
+
+#### The benchmark in the menu no longer piles every soldier in the world onto one street crossing
+
+#### What falls off a house piles up in the street: climb the heap or take cover behind it
+
+#### Blasts char the ground and singe the grass round their craters
+
+#### City houses are drawn in brick and mortar, concrete, plaster, roof tiles and floorboards instead of plain blocks
+
+#### City flats no longer have windows that look straight into the neighbouring building's wall
+
+#### Blasts throw out what the wall was made of: whole bricks, wood splinters, concrete chunks and plaster, which stay lying in the street
+
+#### Bullets take time to fly and drop on the way: lead a runner, set your scope to 100, 200 or 300 m with Z, and watch tracers cross the field
+
+#### Walls, floors and roofs break off raggedly, and windows reflect the sky
+
+#### Brick walls look like fired clay instead of red paint, blank end walls have bricked-up windows, and rocks and pines are no longer nearly black
+
+#### Meadows: grass grows tall in patches and short along roads and yards, and gusts of wind roll through it
+
+#### City houses have proper window frames, curtains, gutters and downpipes, and a falling house throws up a cloud that fills the street
+
+#### City houses come down: blow the ground floor out from under a wall and it groans, cracks and falls into the street, and hurts whoever is under it
+
+#### Less stutter when you arrive somewhere new: pylons, fences and other repeated things are made in the background
+
+#### New enemy squads no longer appear in plain view, and a place where you just fought stays quiet for a few minutes
+
+#### The city's outer streets end at a kerb, a footway and hedges you can hide behind instead of in the grass, and bare house ends have pictures painted on them
+
+#### People in the city wear their own clothes, walk the pavements and zebra crossings instead of into walls, and run for a door or jump clear of your car
+
+#### Getting into a world is faster, and the loading bar fills as the world is drawn instead of the game freezing for several seconds
+
+#### Trees have bark, branches and leaves that move in the wind, and oaks, birches, lindens, spruces and pines look like themselves. They fade in far off instead of popping up
+
+#### Missions start and end at a canvas-covered lorry with benches in the back, its headlights on. Climb in or stand by it to ride
+
+#### Big blue BLÅGUL warehouses stand beside the roads: walk in between the shelves and search their blue crates for KÖTTBOLLAR, SNABBMIDDAG and the rest. The map changed, so a save for the old map is set aside and a fresh one starts.
+
+#### You get hungry and thirsty now: 33 Nordic foods and drinks turn up in crates, on soldiers and at the trader. Run dry and you can't sprint. Open the Surströmming with care
+
+#### The city's avenues have cycle tracks, and its streets are full of what people left: parked cars and wrecks, bicycles, bins, benches, bus stops and washing in the courtyards
+
+#### You are hurt where you are hit: arms, legs, chest, stomach and head each take damage, bleed, break or come off. Bandages, tourniquets, splints, painkillers and surgery kits treat you or a teammate beside you, and a lost leg leaves you crawling until someone puts it back
+
+#### Fewer stutters when a city or farm building comes into view: big buildings are drawn over a few frames
+
+#### Roads, streets, rocks and windows no longer change all at once as you come closer, and windows far off don't glow white in the haze
+
+#### Vests and helmets: they stop rounds by class, wear down as they are hit, slow you when heavy, and the trader repairs them. Soldiers wear them too, more of it the further out you go
+
+#### A "Thick grass" setting: turn it off for lighter grass on slower machines
+
+#### Less stutter when a city comes into view: its streets and pavements are made in the background
+
+#### Small craters show bare earth instead of green
+
+#### Pigeons sit in the city's squares, yards and on its roofs, and fly up when somebody comes near or shoots, so a flock going up can give someone away. Some chimneys smoke, and paper and bags blow down the streets
+
+#### No more slivers of window beside the gateways into the courtyards
+
+#### Thunderstorms: dark clouds, driving rain, lightning that lights up the streets, and thunder that follows by distance. A setting makes the flashes softer
+
+#### New lighting: a blue sky at noon, cool shadows at sunset, rooms without the blue tint, and city nights lit by the street lamps
+
+#### When a house loses its front, the roof over it comes down too, rafters and all, and every room inside has its own wall colour
+
+#### Tall grass parts round you, lies flat behind cars and under blasts, and slowly stands up again
+
+#### Smaller hitches while city buildings go up around you
+
+#### Smoke and dust are soft clouds instead of stacked see-through cubes
+
+#### People have real faces, hands and clothes: no more bodies built from blocks
+
+#### Explosions burst into a fireball with flying embers, and light up everything around them as they fade
+
+#### You no longer come back from the dead on top of someone standing at the camp
+
+#### City windows light up in the evening and go dark one by one through the night, and anyone standing behind a lit one shows as a dark shape
+
+#### Joining a game stutters less: street lamps, the harbour and the camp fence no longer all go up in one frame
+
+#### Blast holes in city houses have ragged, sooty edges, blow out whole windows and leave nothing hanging in the air
+
+#### Guns show a flash of bright cubes at the muzzle, bigger on machine guns and nearly hidden by a suppressor, and no longer paint the ground yellow by day
+
+#### Office towers in the city
+
+Office towers up to 18 floors stand round the city's square. You can walk up them, guards watch from them, and they come down when their columns go
+
+#### Smoke and dust from blasts are cubes that start as black soot, rise, pale and thin out, instead of a soft haze
+
+#### Shade in daylight is grey instead of navy blue
+
+#### Distant trees no longer have gaps in their trunks
+
+#### Reloading into a magazine of another size with the trigger held no longer makes the old gun misfire
+
+#### Rounds come in types: full metal jacket, armour-piercing, tracer, soft point and hollow point, each with its own damage, what it goes through and its price. Tracer rounds leave a streak you can see, and soldiers carry the better rounds the deeper in they are
+
+#### Houses, trees and parked cars round you stand before the loading screen leaves, and the city shows from far off right away
+
+#### Loading into a world shows a picture of it, what the game is doing, how far it is and a tip, and it stays up until you can play; if joining fails, it says why there
+
+#### Street lamps light the street below them instead of whole house fronts, so nights are darker
+
+#### Explosions throw up bits of what they hit: earth from a field, asphalt from a road, brick or wood from a building
+
+#### A captured house in the city
+
+A squad at war with the city's guards has taken a house: their flags hang on it, men watch from its windows, door and stairs, and their supplies are upstairs. Clear it out, and later another squad takes another house
+
+#### The game no longer stutters when mission buildings and water towers come into view
+
+#### Crouch or crawl in tall grass and soldiers only spot you from close by, until you fire
+
+#### Explosions shake your view when they are close, push a ring of dust along the ground and leave it scorched; the shake can be turned off in the settings
+
+#### Houses have real windows in the walls that face a side street
+
+#### Weather: clouds roll in, rain falls and splashes, streets get wet and mirror lamps and windows in their puddles, and it stays dry under a roof
+
+#### Rockets, charges and other blasts tear holes in the city's apartment blocks: shoot your own way in
+
+### Internal
+
+#### Sandbags, window and door boards, tyres, a road barrier and a roof lookout in the asset library
+
+#### Six pictures for the loading screen, with the setups that make them
+
+#### A lorry with a canvas cover and benches in the asset library
+
+#### Models and icons for food and drink (not in the game yet)
+
+#### Bench runs keep their bots supplied with rounds, so the walk, bot, crowd and range benches measure the same shooting from start to end
+
+#### The gate no longer misses an engine error printed while another line was half written
+
+#### Ground that can get wet, for the rain to come
+
+#### The rule that works out which part of a building falls when its supports go
+
+#### The test of where birds and smoke have room waits for the city instead of counting physics steps
+
+#### Street models for the city, in the asset library: parked cars and wrecks, bicycles, bins, a skip, a bench, a bus shelter, signs, a cafe table, a market stall, washing and pigeons
+
+#### Models and icons for medical supplies, severed limbs, the body figure and condition signs
+
 ## 0.14.0 - 2026-12-06
 
 ### slopocalypse
