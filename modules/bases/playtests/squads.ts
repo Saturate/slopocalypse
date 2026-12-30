@@ -29,8 +29,7 @@ export default playtest({ title: "Squads on the road", needs: ["bases", "sites",
 	await t.expect.poll(async () => new Set((await squadsOf(s.server)).map((q) => q.faction)).size, { what: "factions with a squad out", timeout: 30_000 }).toBe(3);
 	const all = await squadsOf(s.server);
 	t.note(all.map((q) => `${q.faction} ${q.leg} ${Math.round(q.along)} of ${Math.round(q.length)} m, ${q.strength} strong`).join("; "));
-	const pick = all.findIndex((q) => q.leg === "out" && q.men.length === 0 && q.length - q.along > 150 && q.along > 40 && far(q) > 520);
-	const first = all[pick];
+	const first = all.filter((q) => q.leg === "out" && q.men.length === 0 && q.length - q.along > 200 && far(q) > 520).sort((a, b) => a.length - a.along - (b.length - b.along))[0];
 	if (first === undefined) throw new Error("no squad far from camp on its way out");
 	const mine = async (): Promise<Squad> => {
 		const now = (await squadsOf(s.server)).filter((q) => q.faction === first.faction && Math.abs(q.length - first.length) < 0.5);
@@ -48,7 +47,7 @@ export default playtest({ title: "Squads on the road", needs: ["bases", "sites",
 
 	await t.step("someone comes by: they are there and walk on", async () => {
 		const there = await mine();
-		await s.teleport("Ana", [there.at[0] + 32, there.at[1] + 1.5, there.at[2] + 32]);
+		await s.teleport("Ana", [there.at[0] + 14, there.at[1] + 1.5, there.at[2] + 14]);
 		await t.expect.poll(async () => (await mine()).men.length, { what: "soldiers in the world", timeout: 15_000 }).toBe(there.strength);
 		await ana.worldReady();
 		const met = await mine();

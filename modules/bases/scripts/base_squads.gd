@@ -4,9 +4,10 @@ extends Node
 ## there, stay a while and walk home. A squad nobody is near is a record moving along its way
 ## (SquadTrip), which costs nothing; its soldiers appear where it has got to once a player comes
 ## within `appear` metres, further off than any client is sent them, and are taken away again
-## past `vanish`.
+## past `vanish`: at once when they walk in peace, after `fight_seconds` when they are in a
+## fight, since one where neither side has a clear shot or the nerve to close in never ends.
 
-const REQUIRED := {"out_at_once": TYPE_FLOAT, "size": TYPE_ARRAY, "every_seconds": TYPE_FLOAT, "stay_seconds": TYPE_ARRAY, "pace": TYPE_FLOAT, "appear": TYPE_FLOAT, "vanish": TYPE_FLOAT, "beside_road": TYPE_FLOAT, "check_seconds": TYPE_FLOAT}
+const REQUIRED := {"out_at_once": TYPE_FLOAT, "size": TYPE_ARRAY, "every_seconds": TYPE_FLOAT, "stay_seconds": TYPE_ARRAY, "pace": TYPE_FLOAT, "appear": TYPE_FLOAT, "vanish": TYPE_FLOAT, "fight_seconds": TYPE_FLOAT, "beside_road": TYPE_FLOAT, "check_seconds": TYPE_FLOAT}
 ## A squad has come to the end of its way when the one in front is this near, metres.
 const THERE := 6.0
 ## Metres between two of them on the way.
@@ -20,6 +21,8 @@ var trips: Array[SquadTrip] = []
 
 ## The soldiers of each trip that is in the world.
 var _men: Dictionary[SquadTrip, Array] = {}
+## Seconds each of those has been past `vanish` from everyone.
+var _alone_for: Dictionary[SquadTrip, float] = {}
 var _next_in: Array[float] = []
 var _since := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -115,7 +118,7 @@ func _follow(trip: SquadTrip, seconds: float, players: Array[Vector3]) -> void:
 	_men[trip] = men
 	trip.strength = men.size()
 	if men.is_empty():
-		_men.erase(trip)
+		_let_go(trip)
 		return
 	var before := trip.leg
 	if trip.leg == SquadTrip.Leg.THERE:
@@ -127,10 +130,17 @@ func _follow(trip: SquadTrip, seconds: float, players: Array[Vector3]) -> void:
 	var nearest := INF
 	for man: Node3D in men:
 		nearest = minf(nearest, _nearest(man.global_position, players))
-	if nearest > float(config["vanish"]) and men.all(func(man: Node) -> bool: return bool(_soldiers().call(&"is_patrolling", man))):
+	_alone_for[trip] = _alone_for.get(trip, 0.0) + seconds if nearest > float(config["vanish"]) else 0.0
+	var at_peace := men.all(func(man: Node) -> bool: return bool(_soldiers().call(&"is_patrolling", man)))
+	if nearest > float(config["vanish"]) and (at_peace or _alone_for[trip] > float(config["fight_seconds"])):
 		for man: Node in men:
 			man.queue_free()
-		_men.erase(trip)
+		_let_go(trip)
+
+
+func _let_go(trip: SquadTrip) -> void:
+	_men.erase(trip)
+	_alone_for.erase(trip)
 
 
 func _measure(trip: SquadTrip, men: Array) -> void:

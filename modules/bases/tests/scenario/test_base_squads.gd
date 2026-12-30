@@ -60,7 +60,7 @@ func before_test() -> void:
 	add_child(_player)
 	_player.global_position = Vector3(0, 0, 5000)
 	_squads = auto_free(BaseSquads.new())
-	_squads.config = {"out_at_once": 1.0, "size": [4.0, 4.0], "every_seconds": 1000.0, "stay_seconds": [60.0, 60.0], "pace": 2.0, "beside_road": 2.0, "appear": 350.0, "vanish": 400.0, "check_seconds": 0.5}
+	_squads.config = {"out_at_once": 1.0, "size": [4.0, 4.0], "every_seconds": 1000.0, "stay_seconds": [60.0, 60.0], "pace": 2.0, "beside_road": 2.0, "appear": 350.0, "vanish": 400.0, "fight_seconds": 30.0, "check_seconds": 0.5}
 	_squads.bases = [{"faction": "militia", "frame": Transform3D.IDENTITY, "men": []}]
 	_squads.set_physics_process(false)
 	add_child(_squads)
@@ -117,11 +117,23 @@ func test_one_who_gave_up_does_not_hold_the_others_back() -> void:
 	assert_int(_trip().strength).is_equal(3)
 
 
-func test_nobody_vanishes_out_of_a_fight() -> void:
+func test_nobody_vanishes_out_of_a_fight_until_it_has_dragged_on_unseen() -> void:
 	_meet_at(300.0)
 	_soldiers.fighting = true
 	_player.global_position = Vector3(0, 0, 5000)
 	_squads.server_update(0.5)
+	assert_int(_men().size()).is_equal(4)
+	_squads.server_update(20.0)
+	assert_int(_men().size()).is_equal(4)
+	_squads.server_update(10.0)
+	assert_int(_men().size()).is_equal(0)
+	assert_int(_trip().strength).is_equal(4)
+
+
+func test_a_fight_someone_is_near_goes_on() -> void:
+	_meet_at(300.0)
+	_soldiers.fighting = true
+	_squads.server_update(100.0)
 	assert_int(_men().size()).is_equal(4)
 
 
