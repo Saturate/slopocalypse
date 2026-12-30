@@ -51,6 +51,10 @@ const GRASS_STEP := 0.5
 const LEAD_STEP := 10.0
 ## Close enough to a patrol point to count as there.
 const ARRIVED := 1.5
+## A point of a march is passed over when walking there took longer than at this pace (m/s),
+## and this many seconds more.
+const LEG_SLOWEST := 1.2
+const LEG_SPARE := 4.0
 ## Between thinks a walk stops this close to its goal at the latest, so it never overshoots
 ## an arrival the next think would have counted (cover, corners).
 const HALT := 0.15
@@ -126,6 +130,9 @@ var _burst_left := 0.0
 var _burst_pause := 0.0
 var _error := Vector2.ZERO
 var _route_index := 0
+## Points still to walk on a march (`march`), and how long it gives the next one.
+var _marching: Array[Vector3] = []
+var _leg_left := 0.0
 var _scan_time := 0.0
 var _evaluate_in := 0.0
 ## Cover: the spot it uses (valid while `_has_cover`), when it looks again, and the peek cycle.
@@ -317,6 +324,10 @@ func _physics_tick(delta: float) -> void:
 	_refresh_rivals(delta)
 	_walking = false
 	_walk_keeps_look = false
+	# A foe can leave the world in the middle of a fight: a squad taken out of it, a player who
+	# disconnects. A freed one compares equal to null.
+	if state != State.PATROL and not is_instance_valid(target):
+		_forget()
 	var seen := _find_target()
 	if seen != null:
 		if target != seen:
@@ -332,11 +343,8 @@ func _physics_tick(delta: float) -> void:
 		# Ducking out of sight behind cover should not cost the whole aim: it fades.
 		_seen_for = maxf(_seen_for - delta * 2.0, 0.0)
 		_lost_for += delta
-		if _lost_for > float(config["forget_seconds"]) or not is_instance_valid(target):
-			target = null
-			_engaged_with = null
-			state = State.PATROL
-			_goal = _patrol_point()
+		if _lost_for > float(config["forget_seconds"]):
+			_forget()
 		elif _lost_for > float(config["chase_seconds"]):
 			state = State.PATROL
 		else:
@@ -381,7 +389,21 @@ func _physics_tick(delta: float) -> void:
 	intent.remote_look = true
 
 
+## Back to its patrol, post or march with nobody in mind.
+func _forget() -> void:
+	target = null
+	_engaged_with = null
+	state = State.PATROL
+	if _marching.is_empty():
+		_goal = _patrol_point()
+	else:
+		_next_leg()
+
+
 func _patrol(delta: float, intent: PlayerIntent) -> void:
+	if not _marching.is_empty():
+		_march_on(delta, intent)
+		return
 	if has_post and route.is_empty():
 		_hold_post(delta, intent)
 		return
@@ -396,6 +418,41 @@ func _patrol(delta: float, intent: PlayerIntent) -> void:
 		_goal = _patrol_point()
 		intent.move = Vector2.ZERO
 		return
+	_walk_toward(_goal, delta, intent, float(config["walk_speed_share"]))
+
+
+## Walks `points` one after the other without stopping, then stands guard at the last, facing
+## `yaw`. A fight on the way interrupts it; afterwards it goes on from the next point. One it
+## can't get to in the time the walk should take (something stands there) is passed over.
+func march(points: Array[Vector3], yaw: float) -> void:
+	if points.is_empty():
+		return
+	route.clear()
+	has_post = true
+	post_yaw = yaw
+	home = points[points.size() - 1]
+	_marching = points.duplicate()
+	_pause = 0.0
+	_next_leg()
+
+
+func is_marching() -> bool:
+	return not _marching.is_empty()
+
+
+func _next_leg() -> void:
+	_goal = _marching[0]
+	_leg_left = body.global_position.distance_to(_goal) / LEG_SLOWEST + LEG_SPARE
+
+
+func _march_on(delta: float, intent: PlayerIntent) -> void:
+	_leg_left -= delta
+	var flat := Vector2(_goal.x - body.global_position.x, _goal.z - body.global_position.z)
+	if flat.length() < ARRIVED or _leg_left <= 0.0:
+		_marching.pop_front()
+		if _marching.is_empty():
+			return
+		_next_leg()
 	_walk_toward(_goal, delta, intent, float(config["walk_speed_share"]))
 
 

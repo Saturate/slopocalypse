@@ -76,6 +76,7 @@ func _ready() -> void:
 	EventBus.subscribe(&"city.held", _on_held)
 	EventBus.subscribe(&"city.fortified", _on_fortified)
 	Net.peer_joined.connect(_on_peer_joined)
+	add_to_group(&"city_api")
 
 
 func _exit_tree() -> void:
@@ -160,6 +161,21 @@ func _on_fortified(p: Dictionary) -> void:
 func _fortify(house: String) -> void:
 	if _fort == null and str(_fortified.get("house", "")) == house:
 		_fort = HouseFort.on(site.houses[house], _fortified["pieces"])
+
+
+## Server: along the pavements from the edge of the city nearest `from` to the door of a house,
+## which one `pick` (0 to 1) decides. Empty before the city stands.
+func way_to_a_door(from: Vector3, pick: float) -> Array[Vector3]:
+	if civilians == null or (site.plan["buildings"] as Array).is_empty():
+		return []
+	var buildings: Array = site.plan["buildings"]
+	return civilians.pavements().route(from, civilians.door_of(buildings[mini(int(pick * buildings.size()), buildings.size() - 1)]))
+
+
+## Server: a squad of `faction`, `strong` men, has walked to `at`; true when it moves into a
+## house there (CityHold.server_move_in).
+func server_move_in(faction: String, strong: int, at: Vector3) -> bool:
+	return hold != null and hold.server_move_in(faction, strong, at)
 
 
 ## Server, for playtests: the house a squad holds: {house, faction, at, yaw, men: paths of those

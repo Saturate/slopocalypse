@@ -19,6 +19,9 @@ var _site_feet: Array[Rect2] = []
 ## Each footprint's site kind, in the same order.
 var _site_kinds: Array[String] = []
 
+## The roads as ways to walk, made when somebody first asks.
+var _ways: RoadWays
+
 
 func _init(built: Dictionary, water_config: Dictionary) -> void:
 	map = built
@@ -214,6 +217,20 @@ func sites(kind: String) -> Array[Vector3]:
 		if s["kind"] == kind:
 			var c: Vector2 = s["centre"]
 			out.append(Vector3(c.x, height_at(c.x, c.y), c.y))
+	return out
+
+
+## The way along the roads from near `from` to near `to`, on the ground (RoadWays): walked by the
+## roadside, `beside` metres to the right of its middle. Empty when no road leads there.
+func road_way(from: Vector3, to: Vector3, beside: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var net: RoadNetwork = map.get("net")
+	if net == null:
+		return out
+	if _ways == null:
+		_ways = RoadWays.make(net.roads())
+	for p in RoadWays.beside(_ways.between(Vector2(from.x, from.z), Vector2(to.x, to.z)), beside):
+		out.append(Vector3(p.x, height_at(p.x, p.y), p.y))
 	return out
 
 

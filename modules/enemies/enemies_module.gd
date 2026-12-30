@@ -26,6 +26,8 @@ const REQUIRED := {
 const FIRST_ID := -1000
 ## Tries at a squad spot clear of every player before taking the last one.
 const SPOT_TRIES := 8
+## Metres between soldiers walking one behind the other.
+const MARCH_GAP := 2.5
 
 var config: Dictionary = {}
 var _spawner := MultiplayerSpawner.new()
@@ -260,13 +262,60 @@ func server_spawn_squad(size: int, centre: Variant = null) -> Array[Node]:
 	return out
 
 
+## Server: a squad of `faction` on its way (#343), one behind the other at `spots`: what each
+## of them is spawned from, for `server_spawn_marcher` to land one a tick.
+func server_plan_march(faction: String, spots: Array[Vector3]) -> Array[Dictionary]:
+	var plan := _plan_squad(spots.size(), spots[0], faction)
+	for i in plan.size():
+		plan[i]["position"] = spots[i] + Vector3.UP * 0.3
+	return plan
+
+
+## Server: the soldier `place` in the row of `of`, walking `points` to the end.
+func server_spawn_marcher(info: Dictionary, points: Array[Vector3], place: int, of: int) -> Node:
+	var soldier := _spawn_one(info)
+	_send_marching(soldier, points, place, of)
+	return soldier
+
+
+## Server: `squad` walks `points` one behind the other and stands guard where they end, each a
+## few steps short of the one before and looking another way.
+func server_march(squad: Array, points: Array[Vector3]) -> void:
+	for i in squad.size():
+		_send_marching(squad[i], points, i, squad.size())
+
+
+func _send_marching(soldier: Node, points: Array[Vector3], place: int, of: int) -> void:
+	var brain := soldier.get_node_or_null("Brain") as EnemyBrain
+	if brain != null:
+		brain.march(_short_of(points, place * MARCH_GAP), TAU * place / of)
+
+
+## `points` cut `metres` before their end, the last one kept when they are shorter than that.
+static func _short_of(points: Array[Vector3], metres: float) -> Array[Vector3]:
+	var out: Array[Vector3] = points.duplicate()
+	var left := metres
+	while out.size() > 1:
+		var last: Vector3 = out[out.size() - 1]
+		var before: Vector3 = out[out.size() - 2]
+		var step := last.distance_to(before)
+		if step >= left:
+			out[out.size() - 1] = last.move_toward(before, left)
+			break
+		left -= step
+		out.pop_back()
+	return out
+
+
 ## Spawn data for a squad of `size` around `centre` or a spread spot: one faction to a squad
 ## (the factions module picks by weight; without it, one side). Its first soldier may be the
 ## faction's marksman and its last the faction's gunner, each with their own gear.
-func _plan_squad(size: int, centre: Variant = null) -> Array[Dictionary]:
+func _plan_squad(size: int, centre: Variant = null, of_faction := "") -> Array[Dictionary]:
 	var at: Vector3 = centre if centre is Vector3 else _spread_spot()
 	var api := _factions()
-	var faction := str(api.call(&"pick", _rng)) if api != null else ""
+	var faction := of_faction
+	if faction.is_empty() and api != null:
+		faction = str(api.call(&"pick", _rng))
 	var info_of: Dictionary = api.call(&"info", faction) if api != null else {}
 	var marksman := role_gear(info_of, "marksman", _rng.randf())
 	var gunner := role_gear(info_of, "gunner", _rng.randf())
@@ -397,6 +446,12 @@ func server_spawn_civilian(at: Vector3, yaw: float, refuges: Array, paths: Objec
 	if brain != null:
 		brain.paths = paths
 	return person
+
+
+## Server: still on a march it was sent on.
+func is_marching(soldier: Node) -> bool:
+	var brain := soldier.get_node_or_null("Brain") as EnemyBrain
+	return brain != null and brain.is_marching()
 
 
 ## Server: is `soldier` on patrol or at its post with nobody in mind (not fighting, chasing or

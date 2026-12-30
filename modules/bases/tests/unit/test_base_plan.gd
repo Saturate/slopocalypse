@@ -28,6 +28,7 @@ func test_a_field_missing_deeper_down_is_reported() -> void:
 		func(cfg: Dictionary) -> void: (cfg["posts"][0] as Dictionary).erase("yaw"),
 		func(cfg: Dictionary) -> void: cfg["posts"][0]["at"] = [1.0, 2.0],
 		func(cfg: Dictionary) -> void: cfg["routes"] = [[]],
+		func(cfg: Dictionary) -> void: (cfg["squads"]["carry"] as Dictionary).erase("loot"),
 		func(cfg: Dictionary) -> void: cfg["flag"]["cloth"] = [1.0]]:
 		var cfg := _config().duplicate(true)
 		broken.call(cfg)
@@ -91,6 +92,17 @@ func test_the_ways_they_walk_are_clear() -> void:
 			for step in 41:
 				var at := a.lerp(b, step / 40.0)
 				assert_bool(_free(at, solid)).override_failure_message("the way from %s to %s runs into something at %s" % [a, b, at]).is_true()
+
+
+func test_squads_get_out_through_the_gate() -> void:
+	var solid := _solid()
+	var muster: Array = _config()["squads"]["muster"]
+	for side: float in [-1.0, 1.0]:
+		var way: Array = muster + [[side * float(_config()["squads"]["beside_road"]), 0.0, -30.0]]
+		for i in range(1, way.size()):
+			for step in 41:
+				var at := BasePlan.point(way[i - 1]).lerp(BasePlan.point(way[i]), step / 40.0)
+				assert_bool(_free(at, solid)).override_failure_message("something stands at %s" % at).is_true()
 
 
 ## What stands in the yard, as ground rectangles in the layout's own frame. Sheds count whole:

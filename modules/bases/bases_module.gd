@@ -14,6 +14,7 @@ var config: Dictionary = {}
 var _bases: Array[Dictionary] = []
 ## Server: posts still to be manned for the first time, as [base, post].
 var _to_man: Array[Vector2i] = []
+var _squads: BaseSquads
 
 
 func _ready() -> void:
@@ -26,6 +27,11 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	EventBus.unsubscribe(&"world.ready", _on_world_ready)
+
+
+## Server: the squads out on an errand (BaseSquads.report).
+func squads() -> Array:
+	return _squads.report() if _squads != null else []
 
 
 ## The bases as they are now: [{faction, at, yaw, alive, men (paths of those who hold it)}].
@@ -63,6 +69,13 @@ func _on_world_ready(_payload: Dictionary) -> void:
 			var flag := BaseFlag.of(base["faction"], (factions.call(&"info", base["faction"]) as Dictionary).get("tint", [1.0, 1.0, 1.0]), config["flag"])
 			add_child(flag)
 			flag.transform = (base["frame"] as Transform3D).translated_local(BasePlan.point(config["flag"]["at"]))
+
+	if multiplayer.is_server() and not _bases.is_empty():
+		_squads = BaseSquads.new()
+		_squads.name = "Squads"
+		_squads.config = config["squads"]
+		_squads.bases = _bases
+		add_child(_squads)
 
 
 func _physics_process(delta: float) -> void:

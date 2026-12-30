@@ -2,5 +2,6 @@
   "id": "sites",
   "depends_on": ["world", "voxkit"],
   "flag": "sites",
-  "entry": "sites_module.gd"
+  "entry": "sites_module.gd",
+  "debug_calls": ["pending"]
 }
