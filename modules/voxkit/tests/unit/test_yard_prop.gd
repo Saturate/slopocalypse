@@ -35,12 +35,12 @@ func test_a_boom_stops_whoever_comes_until_it_is_up() -> void:
 	assert_bool(_fits(VoxYardProp.BOOM, Vector3(1.0, 0.0, 0.0), {"open": 1.0})).is_true()
 
 
-func test_wire_and_tents_are_drawn_within_their_size() -> void:
-	for kind: int in [VoxYardProp.WIRE, VoxYardProp.LARGE_TENT, VoxYardProp.SMALL_TENT]:
+func test_what_is_curved_is_drawn_within_its_size() -> void:
+	for kind: int in [VoxYardProp.WIRE, VoxYardProp.LARGE_TENT, VoxYardProp.SMALL_TENT, VoxYardProp.NEST]:
 		var mesh := VoxYardProp.solid(kind, 1)
 		var name := VoxYardProp.KINDS[kind]
 		assert_int(mesh.triangles()).override_failure_message(name + " is empty").is_greater(200)
-		assert_int(mesh.triangles()).override_failure_message("%s has %d triangles" % [name, mesh.triangles()]).is_less(9000)
+		assert_int(mesh.triangles()).override_failure_message("%s has %d triangles" % [name, mesh.triangles()]).is_less(12000)
 		var size := VoxYardProp.SIZES[kind]
 		var room := AABB(Vector3(-size.x / 2.0, 0.0, -size.z / 2.0), size).grow(0.12)
 		for at in mesh.points:
@@ -50,3 +50,11 @@ func test_wire_and_tents_are_drawn_within_their_size() -> void:
 func test_a_tent_is_open_where_one_walks_in() -> void:
 	for at in VoxYardProp.solid(VoxYardProp.LARGE_TENT, 1).points:
 		assert_bool(absf(at.x) < 0.6 and at.y > 0.02 and at.y < 1.9 and at.z < 0.0).override_failure_message("something hangs at %s" % at).is_false()
+
+
+func test_wire_is_as_long_as_its_wall() -> void:
+	for long: float in [2.0, 6.4, 8.0]:
+		var reach := 0.0
+		for at in VoxYardProp.solid(VoxYardProp.WIRE, 1, long).points:
+			reach = maxf(reach, absf(at.x))
+		assert_float(reach).is_equal_approx(long / 2.0, 0.12)

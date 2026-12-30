@@ -15,7 +15,7 @@ const WAY_IN_HIGH := 2.05
 ## How far the roof reaches past the walls.
 const EAVE := 0.14
 
-const TURNS := 14
+const TURNS_A_METRE := 4.4
 const TURN_POINTS := 12
 const COIL := 0.28
 const STRAND := 0.008
@@ -27,6 +27,21 @@ var _cloth: Color
 var _half: Vector2
 var _wall: float
 var _ridge: float
+
+
+## What cloth, wire and bags are drawn with, muddy up to `mud` metres; for `PartedModel.of`.
+static func surface(seed: int, mud: float) -> Array[Material]:
+	var out := ShaderMaterial.new()
+	out.shader = load(VoxParkedCar.SURFACE_SHADER)
+	out.set_shader_parameter("wear", 0.3)
+	out.set_shader_parameter("seed", fmod(float(seed), 97.0))
+	out.set_shader_parameter("mud_top", mud)
+	return [out]
+
+
+## One part with everything in it, as `PartedModel.of` wants its parts.
+static func whole(solid: PanelMesh, material: Material) -> Array[Dictionary]:
+	return [{"name": &"Prop", "at": Transform3D.IDENTITY, "mesh": PartedModel.mesh_from(solid, null, Vector3.ZERO, material, null)}]
 
 
 ## Canvas over a ridge on walls `wall` high, or down to the ground, open at -Z.
@@ -152,11 +167,13 @@ func _wire(long: float, steel: Color, seed: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	_m.use(PanelMesh.STEEL, steel.darkened(0.35))
-	for x: float in [-long / 2.0 + 0.1, 0.0, long / 2.0 - 0.1]:
+	var brackets := maxi(ceili(long / 2.0), 1)
+	for i in brackets:
+		var x := ((i + 0.5) / brackets - 0.5) * long
 		_m.tube(PackedVector3Array([Vector3(x, 0.0, 0.0), Vector3(x, 0.32, -0.04), Vector3(x, 0.66, -0.3)]), 0.018, 6)
 	_m.use(PanelMesh.STEEL, steel)
 	var strand := PackedVector3Array()
-	var count := TURNS * TURN_POINTS
+	var count := roundi(TURNS_A_METRE * long) * TURN_POINTS
 	var wild := rng.randf() * TAU
 	for i in count + 1:
 		var a := TAU * i / TURN_POINTS

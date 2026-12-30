@@ -2,8 +2,8 @@ class_name VoxYardProp
 extends VoxGenerator
 ## What an armed camp puts in its yard (#724): a leaf of a steel gate, a boom barrier, a guard
 ## hut, a coil of barbed wire for the top of a wall, a generator, tents, a floodlight on a pole,
-## a sandbag nest and a painted board with a mark. Wire and canvas are curved parts (YardParts),
-## the rest voxels. Each on y 0 (the wire on the top of its wall), centred, its front toward -Z.
+## a sandbag nest and a painted board with a mark. Wire, canvas and bags are
+## curved parts (YardParts, SandBags), the rest voxels. Each on y 0 (the wire on the top of its wall), centred, its front toward -Z.
 
 const KINDS: Array[String] = ["Gate leaf", "Boom barrier", "Guard hut", "Barbed wire", "Generator", "Large tent", "Small tent", "Floodlight", "Sandbag nest", "Emblem board"]
 const GATE := 0
@@ -18,11 +18,13 @@ const NEST := 8
 const EMBLEM := 9
 ## The marks a flag can carry (core/flag.gdshader), in its order, so a board can match one.
 const MARKS: Array[String] = ["Bars", "Chevrons", "Ring"]
-const PAINTS: Array[Color] = [Color(0.62, 0.3, 0.06), Color(0.68, 0.55, 0.08), Color(0.5, 0.07, 0.06), Color(0.2, 0.28, 0.5)]
+const PAINTS: Array[Color] = [Color(0.55, 0.36, 0.14), Color(0.24, 0.36, 0.17), Color(0.24, 0.32, 0.48), Color(0.45, 0.1, 0.08)]
 ## Width, height and depth of each kind, metres.
-const SIZES: Array[Vector3] = [Vector3(4.4, 2.5, 0.3), Vector3(6.4, 1.3, 0.7), Vector3(1.9, 2.7, 1.9), Vector3(3.2, 0.75, 0.75), Vector3(2.1, 1.6, 1.1), Vector3(5.6, 3.0, 7.4), Vector3(2.5, 1.7, 3.2), Vector3(1.3, 6.0, 0.9), Vector3(3.6, 1.0, 2.6), Vector3(1.5, 1.5, 0.12)]
+const SIZES: Array[Vector3] = [Vector3(4.7, 2.5, 0.4), Vector3(6.4, 1.3, 0.7), Vector3(1.9, 2.7, 1.9), Vector3(3.2, 0.75, 0.75), Vector3(2.1, 1.6, 1.1), Vector3(5.6, 3.0, 7.4), Vector3(2.5, 1.7, 3.2), Vector3(1.3, 6.0, 0.9), Vector3(3.6, 1.0, 2.6), Vector3(1.5, 1.5, 0.12)]
 ## The voxel of each, as a share of the setting: finer where a shape is round.
-const COARSE: Array[float] = [1.0, 1.0, 1.0, 1.0, 0.8, 2.0, 1.5, 1.0, 0.5, 0.6]
+const COARSE: Array[float] = [1.0, 1.0, 1.0, 1.0, 0.8, 2.0, 1.5, 1.0, 0.6, 0.6]
+## How wide a gate leaf is without its post, which stands at its -X end: turn it about there.
+const LEAF := 4.4
 ## Set as a boom that is up, so a car gets through.
 const UP_ANGLE := 1.2
 
@@ -47,8 +49,9 @@ func params() -> Array[Dictionary]:
 		seed_param(),
 		choice("kind", "Kind", KINDS, GATE),
 		choice("open", "Boom", ["Down", "Up"] as Array[String], 0),
+		param("length", "Length (wire)", 2.0, 8.0, 0.1, 3.2),
 		choice("mark", "Mark (board)", MARKS, 0),
-		choice("paint", "Paint (board)", ["Amber", "Yellow", "Red", "Blue"] as Array[String], 0),
+		choice("paint", "Paint (board)", ["Amber", "Green", "Blue", "Red"] as Array[String], 0),
 		voxel_param(0.03, 0.08, 0.05),
 	]
 
@@ -110,48 +113,41 @@ func build(values: Dictionary) -> VoxelModel:
 			_hut(m, v)
 		GENERATOR:
 			_generator(m, v)
+		NEST:
+			m.set_material(VoxMaterials.index_of("furniture"))
+			SandBags.fill(m, _nest(int(p["seed"])))
 		WIRE, LARGE_TENT, SMALL_TENT:
 			# Drawn by `looks`; what is left is where it stands.
 			var s := SIZES[kind]
 			m.fill_box(Vector3(-s.x / 2.0, 0.0, -s.z / 2.0), Vector3(s.x / 2.0, s.y, s.z / 2.0), CANVAS, 0.05, 1)
 		FLOODLIGHT:
 			_floodlight(m, v)
-		NEST:
-			_nest(m, rng)
 		EMBLEM:
-			_emblem(m, v, int(p["mark"]), PAINTS[int(p["paint"])])
+			_emblem(m, v, int(p["mark"]), PAINTS[int(p["paint"])], int(p["seed"]))
 	return m
 
 
 func looks(values: Dictionary) -> PartedModel:
 	var p := with_defaults(values)
-	if not int(p["kind"]) in [WIRE, LARGE_TENT, SMALL_TENT]:
+	var kind := int(p["kind"])
+	if not kind in [WIRE, LARGE_TENT, SMALL_TENT, NEST]:
 		return null
-	var of_one := {"kind": p["kind"], "seed": p["seed"]}
-	return PartedModel.of("yard prop %s" % JSON.stringify(of_one, "", true), VoxYardProp._materials.bind(of_one), VoxYardProp._make.bind(of_one))
+	var seed := int(p["seed"])
+	var long := float(p["length"])
+	return PartedModel.of("yard prop %d %d %.2f" % [kind, seed, long], YardParts.surface.bind(seed, 0.0 if kind == WIRE else 0.25), func(materials: Array[Material]) -> Array[Dictionary]:
+		return YardParts.whole(VoxYardProp.solid(kind, seed, long), materials[0]))
 
 
-static func _materials(p: Dictionary) -> Array[Material]:
-	var out := ShaderMaterial.new()
-	out.shader = load(VoxParkedCar.SURFACE_SHADER)
-	out.set_shader_parameter("wear", 0.3)
-	out.set_shader_parameter("seed", fmod(float(p["seed"]), 97.0))
-	out.set_shader_parameter("mud_top", 0.0 if int(p["kind"]) == WIRE else 0.3)
-	return [out]
-
-
-static func _make(materials: Array[Material], p: Dictionary) -> Array[Dictionary]:
-	return [{"name": &"Prop", "at": Transform3D.IDENTITY, "mesh": PartedModel.mesh_from(solid(int(p["kind"]), int(p["seed"])), null, Vector3.ZERO, materials[0], null)}]
-
-
-static func solid(kind: int, seed: int) -> PanelMesh:
+static func solid(kind: int, seed: int, long := SIZES[WIRE].x) -> PanelMesh:
 	var s := SIZES[kind]
 	match kind:
 		LARGE_TENT:
 			return YardParts.tent(Vector2(s.x / 2.0 - 0.6, s.z / 2.0 - 0.2), 1.5, 2.8, CANVAS)
 		SMALL_TENT:
 			return YardParts.tent(Vector2(s.x / 2.0 - 0.25, s.z / 2.0 - 0.2), 0.0, 1.55, CANVAS)
-	return YardParts.wire(s.x, WIRE_GREY, seed)
+		NEST:
+			return SandBags.mesh(_nest(seed))
+	return YardParts.wire(long, WIRE_GREY, seed)
 
 
 static func _metal(m: VoxelModel) -> void:
@@ -161,7 +157,7 @@ static func _metal(m: VoxelModel) -> void:
 ## A tube frame, sheet steel below and upright bars above, with a cross brace.
 func _gate(m: VoxelModel, v: float) -> void:
 	_metal(m)
-	var half := SIZES[GATE].x / 2.0
+	var half := LEAF / 2.0
 	var top := 2.35
 	var r := maxf(0.05, v)
 	m.fill_box(Vector3(-half + r, 0.35, -v * 0.5), Vector3(half - r, 1.25, v * 0.5), OLIVE, 0.05, 1)
@@ -174,10 +170,17 @@ func _gate(m: VoxelModel, v: float) -> void:
 	for side: float in [-half + r, 0.0, half - r]:
 		m.fill_capsule(Vector3(side, 0.15, 0.0), Vector3(side, top, 0.0), r, r, STEEL.darkened(0.15), 0.05, 3)
 	m.fill_box(Vector3(half - 0.75, 1.0, -0.1), Vector3(half - 0.45, 1.5, 0.1), DARK, 0.03, 4)
+	# The post it hangs on, set in concrete.
+	m.fill_box(Vector3(-half - 0.13, 0.0, -0.08), Vector3(-half + 0.03, 2.5, 0.08), STEEL.darkened(0.3), 0.05, 6)
+	m.fill_box(Vector3(-half - 0.2, 0.0, -0.17), Vector3(-half + 0.12, 0.12, 0.17), CONCRETE, 0.05, 6)
+	for y: float in [0.55, 2.05]:
+		m.fill_box(Vector3(-half - 0.05, y, -0.1), Vector3(-half + 0.12, y + 0.12, 0.1), DARK, 0.03, 6)
 	# A warning plate on the sheet.
 	m.fill_box(Vector3(-1.4, 0.6, -v * 1.6), Vector3(-0.6, 1.05, -v * 0.5), WHITE, 0.04, 5)
-	m.paint_box(Vector3(-1.4, 0.6, -v * 3.0), Vector3(-0.6, 0.72, 0.0), RED, 0.04, 5)
-	m.paint_box(Vector3(-1.4, 0.93, -v * 3.0), Vector3(-0.6, 1.05, 0.0), RED, 0.04, 5)
+	for y: float in [0.6, 0.98]:
+		m.paint_box(Vector3(-1.4, y, -v * 3.0), Vector3(-0.6, y + 0.07, 0.0), RED, 0.04, 5)
+	m.paint_box(Vector3(-1.03, 0.77, -v * 3.0), Vector3(-0.97, 0.96, 0.0), DARK, 0.0, 5)
+	m.paint_box(Vector3(-1.03, 0.69, -v * 3.0), Vector3(-0.97, 0.74, 0.0), DARK, 0.0, 5)
 
 
 ## A drive box with a counterweight, and a long striped pole that lies across or stands up.
@@ -261,51 +264,48 @@ func _floodlight(m: VoxelModel, v: float) -> void:
 	m.fill_box(Vector3(-0.12, 1.2, -0.16), Vector3(0.12, 1.6, -0.04), DARK.lightened(0.1), 0.04, 5)
 
 
-## Bags round three sides of a hole a man can kneel in, lowest in the middle of the front.
-func _nest(m: VoxelModel, rng: RandomNumberGenerator) -> void:
-	m.set_material(VoxMaterials.index_of("furniture"))
-	var bags := VoxBarricade.new()
+## Bags round three sides of a hole a man can kneel in, lowest in the middle of the front and
+## stepping down at the back.
+static func _nest(seed: int) -> Array[Dictionary]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed, "nest"])
 	var s := SIZES[NEST]
-	var bag := VoxBarricade.BAG
-	var path := PackedVector3Array()
-	# From the back left round the front to the back right, corners rounded.
+	var half := Vector2(s.x / 2.0 - 0.24, s.z / 2.0 - 0.24)
 	var r := 0.9
-	path.append(Vector3(-s.x / 2.0 + 0.24, 0.0, s.z / 2.0 - 0.1))
-	for corner in 7:
-		var a := PI + PI / 2.0 * corner / 6.0
-		path.append(Vector3(-s.x / 2.0 + 0.24 + r + cos(a) * r, 0.0, -s.z / 2.0 + 0.24 + r + sin(a) * r))
-	for corner in 7:
-		var a := -PI / 2.0 + PI / 2.0 * corner / 6.0
-		path.append(Vector3(s.x / 2.0 - 0.24 - r + cos(a) * r, 0.0, -s.z / 2.0 + 0.24 + r + sin(a) * r))
-	path.append(Vector3(s.x / 2.0 - 0.24, 0.0, s.z / 2.0 - 0.1))
-	var curve := Curve3D.new()
-	for at in path:
-		curve.add_point(at)
-	var length := curve.get_baked_length()
-	for course in 6:
-		var at := bag.x * (0.25 if course % 2 == 0 else 0.5)
-		while at < length - bag.x * 0.2:
-			var middle := curve.sample_baked(at)
-			var along := (curve.sample_baked(minf(at + 0.1, length)) - curve.sample_baked(maxf(at - 0.1, 0.0))).normalized()
-			at += bag.x
-			# The slit to fire through, and the ends stepping down.
-			if (course == 5 and absf(middle.x) < 0.5) or (course > 3 and middle.z > s.z / 2.0 - 0.7):
-				continue
-			bags._bag(m, middle + Vector3.UP * (bag.y * (course + 0.5) + 0.01), along.rotated(Vector3.UP, rng.randf_range(-0.06, 0.06)), 1.0, rng)
+	var path := Curve3D.new()
+	path.add_point(Vector3(-half.x, 0.0, s.z / 2.0 - 0.1))
+	for side: float in [-1.0, 1.0]:
+		for i in 7:
+			var a := PI / 2.0 * i / 6.0 if side < 0.0 else PI / 2.0 * (6 - i) / 6.0
+			path.add_point(Vector3(side * (half.x - r + cos(a) * r), 0.0, -half.y + r - sin(a) * r))
+	path.add_point(Vector3(half.x, 0.0, s.z / 2.0 - 0.1))
+	var keep := func(course: int, middle: Vector3) -> bool:
+		return not (course == 5 and absf(middle.x) < 0.5) and not (course > 3 and middle.z > s.z / 2.0 - 0.7)
+	return SandBags.courses(path, 6, 0.0, keep, rng)
 
 
-## A steel plate bolted flat to whatever is behind it, a pale mark on a painted field.
-func _emblem(m: VoxelModel, v: float, mark: int, paint: Color) -> void:
+## A steel plate bolted flat to whatever is behind it, a pale mark on a painted field, both
+## chipped down to the steel and run with dirt.
+func _emblem(m: VoxelModel, v: float, mark: int, paint: Color, seed: int) -> void:
 	_metal(m)
 	var half := SIZES[EMBLEM].x / 2.0
 	m.fill_box(Vector3(-half, 0.0, -v), Vector3(half, half * 2.0, 0.0), DARK, 0.04, 1)
 	m.fill_box(Vector3(-half + 0.06, 0.06, -v * 2.0), Vector3(half - 0.06, half * 2.0 - 0.06, -v), paint, 0.05, 2)
-	var across := ceili((half - 0.1) * 2.0 / v)
+	var chips := FastNoiseLite.new()
+	chips.seed = seed
+	chips.frequency = 4.5
+	var across := ceili((half - 0.06) * 2.0 / v)
 	for i in across:
 		for k in across:
-			var at := Vector2(-half + 0.1 + (i + 0.5) * v, 0.1 + (k + 0.5) * v - half)
-			if _marked(at, mark):
-				m.paint_box(Vector3(at.x - v * 0.49, at.y + half - v * 0.49, -v * 2.5), Vector3(at.x + v * 0.49, at.y + half + v * 0.49, -v), WHITE, 0.04, 3)
+			var at := Vector2(-half + 0.06 + (i + 0.5) * v, 0.06 + (k + 0.5) * v - half)
+			var rim := maxf(absf(at.x), absf(at.y)) / half
+			var chipped := chips.get_noise_2dv(at) + 0.25 * pow(rim, 6.0)
+			var colour := WHITE if _marked(at, mark) else paint
+			if chipped > 0.36:
+				colour = DARK.lightened(0.1)
+			else:
+				colour = colour.darkened(0.3 * smoothstep(-0.1, 0.36, chips.get_noise_2d(at.x * 2.4, at.y * 0.5 + 9.0)))
+			m.paint_box(Vector3(at.x - v * 0.49, at.y + half - v * 0.49, -v * 2.5), Vector3(at.x + v * 0.49, at.y + half + v * 0.49, -v), colour, 0.04, 3)
 
 
 static func _marked(at: Vector2, mark: int) -> bool:
