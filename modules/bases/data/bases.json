@@ -1,5 +1,5 @@
 {
-  "_comment": "Each faction's main base (#343): the map's `base` sites (their buildings are in sites.json), one to a faction. Everything here is in the site's frame, as in sites.json: metres from its middle, -z the side its track arrives at, +x to the right, yaw in degrees (0 looks out toward the track, 90 toward -x). posts: soldiers who stand and watch, at [x, y, z] and yaw. routes: points a soldier walks round and round. replace: seconds between two of the fallen being replaced, only while no player is within `away` metres (more than net.json relevance_distance, so nobody sees one appear). clear: metres round a base in which none of the map's wandering squads appear, so a rival one does not start out in a fight with it. flag: where its pole stands (`at`), how tall it is and the cloth's [width, height].",
+  "_comment": "Each faction's main base (#343): the map's `base` sites (their buildings are in sites.json), one to a faction. Everything here is in the site's frame, as in sites.json: metres from its middle, -z the side its track arrives at, +x to the right, yaw in degrees (0 looks out toward the track, 90 toward -x). posts: soldiers who stand and watch, at [x, y, z] and yaw. routes: points a soldier walks round and round. replace: seconds between two of the fallen being replaced, only while no player is within `away` metres (more than net.json relevance_distance, so nobody sees one appear). clear: metres round a base in which none of the map's wandering squads appear, so a rival one does not start out in a fight with it. squads: what each base sends to the city: out_at_once at most, one leaving at most every_seconds, of size [fewest, most] soldiers who stay stay_seconds [least, most] at a house there; pace metres a second while nobody is near (what soldiers walk at), beside_road metres from the road's middle; their soldiers are in the world within appear metres of a player and gone again past vanish (appear more than net.json relevance_distance + relevance_margin, vanish no less than enemies.json sleep distance + margin), looked at every check_seconds. flag: where its pole stands (`at`), how tall it is and the cloth's [width, height].",
   "posts": [
     {"at": [-20.0, 6.4, -19.5], "yaw": 0.0},
     {"at": [20.0, 6.4, 19.0], "yaw": 180.0},
@@ -34,6 +34,17 @@
     "away": 350.0
   },
   "clear": 160.0,
+  "squads": {
+    "out_at_once": 2.0,
+    "size": [3.0, 5.0],
+    "every_seconds": 240.0,
+    "stay_seconds": [180.0, 420.0],
+    "pace": 2.4,
+    "beside_road": 2.6,
+    "appear": 350.0,
+    "vanish": 400.0,
+    "check_seconds": 0.5
+  },
   "flag": {
     "at": [4.6, 0.0, -9.0],
     "height": 9.0,

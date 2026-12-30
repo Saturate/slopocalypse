@@ -65,8 +65,7 @@ func _fill(api: Node, i: int, buildings: Array) -> void:
 	var want := mini(_rng.randi_range(int(counts[0]), int(counts[1])), int(config.get("max_alive", 60)) - alive())
 	var people: Array = []
 	var refuges := _refuges_near(i, buildings)
-	if paths == null:
-		paths = PavementPaths.make(site.plan, _where())
+	pavements()
 	var door := door_of(buildings[i])
 	var taken := _where_people_are()
 	for k in want:
@@ -74,6 +73,12 @@ func _fill(api: Node, i: int, buildings: Array) -> void:
 		taken.append(spot)
 		people.append(api.call(&"server_spawn_civilian", spot, _rng.randf() * TAU, refuges, paths))
 	_homes[i] = people
+
+
+func pavements() -> PavementPaths:
+	if paths == null:
+		paths = PavementPaths.make(site.plan, _where())
+	return paths
 
 
 ## Building `b`'s first door, in the world.

@@ -3,7 +3,7 @@ extends RefCounted
 ## Which faction has which of the map's bases, and where its soldiers and its flag stand there
 ## (bases.json). The same on every machine, since the map is.
 
-const REQUIRED := {"posts": TYPE_ARRAY, "routes": TYPE_ARRAY, "replace": TYPE_DICTIONARY, "flag": TYPE_DICTIONARY, "clear": TYPE_FLOAT}
+const REQUIRED := {"posts": TYPE_ARRAY, "routes": TYPE_ARRAY, "replace": TYPE_DICTIONARY, "flag": TYPE_DICTIONARY, "clear": TYPE_FLOAT, "squads": TYPE_DICTIONARY}
 const POST := {"at": TYPE_ARRAY, "yaw": TYPE_FLOAT}
 const REPLACE := {"seconds": TYPE_FLOAT, "away": TYPE_FLOAT}
 const FLAG := {"at": TYPE_ARRAY, "height": TYPE_FLOAT, "cloth": TYPE_ARRAY}
@@ -12,7 +12,7 @@ const KIND := "base"
 
 ## Whether bases.json has what it needs, down to every post and route; says what is missing.
 static func valid(path: String, cfg: Dictionary) -> bool:
-	if not (Data.require(path, cfg, REQUIRED) and Data.require(path + " replace", cfg["replace"], REPLACE) and Data.require(path + " flag", cfg["flag"], FLAG)):
+	if not (Data.require(path, cfg, REQUIRED) and Data.require(path + " replace", cfg["replace"], REPLACE) and Data.require(path + " flag", cfg["flag"], FLAG) and Data.require(path + " squads", cfg["squads"], BaseSquads.REQUIRED)):
 		return false
 	var points: Array = [cfg["flag"]["at"]]
 	for post: Variant in cfg["posts"]:

@@ -401,6 +401,11 @@ func map_site_list() -> Array[Dictionary]:
 	return (heights as MapShape).site_list() if heights is MapShape else ([] as Array[Dictionary])
 
 
+## The way along the roads between two places (see MapShape.road_way); empty off the map.
+func road_way(from: Vector3, to: Vector3, beside: float) -> PackedVector3Array:
+	return (heights as MapShape).road_way(from, to, beside) if heights is MapShape else PackedVector3Array()
+
+
 ## The map's power lines and substation (see MapShape.power_lines, power_substation); empty
 ## off the map.
 func map_power_lines() -> Array[Dictionary]:
