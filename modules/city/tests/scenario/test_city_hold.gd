@@ -143,6 +143,20 @@ func test_it_is_theirs_until_the_last_man_is_dead() -> void:
 	assert_bool(_told[1].is_empty()).is_true()
 
 
+func test_one_who_gave_up_no_longer_holds_it_and_is_gone_by_the_next() -> void:
+	_hold._process(0.1)
+	var sitting: Node = _enemies.calls[0]["man"]
+	sitting.set_meta(&"surrendered", true)
+	for i in range(1, _enemies.calls.size()):
+		(_enemies.calls[i]["man"] as Node).set_meta(&"dead", true)
+	_hold._process(0.1)
+	assert_dict(_hold.held).is_empty()
+	assert_bool(sitting.is_queued_for_deletion()).is_false()
+	_hold._process(float(_hold.config["again_seconds"]) + 1.0)
+	assert_dict(_hold.held).is_not_empty()
+	assert_bool(sitting.is_queued_for_deletion()).is_true()
+
+
 func test_another_house_is_taken_later_and_only_with_nobody_near() -> void:
 	_hold._process(0.1)
 	for call in _enemies.calls:
@@ -187,8 +201,7 @@ func test_with_squads_on_the_road_a_house_waits_for_one_that_gets_there() -> voi
 	assert_bool(_hold.server_move_in("rivals", 3, door)).is_false()
 	assert_bool(_hold.server_move_in("rivals", 5, door)).is_true()
 	assert_str(_hold.held["house"]).is_equal(whole[whole.size() - 1])
-	var saddle_roof := int(house.params.get("roof", 0)) != 2
-	assert_int(_enemies.calls.size()).is_equal(4 + int(saddle_roof))
+	assert_int(_enemies.calls.size()).override_failure_message("as many inside as walked there").is_equal(5)
 	assert_bool(_hold.server_move_in("rivals", 5, door)).override_failure_message("held already").is_false()
 
 

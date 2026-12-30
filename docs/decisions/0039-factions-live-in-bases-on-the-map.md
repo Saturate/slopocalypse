@@ -15,7 +15,7 @@ Soldiers appeared in squads at random spots round the map. A faction was a colou
 - Each base has soldiers of its own at fixed posts and on fixed routes (`bases.json`). They are ordinary guards from the `enemies` module, and count toward its limit of soldiers.
 - Those who died or gave up are replaced one at a time, at their post, and only while every player is too far off to be sent it. Someone who clears a base has it to themselves until they leave. They do not walk there from the barracks: soldiers walk in straight lines, and everyone far from players is asleep.
 
-- Each base sends squads to the city: by its track and the road, along the pavements to a house's door, some time there, and home the same way. A squad nobody is near is a record moving along that way at walking pace. Its soldiers are put into the world when a player comes within 350 m, further off than clients are sent anyone, and taken out again past 400 m, or half a minute later when they are in a fight. Losses stay with the squad. Nobody sets out from a base while a player is within that distance of it.
+- Each base sends squads to the city: by its track and the road, along the pavements to a house's door, some time there, and home the same way. A squad nobody is near is a record moving along that way at walking pace. Its soldiers are put into the world when a player comes within 350 m, further off than clients are sent anyone, and taken out again past 400 m, or half a minute later when they are in a fight. Losses stay with the squad. Nobody sets out from a base while a player is within that distance of it. Someone who joins or comes back to life right beside a squad does see it appear.
 
 ## Alternatives
 

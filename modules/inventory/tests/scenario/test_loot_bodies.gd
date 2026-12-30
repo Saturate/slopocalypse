@@ -174,12 +174,24 @@ func test_a_soldier_loaded_up_leaves_it_all_on_its_body() -> void:
 	var soldier := _spawn(94, Vector3(0, 0, -1.5), true)
 	var grid: InventoryGear = _module.call(&"grid_of", 94)
 	var before := grid.all_items().size()
-	_module.call(&"server_load_up", 94, "bag_small", "crates")
-	assert_int(grid.all_items().size()).is_greater(before + 1)
+	_module.call(&"server_load_up", 94, "bag_small", "crates", 3)
+	assert_int(grid.items("backpack").size()).is_greater(3)
+	assert_int(grid.all_items().size()).override_failure_message("something went on him, not in the pack").is_equal(before + 1 + grid.items("backpack").size())
 	var body := await _kill(soldier)
 	var theirs: InventoryGear = (_module.get(&"_containers") as Dictionary)[int(body.get_meta(&"container"))]
 	assert_int(theirs.all_items().size()).is_equal(grid.all_items().size())
 	assert_array(_items(body)).contains(["bag_small"])
+
+
+func test_a_soldier_taken_out_of_the_world_leaves_nothing_behind() -> void:
+	var known: Dictionary = _module.get(&"_item_data")
+	var before := known.size()
+	var soldier := _spawn(93, Vector3(0, 0, -1.5), true)
+	_module.call(&"server_load_up", 93, "bag_small", "crates", 3)
+	assert_int(known.size()).is_greater(before)
+	soldier.free()
+	assert_int(known.size()).is_equal(before)
+	assert_object(_module.call(&"grid_of", 93)).is_null()
 
 
 func test_an_emptied_body_goes_sooner() -> void:

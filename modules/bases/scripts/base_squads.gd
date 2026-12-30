@@ -8,7 +8,7 @@ extends Node
 ## fight, since one where neither side has a clear shot or the nerve to close in never ends.
 
 const REQUIRED := {"out_at_once": TYPE_FLOAT, "size": TYPE_ARRAY, "every_seconds": TYPE_FLOAT, "stay_seconds": TYPE_ARRAY, "pace": TYPE_FLOAT, "appear": TYPE_FLOAT, "vanish": TYPE_FLOAT, "fight_seconds": TYPE_FLOAT, "beside_road": TYPE_FLOAT, "check_seconds": TYPE_FLOAT, "muster": TYPE_ARRAY, "carry": TYPE_DICTIONARY}
-const CARRY := {"pack": TYPE_STRING, "loot": TYPE_STRING}
+const CARRY := {"pack": TYPE_STRING, "loot": TYPE_STRING, "rolls": TYPE_FLOAT}
 ## A squad has come to the end of its way when the one in front is this near, metres.
 const THERE := 6.0
 ## Metres between two of them on the way.
@@ -160,7 +160,7 @@ func _load_up(men: Array) -> void:
 	if inventory == null:
 		return
 	for man: Node in men:
-		inventory.call(&"server_load_up", int(man.get_meta(&"peer_id", 0)), str(config["carry"]["pack"]), str(config["carry"]["loot"]))
+		inventory.call(&"server_load_up", int(man.get_meta(&"peer_id", 0)), str(config["carry"]["pack"]), str(config["carry"]["loot"]), int(config["carry"]["rolls"]))
 
 
 ## A squad in the world: how many are left and how far it has come follow from its soldiers.

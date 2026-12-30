@@ -1,7 +1,7 @@
 class_name CityHold
 extends Node
 ## Server: a squad hostile to the city's guards has taken one of its houses (#343) and holds it
-## until every one of them is dead: men at the windows, one behind the door, one on the stairs,
+## until every one of them is dead or has given up: men at the windows, one behind the door, one on the stairs,
 ## and their supplies upstairs. They board up the windows they can be reached by, put sandbags by
 ## the door and a lookout on the roof (`city.fortified`). Some time later, with no player near,
 ## another house is taken: by a squad that walks there (`server_move_in`) when the bases module
@@ -84,10 +84,12 @@ func server_take(by := "", near := Vector3.INF, strong := 0) -> bool:
 				id = other
 	var house := site.houses[id]
 	var seed := rng.randi()
-	var windows := int(config["window_posts"])
-	var posts := HousePosts.of(house.params, windows if strong == 0 else mini(windows, strong - FEWEST + 1), seed)
+	var posts := HousePosts.of(house.params, int(config["window_posts"]), seed)
+	if strong > 0:
+		var elsewhere := (posts["door"] as Array).size() + (posts["stairs"] as Array).size() + (posts["lookout"] as Array).size()
+		posts["windows"] = (posts["windows"] as Array).slice(0, strong - elsewhere)
 	var turned := house.global_basis.get_euler().y
-	men.clear()
+	_clear_the_last()
 	# First, since the lookout stands on what they built.
 	fort = {"house": id, "pieces": HouseFort.of(house.params, posts, seed, _in_the_way(house))}
 	Net.server_broadcast(&"city.fortified", fort)
@@ -102,8 +104,17 @@ func server_take(by := "", near := Vector3.INF, strong := 0) -> bool:
 	return true
 
 
+## How many still hold it: one who gave up holds nothing.
 func alive() -> int:
-	return men.filter(func(m: Variant) -> bool: return is_instance_valid(m) and not (m as Node).get_meta(&"dead", false)).size()
+	return men.filter(func(m: Variant) -> bool: return is_instance_valid(m) and not (m as Node).get_meta(&"dead", false) and not (m as Node).get_meta(&"surrendered", false)).size()
+
+
+## Those who gave up in the last house are still sitting there; nobody is near to see them go.
+func _clear_the_last() -> void:
+	for man: Variant in men:
+		if is_instance_valid(man) and (man as Node).get_meta(&"surrendered", false) and not (man as Node).get_meta(&"dead", false):
+			(man as Node).queue_free()
+	men.clear()
 
 
 func _give_up() -> void:
@@ -139,7 +150,8 @@ func _put_out_supplies(house: CityBuilding, spots: Array) -> void:
 
 
 func _player_near() -> bool:
+	var cars := PlayerSpot.cars_api(get_tree())
 	for p: Node in get_tree().get_nodes_in_group(&"players"):
-		if p is Node3D and (p as Node3D).global_position.distance_to(site.global_position) < float(config["again_distance"]):
+		if p is Node3D and PlayerSpot.of(p as Node3D, cars).distance_to(site.global_position) < float(config["again_distance"]):
 			return true
 	return false

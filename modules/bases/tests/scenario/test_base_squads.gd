@@ -31,7 +31,7 @@ class Inventory:
 	extends Node
 	var loaded: Array[int] = []
 
-	func server_load_up(peer: int, _pack: String, _table: String) -> void:
+	func server_load_up(peer: int, _pack: String, _table: String, _rolls: int) -> void:
 		loaded.append(peer)
 
 
@@ -87,7 +87,7 @@ func before_test() -> void:
 	add_child(_player)
 	_player.global_position = Vector3(0, 0, 5000)
 	_squads = auto_free(BaseSquads.new())
-	_squads.config = {"out_at_once": 1.0, "size": [4.0, 4.0], "every_seconds": 1000.0, "stay_seconds": [60.0, 60.0], "pace": 2.0, "beside_road": 2.0, "appear": 350.0, "vanish": 400.0, "fight_seconds": 30.0, "check_seconds": 0.5, "muster": [[0.0, 0.0, 0.0]], "carry": {"pack": "bag_small", "loot": "crates"}}
+	_squads.config = {"out_at_once": 1.0, "size": [4.0, 4.0], "every_seconds": 1000.0, "stay_seconds": [60.0, 60.0], "pace": 2.0, "beside_road": 2.0, "appear": 350.0, "vanish": 400.0, "fight_seconds": 30.0, "check_seconds": 0.5, "muster": [[0.0, 0.0, 0.0]], "carry": {"pack": "bag_small", "loot": "crates", "rolls": 3.0}}
 	_squads.bases = [{"faction": "militia", "frame": Transform3D.IDENTITY, "men": []}]
 	_squads.set_physics_process(false)
 	add_child(_squads)

@@ -877,6 +877,8 @@ func _on_player_spawned(p: Dictionary) -> void:
 		# Players start with a rig, a pack and a kit; enemies wear their gear and carry a few
 		# random things worth killing them for.
 		var npc: bool = p.get("npc", false)
+		if npc:
+			player.tree_exiting.connect(_on_npc_gone.bind(peer), CONNECT_ONE_SHOT)
 		_supplied[peer] = not npc and _session_supplied()
 		# A soldier's faction may say what it wears (#343).
 		_wear(grid, p.get("gear", _data.get("npc_gear", {})) if npc else _data.get("starting_gear", {}))
@@ -1205,15 +1207,41 @@ func _on_enemy_died(p: Dictionary) -> void:
 		_grids.erase(int(enemy.get_meta(&"peer_id", 0)))
 
 
-## Server: `peer`, a soldier, puts on `pack` if it wears none and fills it with what a loot
-## table rolls; what doesn't fit is left behind.
-func server_load_up(peer: int, pack: String, table: String) -> void:
+## Server: `peer`, a soldier, puts on `pack` if it wears none and stows in it what `rolls` rolls
+## of a loot table give; what doesn't fit is left behind. All of it goes in the pack: armour or
+## a pistol he found is loot, not something he puts on.
+func server_load_up(peer: int, pack: String, table: String, rolls: int) -> void:
 	var grid: InventoryGear = _grids.get(peer)
 	if grid == null:
 		return
-	if not pack.is_empty():
-		_wear(grid, {"backpack": pack})
-	_fill(grid, _roll_all(table), [], "loot")
+	_wear(grid, {"backpack": pack})
+	for i in rolls:
+		for item: String in _roll_all(table):
+			if _stow(grid, "backpack", item):
+				var data := rolled_data(item, "loot")
+				if not data.is_empty():
+					_item_data[_next_uid] = data.duplicate(true)
+				_next_uid += 1
+	_check_slots(peer)
+
+
+## Puts `item` in the first free spot of one container of `gear`; false when it has none.
+func _stow(gear: InventoryGear, container: String, item: String) -> bool:
+	var size := gear.grid_size(container)
+	for rotated: bool in [false, true]:
+		for y in size.y:
+			for x in size.x:
+				if gear.place(_next_uid, item, {"grid": container, "x": x, "y": y, "rotated": rotated}).is_empty():
+					return true
+	return false
+
+
+## Server: a soldier or civilian left the world, dead or taken out of it far from everyone.
+func _on_npc_gone(peer: int) -> void:
+	_forget(_grids.get(peer))
+	_grids.erase(peer)
+	_last_slots.erase(peer)
+	_supplied.erase(peer)
 
 
 ## Item ids for an enemy's pockets: a few rolls on the weighted loot table.
