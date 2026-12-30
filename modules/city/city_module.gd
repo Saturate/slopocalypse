@@ -172,6 +172,12 @@ func way_to_a_door(from: Vector3, pick: float) -> Array[Vector3]:
 	return civilians.pavements().route(from, civilians.door_of(buildings[mini(int(pick * buildings.size()), buildings.size() - 1)]))
 
 
+## Server: a squad of `faction`, `strong` men, has walked to `at`; true when it moves into a
+## house there (CityHold.server_move_in).
+func server_move_in(faction: String, strong: int, at: Vector3) -> bool:
+	return hold != null and hold.server_move_in(faction, strong, at)
+
+
 ## Server, for playtests: the house a squad holds: {house, faction, at, yaw, men: paths of those
 ## alive}; empty when none is held.
 func held_house() -> Dictionary:

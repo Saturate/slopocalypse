@@ -3,7 +3,9 @@ extends Node
 ## Server: a squad hostile to the city's guards has taken one of its houses (#343) and holds it
 ## until every one of them is dead: men at the windows, one behind the door, one on the stairs,
 ## and their supplies upstairs. They board up the windows they can be reached by, put sandbags by
-## the door and a lookout on the roof (`city.fortified`). Some time later, with no player near, a squad takes another house.
+## the door and a lookout on the roof (`city.fortified`). Some time later, with no player near,
+## another house is taken: by a squad that walks there (`server_move_in`) when the bases module
+## sends them, else by one that is simply there.
 ## Everyone is told which house and whose (`city.held`), so their flags hang on it.
 
 const REQUIRED := {"window_posts": TYPE_FLOAT, "again_seconds": TYPE_FLOAT, "again_distance": TYPE_FLOAT}
@@ -22,6 +24,8 @@ var fort: Dictionary = {}
 var _crate: Node
 var _taken := 0
 var _quiet_for := 0.0
+## Men a house is held by at the least: behind the door, on the stairs, on the roof, at a window.
+const FEWEST := 4
 
 
 func _process(delta: float) -> void:
@@ -36,13 +40,30 @@ func _process(delta: float) -> void:
 		_quiet_for = 0.0
 	else:
 		_quiet_for += delta
-		if _quiet_for >= float(config["again_seconds"]):
+		if _quiet_for >= float(config["again_seconds"]) and get_tree().get_first_node_in_group(&"squads_api") == null:
 			_quiet_for = 0.0
 			server_take()
 
 
-## A rival squad takes a house now; false when there is no rival, no soldiers or no house left whole.
-func server_take() -> bool:
+## `strong` men of `faction` who walked to `at` move into the whole house nearest there. False,
+## and they stay outside, when a house is held or was not long ago, a player could see them do
+## it, they are too few, or the city's guards are their friends.
+func server_move_in(faction: String, strong: int, at: Vector3) -> bool:
+	if _taken == 0 or not held.is_empty() or strong < FEWEST or _quiet_for < float(config["again_seconds"]) or _player_near():
+		return false
+	var factions := get_tree().get_first_node_in_group(&"factions_api")
+	if factions == null or not (factions.call(&"rivals_of", factions.call(&"guard_faction")) as Array).has(faction):
+		return false
+	if not server_take(faction, at, strong):
+		return false
+	_quiet_for = 0.0
+	return true
+
+
+## A rival squad takes a house now; false when there is no rival, no soldiers or no house left
+## whole. `by`, `near` and `strong` say who, the house nearest where, and how many of them there
+## are; left out, chance decides and every post is manned.
+func server_take(by := "", near := Vector3.INF, strong := 0) -> bool:
 	_taken += 1
 	var soldiers := get_tree().get_first_node_in_group(&"enemies_api")
 	var factions := get_tree().get_first_node_in_group(&"factions_api")
@@ -56,9 +77,15 @@ func server_take() -> bool:
 		return false
 	var faction := str(rivals[rng.randi() % rivals.size()])
 	var id := houses[rng.randi() % houses.size()]
+	if not by.is_empty():
+		faction = by
+		for other in houses:
+			if site.houses[other].global_position.distance_squared_to(near) < site.houses[id].global_position.distance_squared_to(near):
+				id = other
 	var house := site.houses[id]
 	var seed := rng.randi()
-	var posts := HousePosts.of(house.params, int(config["window_posts"]), seed)
+	var windows := int(config["window_posts"])
+	var posts := HousePosts.of(house.params, windows if strong == 0 else mini(windows, strong - FEWEST + 1), seed)
 	var turned := house.global_basis.get_euler().y
 	men.clear()
 	# First, since the lookout stands on what they built.

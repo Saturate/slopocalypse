@@ -1205,6 +1205,17 @@ func _on_enemy_died(p: Dictionary) -> void:
 		_grids.erase(int(enemy.get_meta(&"peer_id", 0)))
 
 
+## Server: `peer`, a soldier, puts on `pack` if it wears none and fills it with what a loot
+## table rolls; what doesn't fit is left behind.
+func server_load_up(peer: int, pack: String, table: String) -> void:
+	var grid: InventoryGear = _grids.get(peer)
+	if grid == null:
+		return
+	if not pack.is_empty():
+		_wear(grid, {"backpack": pack})
+	_fill(grid, _roll_all(table), [], "loot")
+
+
 ## Item ids for an enemy's pockets: a few rolls on the weighted loot table.
 func _roll_loot() -> Array:
 	return _roll_all("npc_loot")

@@ -160,6 +160,49 @@ func test_another_house_is_taken_later_and_only_with_nobody_near() -> void:
 	assert_bool(_told[2].is_empty()).is_false()
 
 
+func _cleared() -> void:
+	_hold._process(0.1)
+	for call in _enemies.calls:
+		(call["man"] as Node).set_meta(&"dead", true)
+	_hold._process(0.1)
+	_enemies.calls.clear()
+
+
+func _squads_come() -> void:
+	var squads: Node = auto_free(Node.new())
+	squads.add_to_group(&"squads_api")
+	add_child(squads)
+
+
+func test_with_squads_on_the_road_a_house_waits_for_one_that_gets_there() -> void:
+	_squads_come()
+	_cleared()
+	var whole: Array[String] = _hold.call(&"_whole_houses")
+	var house := _site.houses[whole[whole.size() - 1]]
+	var door := house.global_position + Vector3(0.5, 0.0, 0.5)
+	assert_bool(_hold.server_move_in("rivals", 5, door)).override_failure_message("too soon after the last").is_false()
+	_hold._process(float(_hold.config["again_seconds"]) + 1.0)
+	assert_int(_told.size()).override_failure_message("nobody is just there").is_equal(2)
+	assert_bool(_hold.server_move_in("guards", 5, door)).is_false()
+	assert_bool(_hold.server_move_in("rivals", 3, door)).is_false()
+	assert_bool(_hold.server_move_in("rivals", 5, door)).is_true()
+	assert_str(_hold.held["house"]).is_equal(whole[whole.size() - 1])
+	var saddle_roof := int(house.params.get("roof", 0)) != 2
+	assert_int(_enemies.calls.size()).is_equal(4 + int(saddle_roof))
+	assert_bool(_hold.server_move_in("rivals", 5, door)).override_failure_message("held already").is_false()
+
+
+func test_nobody_moves_in_while_a_player_is_there_to_see_it() -> void:
+	_squads_come()
+	_cleared()
+	_hold._process(float(_hold.config["again_seconds"]) + 1.0)
+	var near: Node3D = auto_free(Node3D.new())
+	near.add_to_group(&"players")
+	add_child(near)
+	near.global_position = _site.global_position
+	assert_bool(_hold.server_move_in("rivals", 5, _site.global_position)).is_false()
+
+
 func test_only_old_houses_are_taken_never_an_office_tower() -> void:
 	var towers := _site.houses.values().filter(func(h: CityBuilding) -> bool: return h.generator == "VoxOffice")
 	assert_int(towers.size()).is_greater(0)

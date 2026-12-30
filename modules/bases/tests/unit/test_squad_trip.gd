@@ -39,8 +39,16 @@ func test_what_lies_ahead_depends_on_which_way_it_goes() -> void:
 
 func test_how_far_someone_has_come_is_read_from_where_they_stand() -> void:
 	var trip := _trip()
+	trip.along = 30.0
 	assert_float(trip.metres_at(Vector3(40, 3, 2))).is_equal_approx(40.0, 0.2)
+	trip.along = 110.0
 	assert_float(trip.metres_at(Vector3(103, 0, 25))).is_equal_approx(125.0, 0.2)
+
+
+func test_a_way_that_doubles_back_does_not_carry_it_ahead() -> void:
+	var trip := SquadTrip.along_way(PackedVector3Array([Vector3.ZERO, Vector3(200, 0, 0), Vector3(200, 0, 6), Vector3(0, 0, 6)]), 4, 60.0)
+	trip.along = 50.0
+	assert_float(trip.metres_at(Vector3(52, 0, 5))).is_equal_approx(52.0, 0.01)
 
 
 func test_a_squad_with_nobody_left_is_over() -> void:

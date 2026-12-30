@@ -6,6 +6,10 @@ extends RefCounted
 
 enum Leg { OUT, THERE, HOME, DONE }
 
+## Someone's place on the way is looked for within this many metres of where the squad was last:
+## a way is hundreds of points long, and where it doubles back another part of it may be nearer.
+const LOOK := 40.0
+
 var faction := ""
 var base := 0
 ## How many of them are left.
@@ -18,6 +22,8 @@ var along := 0.0
 var stay := 0.0
 
 var _length := 0.0
+## Metres along the way of each of its points.
+var _marks := PackedFloat32Array()
 
 
 static func along_way(points: PackedVector3Array, size: int, seconds_there: float) -> SquadTrip:
@@ -25,8 +31,10 @@ static func along_way(points: PackedVector3Array, size: int, seconds_there: floa
 	trip.way = points
 	trip.strength = size
 	trip.stay = seconds_there
-	for i in range(1, points.size()):
-		trip._length += points[i - 1].distance_to(points[i])
+	for i in points.size():
+		if i > 0:
+			trip._length += points[i - 1].distance_to(points[i])
+		trip._marks.append(trip._length)
 	return trip
 
 
@@ -65,23 +73,28 @@ func place() -> Vector3:
 
 
 func place_at(metres: float) -> Vector3:
-	var left := clampf(metres, 0.0, _length)
-	for i in range(1, way.size()):
-		var step := way[i - 1].distance_to(way[i])
-		if left <= step:
-			return way[i - 1].lerp(way[i], left / maxf(step, 0.001))
-		left -= step
-	return way[way.size() - 1]
+	var at := clampf(metres, 0.0, _length)
+	var i := clampi(_marks.bsearch(at), 1, way.size() - 1)
+	return way[i - 1].lerp(way[i], clampf((at - _marks[i - 1]) / maxf(_marks[i] - _marks[i - 1], 0.001), 0.0, 1.0))
+
+
+## Where `count` of them stand, `gap` metres apart, the first one in front. Near an end of the
+## way the whole row moves in from it, so no two share a spot.
+func row(count: int, gap: float) -> Array[Vector3]:
+	var behind := 1.0 if leg == Leg.HOME else -1.0
+	var last := (count - 1) * gap
+	var first := minf(along, maxf(_length - last, 0.0)) if leg == Leg.HOME else maxf(along, minf(last, _length))
+	var out: Array[Vector3] = []
+	for i in count:
+		out.append(place_at(first + behind * i * gap))
+	return out
 
 
 ## The points still before it, in the order it walks them: none while it is there.
 func ahead() -> Array[Vector3]:
 	var out: Array[Vector3] = []
-	var at := 0.0
 	for i in way.size():
-		if i > 0:
-			at += way[i - 1].distance_to(way[i])
-		if (leg == Leg.OUT and at > along) or (leg == Leg.HOME and at < along):
+		if (leg == Leg.OUT and _marks[i] > along) or (leg == Leg.HOME and _marks[i] < along):
 			out.append(way[i])
 	if leg == Leg.HOME:
 		out.reverse()
@@ -90,14 +103,14 @@ func ahead() -> Array[Vector3]:
 
 ## How far along the way someone standing at `at` is.
 func metres_at(at: Vector3) -> float:
-	var best := 0.0
+	var best := along
 	var least := INF
-	var before := 0.0
-	for i in range(1, way.size()):
+	for i in range(maxi(_marks.bsearch(along - LOOK), 1), way.size()):
+		if _marks[i - 1] > along + LOOK:
+			break
 		var near := Geometry3D.get_closest_point_to_segment(at, way[i - 1], way[i])
 		var d := Vector2(near.x - at.x, near.z - at.z).length_squared()
 		if d < least:
 			least = d
-			best = before + way[i - 1].distance_to(near)
-		before += way[i - 1].distance_to(way[i])
+			best = _marks[i - 1] + way[i - 1].distance_to(near)
 	return best

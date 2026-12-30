@@ -170,6 +170,18 @@ func test_putting_something_on_a_body_works_both_ways() -> void:
 	assert_int(_items(body).size()).is_equal(count + 1)
 
 
+func test_a_soldier_loaded_up_leaves_it_all_on_its_body() -> void:
+	var soldier := _spawn(94, Vector3(0, 0, -1.5), true)
+	var grid: InventoryGear = _module.call(&"grid_of", 94)
+	var before := grid.all_items().size()
+	_module.call(&"server_load_up", 94, "bag_small", "crates")
+	assert_int(grid.all_items().size()).is_greater(before + 1)
+	var body := await _kill(soldier)
+	var theirs: InventoryGear = (_module.get(&"_containers") as Dictionary)[int(body.get_meta(&"container"))]
+	assert_int(theirs.all_items().size()).is_equal(grid.all_items().size())
+	assert_array(_items(body)).contains(["bag_small"])
+
+
 func test_an_emptied_body_goes_sooner() -> void:
 	var body := await _kill(_spawn(97, Vector3(0, 0, -1.5)))
 	_spawn(98)

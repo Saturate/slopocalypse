@@ -29,7 +29,11 @@ func _squad(count: int) -> Array[Node]:
 	var spots: Array[Vector3] = []
 	for i in count:
 		spots.append(Vector3(0, 0, i * 2.0))
-	return _enemies.call(&"server_spawn_march", "", spots, POINTS)
+	var plan: Array[Dictionary] = _enemies.call(&"server_plan_march", "", spots)
+	var out: Array[Node] = []
+	for i in plan.size():
+		out.append(_enemies.call(&"server_spawn_marcher", plan[i], POINTS, i, count))
+	return out
 
 
 func _brain(man: Node) -> EnemyBrain:
@@ -49,7 +53,7 @@ func test_a_squad_walks_to_the_end_and_stands_there_in_a_row() -> void:
 	await _walk(1.0, func() -> bool: return false)
 	assert_float((men[0] as Node3D).global_position.distance_to(POINTS[1])).is_less(EnemyBrain.ARRIVED + 0.3)
 	assert_bool(_brain(men[0]).has_post).is_true()
-	assert_float((men[0] as Node3D).global_position.distance_to((men[1] as Node3D).global_position)).is_greater(0.8)
+	assert_float((men[0] as Node3D).global_position.distance_to((men[1] as Node3D).global_position)).is_greater(1.5)
 
 
 func test_a_point_walled_in_is_passed_over() -> void:
@@ -68,5 +72,9 @@ func test_after_a_chase_it_goes_on_with_its_march() -> void:
 	brain.state = EnemyBrain.State.CHASE
 	brain.last_seen = (man as Node3D).global_position
 	brain.set(&"_lost_for", 1000.0)
-	await _walk(20.0, func() -> bool: return not brain.is_marching())
+	var nearest: Array[float] = [INF]
+	await _walk(20.0, func() -> bool:
+		nearest[0] = minf(nearest[0], (man as Node3D).global_position.distance_to(POINTS[0]))
+		return not brain.is_marching())
+	assert_float(nearest[0]).override_failure_message("it cut straight to the end").is_less(EnemyBrain.ARRIVED + 0.3)
 	assert_float((man as Node3D).global_position.distance_to(POINTS[1])).is_less(EnemyBrain.ARRIVED + 0.3)

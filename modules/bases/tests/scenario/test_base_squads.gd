@@ -10,45 +10,72 @@ class Ground:
 		return {"centre": Vector3(1000, 0, 0)}
 
 	func road_way(_from: Vector3, _to: Vector3, _beside: float) -> PackedVector3Array:
-		return PackedVector3Array([Vector3.ZERO, Vector3(500, 0, 0), Vector3(1000, 0, 0)])
+		return PackedVector3Array([Vector3(20, 0, 0), Vector3(500, 0, 0), Vector3(1000, 0, 0)])
 
 
 class City:
 	extends Node
+	var room := false
+	var moved_in: Array = []
+
+	func server_move_in(faction: String, strong: int, at: Vector3) -> bool:
+		if room:
+			moved_in = [faction, strong, at]
+		return room
 
 	func way_to_a_door(_from: Vector3, _pick: float) -> Array[Vector3]:
 		return [Vector3(1000, 0, 100)]
+
+
+class Inventory:
+	extends Node
+	var loaded: Array[int] = []
+
+	func server_load_up(peer: int, _pack: String, _table: String) -> void:
+		loaded.append(peer)
 
 
 class Soldiers:
 	extends Node
 	var orders: Array[Array] = []
 	var fighting := false
+	var walking := true
 
-	func server_spawn_march(_faction: String, spots: Array[Vector3], points: Array[Vector3]) -> Array[Node]:
-		var out: Array[Node] = []
+	func server_plan_march(_faction: String, spots: Array[Vector3]) -> Array[Dictionary]:
+		var out: Array[Dictionary] = []
 		for spot in spots:
-			var man := Node3D.new()
-			add_child(man)
-			man.global_position = spot
-			out.append(man)
-		server_march(out, points)
+			out.append({"position": spot})
 		return out
+
+	func server_spawn_marcher(info: Dictionary, points: Array[Vector3], place: int, _of: int) -> Node:
+		var man := Node3D.new()
+		add_child(man)
+		man.global_position = info["position"]
+		man.set_meta(&"peer_id", -10 - place)
+		orders.append(points)
+		return man
 
 	func server_march(_squad: Array, points: Array[Vector3]) -> void:
 		orders.append(points)
+
+	func is_marching(_man: Node) -> bool:
+		return walking
 
 	func is_patrolling(_man: Node) -> bool:
 		return not fighting
 
 
 var _squads: BaseSquads
+var _city: City
+var _inventory: Inventory
 var _soldiers: Soldiers
 var _player: Node3D
 
 
 func before_test() -> void:
-	for made: Array in [[Ground.new(), &"ground"], [City.new(), &"city_api"]]:
+	_city = City.new()
+	_inventory = Inventory.new()
+	for made: Array in [[Ground.new(), &"ground"], [_city, &"city_api"], [_inventory, &"inventory_api"]]:
 		var node: Node = auto_free(made[0])
 		node.add_to_group(made[1])
 		add_child(node)
@@ -60,7 +87,7 @@ func before_test() -> void:
 	add_child(_player)
 	_player.global_position = Vector3(0, 0, 5000)
 	_squads = auto_free(BaseSquads.new())
-	_squads.config = {"out_at_once": 1.0, "size": [4.0, 4.0], "every_seconds": 1000.0, "stay_seconds": [60.0, 60.0], "pace": 2.0, "beside_road": 2.0, "appear": 350.0, "vanish": 400.0, "fight_seconds": 30.0, "check_seconds": 0.5}
+	_squads.config = {"out_at_once": 1.0, "size": [4.0, 4.0], "every_seconds": 1000.0, "stay_seconds": [60.0, 60.0], "pace": 2.0, "beside_road": 2.0, "appear": 350.0, "vanish": 400.0, "fight_seconds": 30.0, "check_seconds": 0.5, "muster": [[0.0, 0.0, 0.0]], "carry": {"pack": "bag_small", "loot": "crates"}}
 	_squads.bases = [{"faction": "militia", "frame": Transform3D.IDENTITY, "men": []}]
 	_squads.set_physics_process(false)
 	add_child(_squads)
@@ -79,6 +106,12 @@ func _meet_at(metres: float) -> void:
 	_trip().along = metres
 	_player.global_position = _trip().place() + Vector3(0, 0, 200)
 	_squads.server_update(0.5)
+	_land()
+
+
+func _land() -> void:
+	for i in 8:
+		_squads._physics_process(0.0)
 
 
 func test_a_squad_nobody_is_near_has_no_soldiers_and_still_gets_on() -> void:
@@ -144,7 +177,98 @@ func test_at_the_house_they_stay_and_then_walk_home() -> void:
 	assert_int(_trip().leg).is_equal(SquadTrip.Leg.THERE)
 	_squads.server_update(61.0)
 	assert_int(_trip().leg).is_equal(SquadTrip.Leg.HOME)
-	assert_array(_soldiers.orders.back()).is_equal([Vector3(1000, 0, 0), Vector3(500, 0, 0), Vector3.ZERO])
+	assert_array(_soldiers.orders.back()).is_equal([Vector3(1000, 0, 0), Vector3(500, 0, 0), Vector3(20, 0, 0), Vector3.ZERO])
+
+
+func test_they_carry_loot_on_the_way_home_and_none_on_the_way_out() -> void:
+	_meet_at(300.0)
+	assert_array(_inventory.loaded).is_empty()
+	_player.global_position = Vector3(0, 0, 5000)
+	_squads.server_update(0.5)
+	_trip().leg = SquadTrip.Leg.HOME
+	_meet_at(600.0)
+	assert_array(_inventory.loaded).contains_exactly([-10, -11, -12, -13])
+
+
+func test_met_at_the_house_they_load_up_when_they_leave() -> void:
+	_trip().leg = SquadTrip.Leg.THERE
+	_meet_at(_trip().length())
+	assert_array(_inventory.loaded).is_empty()
+	_squads.server_update(61.0)
+	assert_int(_inventory.loaded.size()).is_equal(4)
+
+
+func test_a_squad_that_arrives_unseen_may_take_a_house_and_stay() -> void:
+	_city.room = true
+	_trip().along = _trip().length() - 1.0
+	_squads.server_update(0.5)
+	assert_array(_city.moved_in).is_equal(["militia", 4, Vector3(1000, 0, 100)])
+	assert_array(_squads.trips).is_empty()
+
+
+func test_they_land_one_a_tick() -> void:
+	_trip().along = 300.0
+	_player.global_position = _trip().place() + Vector3(0, 0, 200)
+	_squads.server_update(0.5)
+	for i in 4:
+		assert_int(_men().size()).is_equal(i)
+		_squads._physics_process(0.0)
+	assert_int(_men().size()).is_equal(4)
+
+
+func test_at_either_end_of_the_way_no_two_share_a_spot() -> void:
+	for leg: SquadTrip.Leg in [SquadTrip.Leg.OUT, SquadTrip.Leg.HOME]:
+		_trip().leg = leg
+		for along: float in [0.0, _trip().length()]:
+			_trip().along = along
+			var row := _trip().row(5, BaseSquads.APART)
+			for i in range(1, 5):
+				assert_float(row[i].distance_to(row[i - 1])).is_equal_approx(BaseSquads.APART, 0.01)
+
+
+func test_nobody_sets_out_while_somebody_is_at_the_base() -> void:
+	_squads.trips.clear()
+	_player.global_position = Vector3(0, 0, 100)
+	_squads.server_update(1001.0)
+	assert_array(_squads.trips).is_empty()
+	_player.global_position = Vector3(0, 0, 5000)
+	_squads.server_update(0.5)
+	assert_int(_squads.trips.size()).is_equal(1)
+
+
+func test_those_left_have_arrived_once_they_stand_short_of_the_end() -> void:
+	_meet_at(900.0)
+	for i in 3:
+		(_men()[i] as Node).set_meta(&"dead", true)
+	(_men()[3] as Node3D).global_position = Vector3(1000, 0, 90)
+	_squads.server_update(0.5)
+	assert_int(_trip().leg).is_equal(SquadTrip.Leg.OUT)
+	_soldiers.walking = false
+	_squads.server_update(0.5)
+	assert_int(_trip().leg).is_equal(SquadTrip.Leg.THERE)
+
+
+func test_a_squad_back_in_the_yard_no_longer_counts_as_out() -> void:
+	_trip().leg = SquadTrip.Leg.HOME
+	_meet_at(100.0)
+	_soldiers.walking = false
+	_squads.server_update(0.5)
+	assert_int(_trip().leg).is_equal(SquadTrip.Leg.DONE)
+	_player.global_position = Vector3(0, 0, 380)
+	_squads.server_update(1001.0)
+	assert_int(_men().size()).is_equal(4)
+	assert_int(_squads.trips.size()).is_equal(2)
+
+
+func test_one_who_gave_up_is_taken_away_once_nobody_is_near() -> void:
+	_meet_at(300.0)
+	var man: Node = _men()[0]
+	man.set_meta(&"surrendered", true)
+	_squads.server_update(0.5)
+	assert_bool(man.is_queued_for_deletion()).is_false()
+	_player.global_position = Vector3(0, 0, 5000)
+	_squads.server_update(0.5)
+	assert_bool(man.is_queued_for_deletion()).is_true()
 
 
 func test_a_squad_killed_to_the_last_is_gone() -> void:
