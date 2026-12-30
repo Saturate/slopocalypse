@@ -140,7 +140,7 @@ const SCENARIOS: Record<string, Scenario> = {
 			// times what a real one does. Server CPU comes from the per-tick physics and zones.
 			// --supplied (#622) on the server: the bot clients' magazines are refilled, so
 			// they fire from start to end and the run matches its baseline.
-			const server = run(godot, [...base, `--server=${port}`, "--no-save", "--supplied", "--perf-spike-ms=20", `--crowd=${opts.crowd}`, `--net-report-after=${RUN_FRAMES + 600}`, `--perf-log=${logs.perf}`], { cwd: root, timeoutMs: 400_000 });
+			const server = run(godot, [...base, `--server=${port}`, "--no-save", "--supplied", "--perf-spike-ms=20", "--flags=bases:off", `--crowd=${opts.crowd}`, `--net-report-after=${RUN_FRAMES + 600}`, `--perf-log=${logs.perf}`], { cwd: root, timeoutMs: 400_000 });
 			await delay(4000);
 			const clients = Array.from({ length: CROWD_CLIENTS }, (_, i) =>
 				run(godot, [...base, `--connect=127.0.0.1:${port}`, i === 0 ? "--bot=drive" : "--bot=walk", `--net-report-after=${RUN_FRAMES}`, `--name=crowd${i}`], { cwd: root, timeoutMs: 400_000 }),

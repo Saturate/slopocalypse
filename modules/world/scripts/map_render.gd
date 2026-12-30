@@ -39,7 +39,7 @@ const TOWER := Color(0.1, 0.1, 0.1)
 const ALL_LAYERS := "zones,settlements,roads,earthworks,sites,power"
 ## Each site kind's colour on the map; kinds not listed are drawn white.
 const SITE_COLOURS := {"farm": Color(0.55, 0.36, 0.18), "water_tower": Color(0.95, 0.85, 0.2), "town_tower": Color(0.95, 0.85, 0.2),
-	"antenna": Color(0.85, 0.85, 0.9), "lookout": Color(0.75, 0.45, 0.85), "cabin": Color(0.6, 0.12, 0.12), "warehouse": Color(0.07, 0.27, 0.56)}
+	"antenna": Color(0.85, 0.85, 0.9), "lookout": Color(0.75, 0.45, 0.85), "cabin": Color(0.6, 0.12, 0.12), "warehouse": Color(0.07, 0.27, 0.56), "base": Color(0.9, 0.35, 0.1)}
 ## The remoteness tint: near people to far out, laid over the land at this strength.
 const NEAR := Color(0.2, 0.45, 1.0)
 const FAR := Color(1.0, 0.25, 0.15)

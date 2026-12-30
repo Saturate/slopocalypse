@@ -47,6 +47,8 @@ var _filling := false
 ## milliseconds to set up, and a whole squad in one tick stalled the server.
 var _queued: Array[Dictionary] = []
 var _filled_once := false
+## Server: ground somebody holds, which the map's own squads don't appear near: [middle, metres].
+var _held: Array[Array] = []
 
 ## Kept loaded: Godot's resource cache lets go of a scene once nothing holds it, and loading
 ## a generated scene again from text costs tens of milliseconds per spawn.
@@ -194,15 +196,22 @@ func _spread_spot() -> Vector3:
 	return clear_of_camp(best)
 
 
+## Server: the map's own squads no longer appear within `metres` of `at`.
+func server_keep_clear(at: Vector3, metres: float) -> void:
+	_held.append([at, metres])
+
+
 ## What speaks against a squad at `spot`, 0 for nothing. Each reason outweighs all the ones
-## after it: in the camp's margin, in water, closer than `spawn_clear` to a player, in a
-## player's view, where a fight just was.
+## after it: in the camp's margin, in water, near ground somebody holds, closer than
+## `spawn_clear` to a player, in a player's view, where a fight just was.
 func _against(spot: Vector3, people: Array[Node]) -> float:
 	var clear := float(config["spawn_clear"])
 	var out := 0.0
 	if near_camp(spot):
-		out += 16.0
+		out += 32.0
 	if _in_water(spot):
+		out += 16.0
+	if _held.any(func(held: Array) -> bool: return Vector2(held[0].x - spot.x, held[0].z - spot.z).length() < float(held[1])):
 		out += 8.0
 	if people.any(func(p: Node) -> bool: return (p as Node3D).global_position.distance_to(spot) < clear):
 		out += 4.0

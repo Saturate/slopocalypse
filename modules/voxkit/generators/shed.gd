@@ -127,6 +127,9 @@ func build(values: Dictionary) -> VoxelModel:
 		var top := minf(slab + float(p["door_height"]), wh - 0.2)
 		m.carve_box(Vector3(-door_w / 2, slab, -d / 2 - v), Vector3(door_w / 2, top, -d / 2 + t + v))
 		m.fill_box(Vector3(-door_w / 2 - v, top, -d / 2 - v), Vector3(door_w / 2 + v, top + v * 1.5, -d / 2 + v), TRIM, 0.04, seed)
+		for side: float in [-1.0, 1.0]:
+			var edge := side * door_w / 2
+			m.fill_box(Vector3(minf(edge, edge + side * v), slab, -d / 2 - v), Vector3(maxf(edge, edge + side * v), top, -d / 2 + v), TRIM, 0.04, seed)
 	var glass := VoxMaterials.index_of(GLASS_TYPES[clampi(int(p.get("glass", 0)), 0, GLASS_TYPES.size() - 1)])
 	var spots := _window_spots(w, d, int(p["windows"]), int(p["back_windows"]) == 1)
 	for spot in spots:
